@@ -1,0 +1,6 @@
+etl/raw_data/
+__pycache__/
+.pytest_cache/
+node_modules/
+dist/
+*.rl

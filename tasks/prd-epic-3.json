@@ -1,0 +1,153 @@
+{
+  "name": "AMR Graph Explorer — Epic 3: Hardening, CI & Static Deployment",
+  "description": "Harden the completed AMR Graph Explorer (Epic 1: ETL pipeline, Epic 2: frontend) for production. This epic adds GitHub Actions CI quality gates, automated deployment to **GitHub Pages** via GitHub Actions with a post-deploy smoke check, mechanical size budgets, production verification docs, and a complete contributor runbook. The final product is a zero-backend static site.",
+  "branchName": "ralph/hardening-ci-static-deployment",
+  "userStories": [
+    {
+      "id": "OPS-001",
+      "title": "GitHub Actions CI workflow",
+      "description": "As a maintainer, I want a CI workflow that runs all quality gates on every push and pull request so regressions are caught before merge.",
+      "acceptanceCriteria": [
+        "`.github/workflows/ci.yml` triggers on `push` to `main`, all `pull_request` events, and `workflow_dispatch`",
+        "Job `etl`: `actions/setup-python` with Python 3.12 and `cache: pip` keyed on `etl/requirements-dev.txt`; runs `pip install -r etl/requirements-dev.txt`, `python -m py_compile etl/*.py`, and `pytest etl/ -q`",
+        "Job `frontend` (working directory `frontend`): `actions/setup-node` with Node 22 and `cache: npm` keyed on `frontend/package-lock.json`; runs `npm ci`, `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build`, and `npm run smoke:preview`",
+        "Neither job needs network access to CARD or `etl/raw_data/`; CI uses the committed `amr_seed.json`",
+        "The workflow sets least-privilege `permissions: contents: read` at the top level and pins actions to a major version (e.g., `actions/checkout@v4`)",
+        "Every command the workflow runs has been executed locally and passes; the workflow file passes the workflow validator gate",
+        "`python -m py_compile etl/*.py` passes",
+        "`pytest etl/ -q` passes",
+        "`npm run typecheck` passes (from frontend/)",
+        "`npm run lint` passes (from frontend/)",
+        "`npm run test` passes (from frontend/)",
+        "`npm run build` passes (from frontend/)",
+        "`npm run smoke:preview` passes (from frontend/)",
+        "Workflow files pass `actionlint` (or parse with `npx --yes js-yaml <file>` if actionlint is unavailable); validator used is recorded in .ralph-tui/progress.md"
+      ],
+      "priority": 1,
+      "passes": false,
+      "labels": [],
+      "dependsOn": [],
+      "notes": ""
+    },
+    {
+      "id": "OPS-002",
+      "title": "GitHub Pages deployment with post-deploy smoke check",
+      "description": "As a maintainer, I want `frontend/dist` deployed to GitHub Pages automatically after CI passes on `main` and verified live, so the latest app is always online with no manual build or upload.",
+      "acceptanceCriteria": [
+        "On pushes to `main` only, the `frontend` job uploads `frontend/dist` with `actions/upload-pages-artifact` (after all gates pass)",
+        "A `deploy` job (`needs: [etl, frontend]`, `if: github.event_name == 'push' && github.ref == 'refs/heads/main'`) uses `actions/deploy-pages` in a step that explicitly declares `id: deployment` (required for `steps.deployment.outputs.page_url` to resolve), with job-level permissions `pages: write` and `id-token: write`, environment `github-pages` (URL from the deploy step output), and `concurrency: { group: pages, cancel-in-progress: false }`",
+        "After deployment, the `deploy` job checks out the repo and runs `node frontend/scripts/smoke-static.mjs \"${{ steps.deployment.outputs.page_url }}\"` with a short retry loop (e.g., up to 5 attempts, 10 s apart) to tolerate propagation delay; the job fails if the smoke check fails",
+        "On pull requests, the `frontend` job uploads `frontend/dist` as a regular build artifact (`actions/upload-artifact`, 7-day retention) for manual preview",
+        "`dist/` and `node_modules/` remain gitignored; the deployment never commits build output",
+        "Root `README.md` \"Deployment\" section documents: the one-time repo setting (Settings → Pages → Source: GitHub Actions), the deploy flow, the post-deploy smoke check, how to preview a PR (download the artifact, then run `npx vite preview --outDir <dir>` or any static server), and a live URL placeholder `https://<owner>.github.io/<repo>/`. Fill in the real URL if `git remote get-url origin` is configured; otherwise leave the placeholder for the human step",
+        "The workflow file passes the workflow validator gate",
+        "`python -m py_compile etl/*.py` passes",
+        "`pytest etl/ -q` passes",
+        "`npm run typecheck` passes (from frontend/)",
+        "`npm run lint` passes (from frontend/)",
+        "`npm run test` passes (from frontend/)",
+        "`npm run build` passes (from frontend/)",
+        "`npm run smoke:preview` passes (from frontend/)",
+        "Workflow files pass `actionlint` (or parse with `npx --yes js-yaml <file>` if actionlint is unavailable); validator used is recorded in .ralph-tui/progress.md"
+      ],
+      "priority": 2,
+      "passes": false,
+      "labels": [],
+      "dependsOn": [
+        "OPS-001"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "OPS-003",
+      "title": "Payload and bundle size budgets in CI",
+      "description": "As a maintainer, I want mechanical size budgets so the seed payload, JavaScript bundle, and WASM asset stay small without relying on convention.",
+      "acceptanceCriteria": [
+        "`frontend/scripts/check-budgets.mjs` (Node, no dependencies) has tunable constants at the top: Seed (raw): `SEED_MAX_BYTES = 10 MB` (fail) and `SEED_WARN_BYTES = 8 MB` (warn). The lossless v4.0.2 seed measures ~6.5 MB raw, so a lower warning threshold would fire on every build; Seed (gzipped): `SEED_GZIP_MAX_BYTES = 1 MB` (fail; measured ~400 KB). This is what users actually download, since GitHub Pages serves JSON gzip-compressed; `WASM_MAX_BYTES = 9 MB` (fail; the measured asset is ~7.1 MB); `JS_GZIP_MAX_BYTES` (fail)",
+        "Record the measured seed sizes (raw and gzipped) in comments beside the seed constants",
+        "`JS_GZIP_MAX_BYTES` is set from the actual build: measure the gzipped total of `dist/assets/*.js` (using `zlib.gzipSync`) and set the budget to that value plus ~25%, rounded up to the nearest 100 KB. Record the measurement in a comment beside the constant",
+        "The script prints a table of each measured asset (raw and gzipped size versus budget) and exits non-zero if any fail budget is exceeded",
+        "`npm run budgets` runs it against `dist/`; the CI `frontend` job runs it after `npm run build`",
+        "Root `README.md` documents the budgets, the warn/fail policy, and how to tune them",
+        "The workflow file passes the workflow validator gate",
+        "`python -m py_compile etl/*.py` passes",
+        "`pytest etl/ -q` passes",
+        "`npm run typecheck` passes (from frontend/)",
+        "`npm run lint` passes (from frontend/)",
+        "`npm run test` passes (from frontend/)",
+        "`npm run build` passes (from frontend/)",
+        "`npm run smoke:preview` passes (from frontend/)",
+        "Workflow files pass `actionlint` (or parse with `npx --yes js-yaml <file>` if actionlint is unavailable); validator used is recorded in .ralph-tui/progress.md"
+      ],
+      "priority": 3,
+      "passes": false,
+      "labels": [],
+      "dependsOn": [
+        "OPS-001"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "OPS-004",
+      "title": "Production verification instrumentation and checklist",
+      "description": "As a developer, I want hydration timing exposed in the app and a production smoke checklist documented so a human can verify the live deployment quickly and record performance.",
+      "acceptanceCriteria": [
+        "The app places marks `amr:seed-fetch-start`, `amr:seed-fetch-end`, `amr:hydration-start`, `amr:hydration-end` and creates measures `performance.measure('amr:seed-fetch', 'amr:seed-fetch-start', 'amr:seed-fetch-end')`, `performance.measure('amr:hydration', 'amr:hydration-start', 'amr:hydration-end')`, and `performance.measure('amr:time-to-interactive', undefined, 'amr:hydration-end')` (omitting the start mark measures from `performance.timeOrigin`). Do not use the legacy `'navigationStart'` string or other `PerformanceTiming` names. Measures are created once per successful hydration (re-hydration after a retry/engine reset clears and re-creates them)",
+        "The app logs one summary line to the console (e.g., `[amr] seed fetch 85 ms, hydration 640 ms, interactive 910 ms`)",
+        "A Vitest test covers the timing helper (pure function that formats the measures), independent of the DOM",
+        "`frontend/README.md` gains a \"Production smoke checklist\" covering: live URL loads and the hydration overlay completes; hubs render; search returns results; each filter control changes results: turning \"Priority pathogens only\" off shows non-priority species; min prevalence 0% plus \"Include strict variants\" shows the most edges; double-click expands; drawer opens with an ARO link and the prevalence breakdown table, with missing values shown as \"—\"; KPC-2's drawer shows the \"Mobile resistance (plasmid-borne)\" badge; plasmid HARBORS edges are styled distinctly; theme toggle persists after reload; telemetry badge shows `elapsed_ms`; no console errors",
+        "It also documents devtools checks: the Network tab shows the `.wasm` request with status 200 and `Content-Type: application/wasm`, and `data/amr_seed.json` returns 200; the console shows the `[amr]` timing line. Do **not** include a `crossOriginIsolated` check (not required)",
+        "Root `README.md` has a \"Performance\" section with a results table (load, hydration, time-to-interactive) and the targets: full-dataset hydration under 4 s and time-to-interactive under 5 s on a standard laptop; queries under 300 ms in every filter combination. Node measured ≈2.6 s for hydration, and browsers are typically somewhat slower. Values are left as `TBD` for the human to fill in after the first deploy",
+        "`python -m py_compile etl/*.py` passes",
+        "`pytest etl/ -q` passes",
+        "`npm run typecheck` passes (from frontend/)",
+        "`npm run lint` passes (from frontend/)",
+        "`npm run test` passes (from frontend/)",
+        "`npm run build` passes (from frontend/)",
+        "`npm run smoke:preview` passes (from frontend/)"
+      ],
+      "priority": 4,
+      "passes": false,
+      "labels": [],
+      "dependsOn": [
+        "OPS-002"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "OPS-005",
+      "title": "Project README, runbook, and licensing notes",
+      "description": "As a new contributor, I want a single README explaining the complete ETL → seed → frontend → CI → deploy pipeline so I can run, verify, and deploy the project from scratch.",
+      "acceptanceCriteria": [
+        "Root `README.md` includes a text architecture diagram: CARD archives → `etl/fetch_card.py` → `etl/raw_data/` → `etl/build_amr_seed.py` → `frontend/public/data/amr_seed.json` → Vite build → GitHub Actions CI → GitHub Pages",
+        "Sections: prerequisites (Python ≥ 3.11, Node ≥ 22); CARD data acquisition (automated `fetch_card.py`, manual fallback with exact URLs, note that the prevalence archive is ~1.8 GB and is streamed); ETL run; frontend dev; all quality gate commands; CI; deployment; links to the production smoke checklist and Performance section",
+        "\"Data model\" section: the data-fidelity principle: the seed is a lossless copy of the CARD source, minus sequence fields; \"keep all data in Relate, filter in Cypher\": the three `QueryFilters` controls, their defaults, and their exact semantics (`perfect` vs. `strictVariant`; missing values are excluded, never treated as 0); a link to Epic 1's \"Output Schema\"",
+        "\"Updating CARD data\" section: fetch a new version, rebuild, run `etl/verify_seed_fidelity.py`, review the printed counts and the KPC-2 spot-check, run the gates, and commit the new `amr_seed.json`. ETL re-runs are manual and never triggered automatically",
+        "\"Working with ralph-tui\" section: the `tasks/prd-*.md` sources and their `tasks/prd-epic-{1,2,3}.json` conversions, run order (`ralph-tui run --prd tasks/prd-epic-1.json`, then epic 2, then epic 3), and that `.ralph-tui/progress.md` carries context between epics",
+        "\"Licensing & attribution\" section: CARD data terms (free for academic/non-commercial use; commercial use requires McMaster University permission) with a CARD citation link; `@neo4j-ndl/*` (Needle) is GPL-3.0; `@neo4j-nvl/*` uses a custom Neo4j license; the project license must be chosen by the maintainer (see Manual Steps). Raw CARD archives and TSVs are never committed or deployed; only the derived `amr_seed.json` ships",
+        "Every local command in the README has been executed successfully in this story; commands needing a GitHub remote or browser are clearly marked as manual. No stale instructions remain (e.g., no references to COOP/COEP requirements, Netlify, or Vercel)",
+        "`python -m py_compile etl/*.py` passes",
+        "`pytest etl/ -q` passes",
+        "`npm run typecheck` passes (from frontend/)",
+        "`npm run lint` passes (from frontend/)",
+        "`npm run test` passes (from frontend/)",
+        "`npm run build` passes (from frontend/)",
+        "`npm run smoke:preview` passes (from frontend/)"
+      ],
+      "priority": 5,
+      "passes": false,
+      "labels": [],
+      "dependsOn": [
+        "OPS-002",
+        "OPS-003",
+        "OPS-004"
+      ],
+      "notes": ""
+    }
+  ],
+  "metadata": {
+    "createdAt": "2026-11-18T00:15:02.555Z",
+    "version": "1.0.0",
+    "sourcePrd": "prd-amr-graph-explorer-epic-3-hardening-ci-static-deployment.md"
+  }
+}

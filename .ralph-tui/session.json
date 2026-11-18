@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "sessionId": "1414bf77-c382-4e77-b1b4-4ea10aee8c57",
+  "status": "running",
+  "startedAt": "2026-11-18T01:01:19.034Z",
+  "updatedAt": "2026-11-18T01:28:21.033Z",
+  "currentIteration": 0,
+  "maxIterations": 0,
+  "tasksCompleted": 0,
+  "isPaused": false,
+  "agentPlugin": "opencode",
+  "trackerState": {
+    "plugin": "json",
+    "executionScopes": [],
+    "totalTasks": 0,
+    "tasks": []
+  },
+  "iterations": [],
+  "skippedTaskIds": [],
+  "cwd": "/home/clemens/Documents/Git/amr-graph-explorer",
+  "activeTaskIds": [
+    "ETL-001"
+  ],
+  "subagentPanelVisible": false
+}

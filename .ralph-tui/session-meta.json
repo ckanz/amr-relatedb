@@ -1,0 +1,14 @@
+{
+  "id": "1414bf77-c382-4e77-b1b4-4ea10aee8c57",
+  "status": "running",
+  "startedAt": "2026-11-18T01:01:18.462Z",
+  "updatedAt": "2026-11-18T01:01:18.462Z",
+  "agentPlugin": "opencode",
+  "trackerPlugin": "json",
+  "executionScopes": [],
+  "currentIteration": 0,
+  "maxIterations": 0,
+  "totalTasks": 0,
+  "tasksCompleted": 0,
+  "cwd": "/home/clemens/Documents/Git/amr-graph-explorer"
+}
