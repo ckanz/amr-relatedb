@@ -11,6 +11,7 @@ after each iteration and it's included in prompts for context.
 * `build_seed()` joins parser output and `version.json`, while `validate_references()` checks typed edge endpoints before `serialize_seed()` produces compact deterministic JSON.
 * End-to-end CLI tests copy fixtures into an isolated raw-data directory and invoke the script with `sys.executable`; fidelity assertions independently re-read TSV inputs with `csv` rather than relying on parser constants or helpers.
 * `verify_seed_fidelity.py` derives expected entity/relationship sets and every NCBI value directly from the raw TSVs without importing the builder; `--check-kpc2` layers real-data spot-checks onto fixture-compatible general verification.
+* Optional Relate verification imports `relate` lazily (PyPI package `relate-db`), uses the DB-API `relate.connect()` interface with parameterized `UNWIND $batch AS row` statements, flattens gene models into parallel string-list properties, and validates per-label/per-type counts after idempotent `MERGE` ingestion.
 
 ---
 
@@ -64,5 +65,17 @@ after each iteration and it's included in prompts for context.
   - The CARD files currently served as v4.0.2 contain 6,458 genes and 53 drug classes rather than the PRD's earlier 6,440 and 48; the generated 8,032,745-byte seed has 13,246 HARBORS edges and remains below the 10 MB limit.
   - The real prevalence input adds `ARO:3005040` to the two previously documented skipped accessions; all three are retained in seed metadata rather than emitted as dangling edges.
   - A second real build produced SHA-256 `2093b5aa169ab7e12c59175a4e6065e1f8fef914b5ce33a83f8112b5afefca28`; `python3 -m py_compile etl/*.py` and `python3 -m pytest etl/ -q` pass with 54 tests.
+---
+
+## [2026-11-18] - ETL-007
+- Implemented optional local verification with `relate-db`, including graceful skipped verification when the dependency is absent, batched parameterized node/relationship ingestion, and strict count checks against the JSON collections.
+- Added offline tests for batching, explicit property assignments, model flattening, count mismatches, invalid batch sizes, and the missing-dependency path.
+- Documented every Cypher statement as Epic 2's reference property mapping, null and model-list semantics, CLI options, idempotency, and real-data results.
+- Files changed: `etl/verify_with_relate.py`, `etl/tests/test_verify_with_relate.py`, `etl/README.md`, `.ralph-tui/progress.md`.
+- **Learnings:**
+  - The installed PyPI package `relate-db` 1.1.0 is imported as `relate`; its documented DB-API API is `relate.connect(path)`, `connection.execute(query, params)`, and `cursor.fetchone()`.
+  - The default `test_amr.rl` database is already covered by the root `*.rl` ignore rule, and `relate-db` remains absent from `requirements-dev.txt`.
+  - Two consecutive real-data runs produced identical matching counts: 413 pathogens, 6,458 genes, 53 drug classes, 8 mechanisms, 13,246 HARBORS, 13,686 CONFERS_RESISTANCE_TO, and 6,521 USES_MECHANISM.
+  - `python3 -m py_compile etl/*.py` and `python3 -m pytest etl/ -q` pass with 59 tests; the missing-dependency CLI exits 0 with installation instructions.
 ---
 

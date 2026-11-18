@@ -3,10 +3,10 @@
   "sessionId": "3925eafc-c353-4f04-9398-a7fb39482a5d",
   "status": "running",
   "startedAt": "2026-11-18T01:43:44.704Z",
-  "updatedAt": "2026-11-18T01:57:30.697Z",
-  "currentIteration": 4,
+  "updatedAt": "2026-11-18T02:01:08.644Z",
+  "currentIteration": 5,
   "maxIterations": 0,
-  "tasksCompleted": 4,
+  "tasksCompleted": 5,
   "isPaused": false,
   "agentPlugin": "opencode",
   "trackerState": {
@@ -55,6 +55,16 @@
       "durationMs": 91700,
       "startedAt": "2026-11-18T01:52:12.071Z",
       "endedAt": "2026-11-18T01:53:43.771Z"
+    },
+    {
+      "iteration": 5,
+      "status": "completed",
+      "taskId": "ETL-006",
+      "taskTitle": "Generate, verify, and commit the real amr_seed.json",
+      "taskCompleted": true,
+      "durationMs": 225904,
+      "startedAt": "2026-11-18T01:53:44.793Z",
+      "endedAt": "2026-11-18T01:57:30.697Z"
     }
   ],
   "skippedTaskIds": [],

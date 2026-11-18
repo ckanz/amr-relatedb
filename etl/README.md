@@ -81,6 +81,104 @@ These are the counts in the upstream files retrieved on that date; in particular
 
 The seed contains 9 priority pathogens, 6,465 strict-only HARBORS edges, and 3 skipped prevalence accessions (`ARO:3004292`, `ARO:3004818`, `ARO:3005040`). Its size is **8,032,745 bytes raw** and **418,949 bytes gzipped**. Two consecutive builds produced the same SHA-256 digest: `2093b5aa169ab7e12c59175a4e6065e1f8fef914b5ce33a83f8112b5afefca28`.
 
+## Optional Relate verification
+
+`relate-db` is optional and is not included in `requirements-dev.txt`. Install and run the local graph check with:
+
+```sh
+pip install relate-db
+python3 etl/verify_with_relate.py
+python3 etl/verify_with_relate.py
+```
+
+The PyPI package `relate-db` is imported as `relate`. If it is unavailable, the verifier prints `pip install relate-db` and exits successfully without reading the seed. Otherwise, it creates `test_amr.rl` in the current working directory; `*.rl` is gitignored. Options are `--seed PATH`, `--database PATH`, and `--batch-size N` (default 5000).
+
+Ingestion uses parameterized batches and `MERGE`, so repeated runs are idempotent. The following statements are the reference property mapping for Epic 2's `seedLoader.ts`:
+
+```cypher
+UNWIND $batch AS row
+MERGE (n:Pathogen {id: row.id})
+SET n.name = row.name,
+    n.isPriority = row.isPriority,
+    n.geneCount = row.geneCount
+```
+
+```cypher
+UNWIND $batch AS row
+MERGE (n:ResistanceGene {id: row.id})
+SET n.aroAccession = row.aroAccession,
+    n.name = row.name,
+    n.geneFamily = row.geneFamily,
+    n.cvtermId = row.cvtermId,
+    n.shortName = row.shortName,
+    n.modelIds = row.modelIds,
+    n.modelNames = row.modelNames,
+    n.modelTypes = row.modelTypes
+```
+
+Gene `models` become the three parallel string-list properties `modelIds`, `modelNames`, and `modelTypes`, preserving model order. A null `modelType` is represented by `""` because Cypher properties cannot hold lists of maps.
+
+```cypher
+UNWIND $batch AS row
+MERGE (n:DrugClass {id: row.id})
+SET n.name = row.name
+```
+
+```cypher
+UNWIND $batch AS row
+MERGE (n:Mechanism {id: row.id})
+SET n.name = row.name
+```
+
+```cypher
+UNWIND $batch AS row
+MATCH (source:Pathogen {id: row.from}),
+      (target:ResistanceGene {id: row.to})
+MERGE (source)-[r:HARBORS]->(target)
+SET r.perfectPct = row.perfectPct,
+    r.perfectSource = row.perfectSource,
+    r.perfectChromosomePct = row.perfectChromosomePct,
+    r.perfectPlasmidPct = row.perfectPlasmidPct,
+    r.perfectWgsPct = row.perfectWgsPct,
+    r.perfectGenomicIslandPct = row.perfectGenomicIslandPct,
+    r.strictVariantPct = row.strictVariantPct,
+    r.strictVariantSource = row.strictVariantSource,
+    r.strictVariantChromosomePct = row.strictVariantChromosomePct,
+    r.strictVariantPlasmidPct = row.strictVariantPlasmidPct,
+    r.strictVariantWgsPct = row.strictVariantWgsPct,
+    r.strictVariantGenomicIslandPct = row.strictVariantGenomicIslandPct
+```
+
+```cypher
+UNWIND $batch AS row
+MATCH (source:ResistanceGene {id: row.from}),
+      (target:DrugClass {id: row.to})
+MERGE (source)-[:CONFERS_RESISTANCE_TO]->(target)
+```
+
+```cypher
+UNWIND $batch AS row
+MATCH (source:ResistanceGene {id: row.from}),
+      (target:Mechanism {id: row.to})
+MERGE (source)-[:USES_MECHANISM]->(target)
+```
+
+Explicit assignments are used for every property; rows are never applied wholesale with `SET n += row`, `SET n = row`, or their relationship equivalents. JSON null prevalence values bind as Cypher null and are not stored as properties. A missing criteria row therefore leaves all six corresponding HARBORS properties absent in Relate.
+
+After ingestion, the script queries node counts for `Pathogen`, `ResistanceGene`, `DrugClass`, and `Mechanism`, plus relationship counts for `HARBORS`, `CONFERS_RESISTANCE_TO`, and `USES_MECHANISM`. Every printed count must equal the corresponding JSON collection length or the script exits non-zero. Two runs against the real seed both produce:
+
+```text
+Pathogen: 413 (matches seed)
+ResistanceGene: 6458 (matches seed)
+DrugClass: 53 (matches seed)
+Mechanism: 8 (matches seed)
+HARBORS: 13246 (matches seed)
+CONFERS_RESISTANCE_TO: 13686 (matches seed)
+USES_MECHANISM: 6521 (matches seed)
+Database: test_amr.rl
+Relate verification passed
+```
+
 ## Tests
 
 ```sh
