@@ -14,6 +14,8 @@ after each iteration and it's included in prompts for context.
 - Cache app-wide async work (seed fetch, hydration operation) in refs so React StrictMode's double effect run reuses one operation. Pair it with an `activeHydration` token so a superseded operation (engine reset, retry) can no longer write status/progress state.
 - Keep canvas state in an app-level reducer-backed hook with domain-keyed `Map`s. Test the exported reducer in Vitest's Node environment to verify replace/merge/clear without a DOM, and only insert absent IDs during merge so existing nodes and their rendered positions remain stable.
 - NVL's `InteractiveNvlWrapper` ref exposes `fit(nodeIds)`, `getScale()`, and `setZoom(value)`; use `getScale()` with a multiplier for zoom controls. Resolve double-clicked NVL nodes back through the domain-keyed node map to recover their `NodeLabel` for labeled expansion queries.
+- Drive searches, presets, initial hubs, and filter re-runs through one app-level `ActiveQuery` effect that always replaces graph state; use an effect cleanup token to suppress stale results and a reducer for start/success/failure state so the React hooks lint rule accepts the asynchronous query lifecycle.
+- Needle v5 `TextInput` accepts native keyboard handlers through `htmlAttributes`, not a top-level `onKeyDown`. Controlled `Select` values and `onChange` belong under `selectProps`; `ReadOnlyTag` only accepts categorical colors (`'1'`–`'8'`), so omit `color` for the default telemetry badge.
 
 ---
 
@@ -148,4 +150,26 @@ after each iteration and it's included in prompts for context.
   - `mouseEventCallbacks.onNodeDoubleClick` receives an NVL `Node`, which has no domain label; looking it up in `graphState.nodes` preserves the labeled, indexed expansion path.
   - Needle v5 includes both dismissible `Banner` and toast APIs; local banners avoid global toaster setup while providing visible truncation and error feedback.
   - A canvas generation counter suppresses only expansions submitted before Clear, while allowing concurrent expansions in the same generation to merge normally.
+---
+
+## [2026-11-19] - FE-011
+- Implemented the Needle top navigation bar with controlled search (350 ms debounce for terms of at least two characters plus immediate Enter submission), three constants-driven preset chips, priority/prevalence/strict-variant filter controls, hydration-disabled states, persistent light/dark theme switching, one-decimal query telemetry, and inline empty-result/error banners.
+- Centralized initial hubs, searches, presets, and filter re-runs in an app-level active-query lifecycle. Every such query replaces the canvas with current filters, expansions still merge, stale async results are ignored, and expansion timings also update the telemetry badge.
+- Moved initial hub execution out of `GraphCanvas` into the shared active-query flow to prevent duplicate hub requests and ensure filters re-run the last search or preset rather than always restoring hubs.
+- Added Node tests verifying the default hub query, preset constants, search routing, and exact filter/argument forwarding for every preset.
+- Files changed: `frontend/src/App.tsx`, `frontend/src/App.css`, `frontend/src/components/TopNavBar.tsx`, `frontend/src/components/GraphCanvas.tsx`, `frontend/src/queryPresets.ts`, `frontend/src/__tests__/queryPresets.test.ts`, and `.ralph-tui/progress.md`.
+- Verified `npm run typecheck`, `npm run lint`, `npm run test` (9 files, 51 tests), and `npm run build` all pass. Production output includes `dist/assets/relate_bg-OqjMHsfI.wasm`, `dist/data/amr_seed.json`, and the hashed application bundles.
+- Manual verification steps recorded for this UI story (no automated browser check; full smoke happens in FE-013):
+  - Run `npm run dev`, wait for hydration, and confirm the ESKAPE hubs load once with all search, preset, and filter controls disabled until the database is ready.
+  - Type at least two characters into search and pause for 350 ms; confirm results replace the canvas. Press Enter for another term and confirm it runs immediately without a second debounced query. Expansion should continue to merge rather than replace.
+  - Click ESKAPE Hubs, Carbapenem Resistance, and Efflux Pumps; confirm each selected chip runs its defined query with the current filters and replaces the canvas, including the mechanism-neighborhood preset.
+  - Expand a node, then toggle Priority pathogens only, change Min prevalence among 0% (all), 0.25%, 1%, and 5%, and toggle Include strict variants. Confirm each change re-runs the last search or preset and discards prior expansions; disabling priority should reveal non-priority species when the active query matches them.
+  - Choose a restrictive filter combination with no matches and confirm the inline "No results with current filters" message appears while the canvas is empty.
+  - Toggle Dark theme, confirm the root switches between `ndl-theme-light` and `ndl-theme-dark`, reload, and confirm the `amr-theme` localStorage value restores the selected theme.
+  - Run searches, presets, filter changes, and double-click expansions; confirm the telemetry badge updates to the latest elapsed milliseconds with exactly one decimal place.
+  - Force a query failure and confirm the dismissible danger Banner shows the error with no unhandled promise rejection; confirm normal queries show no console errors.
+- **Learnings:**
+  - Giving every preset a static discriminated ID in one module keeps active-query selection, rendering, filter re-runs, and execution in sync while ensuring even the expansion-based Efflux Pumps preset uses replace semantics at the app layer.
+  - An effect-local active flag prevents late search/filter results from replacing newer canvas state; moving the initial hubs into this lifecycle also makes engine-reset readiness automatically restore the active view.
+  - React hooks lint accepts reducer dispatches for the effect's query lifecycle where direct synchronous `setState` calls are rejected; the reducer also makes stale cleanup independent of `isQuerying` finalization.
 ---

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { Banner, FilledButton } from '@neo4j-ndl/react'
 import init from '@relate/relate-wasm'
 import wasmUrl from '@relate/relate-wasm/relate_bg.wasm?url'
@@ -6,10 +6,15 @@ import './App.css'
 import GraphCanvas from './components/GraphCanvas'
 import InspectorDrawer from './components/InspectorDrawer'
 import LoadingOverlay from './components/LoadingOverlay'
-import TopNavBar from './components/TopNavBar'
+import TopNavBar, { type AppTheme } from './components/TopNavBar'
 import { hydrateDatabase, loadSeed } from './db/seedLoader'
 import { configureRelateInit, onEngineReset } from './db/relateClient'
 import { useGraphState } from './hooks/useGraphState'
+import {
+  DEFAULT_ACTIVE_QUERY,
+  executeActiveQuery,
+  type ActiveQuery,
+} from './queryPresets'
 import { DEFAULT_QUERY_FILTERS, type AmrSeed, type QueryFilters } from './types/amr'
 
 configureRelateInit(async () => {
@@ -23,16 +28,68 @@ interface HydrationProgress {
   pct: number
 }
 
+interface QueryUiState {
+  elapsedMs: number | null
+  isQuerying: boolean
+  error: string | null
+  noResults: boolean
+}
+
+type QueryUiAction =
+  | { type: 'start' }
+  | { type: 'success'; elapsedMs: number; noResults: boolean }
+  | { type: 'failure'; message: string }
+  | { type: 'dismissError' }
+  | { type: 'recordElapsed'; elapsedMs: number }
+
+const INITIAL_QUERY_UI: QueryUiState = {
+  elapsedMs: null,
+  isQuerying: false,
+  error: null,
+  noResults: false,
+}
+
+function queryUiReducer(state: QueryUiState, action: QueryUiAction): QueryUiState {
+  switch (action.type) {
+    case 'start':
+      return { ...state, isQuerying: true, error: null, noResults: false }
+    case 'success':
+      return {
+        elapsedMs: action.elapsedMs,
+        isQuerying: false,
+        error: null,
+        noResults: action.noResults,
+      }
+    case 'failure':
+      return { ...state, isQuerying: false, error: action.message, noResults: false }
+    case 'dismissError':
+      return { ...state, error: null }
+    case 'recordElapsed':
+      return { ...state, elapsedMs: action.elapsedMs }
+  }
+}
+
 const INITIAL_PROGRESS: HydrationProgress = {
   stage: 'Loading CARD data…',
   pct: 0,
+}
+
+function getStoredTheme(): AppTheme {
+  try {
+    return window.localStorage.getItem('amr-theme') === 'dark' ? 'dark' : 'light'
+  } catch {
+    return 'light'
+  }
 }
 
 function App() {
   const [status, setStatus] = useState<HydrationStatus>('loading')
   const [progress, setProgress] = useState<HydrationProgress>(INITIAL_PROGRESS)
   const [error, setError] = useState<Error | null>(null)
-  const [filters] = useState<QueryFilters>(DEFAULT_QUERY_FILTERS)
+  const [filters, setFilters] = useState<QueryFilters>(DEFAULT_QUERY_FILTERS)
+  const [activeQuery, setActiveQuery] = useState<ActiveQuery>(DEFAULT_ACTIVE_QUERY)
+  const [queryUi, dispatchQueryUi] = useReducer(queryUiReducer, INITIAL_QUERY_UI)
+  const [theme, setTheme] = useState<AppTheme>(getStoredTheme)
   const graphState = useGraphState()
 
   const mountedRef = useRef(false)
@@ -114,13 +171,79 @@ function App() {
     }
   }, [handleEngineReset, startHydration])
 
+  const replaceGraph = graphState.replace
+
+  useEffect(() => {
+    if (status !== 'ready') {
+      return
+    }
+
+    let active = true
+    dispatchQueryUi({ type: 'start' })
+
+    void executeActiveQuery(activeQuery, filters)
+      .then((result) => {
+        if (active) {
+          replaceGraph(result.data)
+          dispatchQueryUi({
+            type: 'success',
+            elapsedMs: result.elapsedMs,
+            noResults: result.data.nodes.length === 0,
+          })
+        }
+      })
+      .catch((queryFailure: unknown) => {
+        if (active) {
+          dispatchQueryUi({
+            type: 'failure',
+            message: queryFailure instanceof Error ? queryFailure.message : String(queryFailure),
+          })
+        }
+      })
+
+    return () => {
+      active = false
+    }
+  }, [activeQuery, filters, replaceGraph, status])
+
+  const handleThemeChange = useCallback((nextTheme: AppTheme) => {
+    setTheme(nextTheme)
+    try {
+      window.localStorage.setItem('amr-theme', nextTheme)
+    } catch {
+      return
+    }
+  }, [])
+
+  const recordQueryElapsed = useCallback((queryElapsedMs: number) => {
+    dispatchQueryUi({ type: 'recordElapsed', elapsedMs: queryElapsedMs })
+  }, [])
+
   return (
-    <div className="app-shell ndl-theme-light">
+    <div className={`app-shell ndl-theme-${theme}`}>
       <header className="app-top-bar">
-        <TopNavBar filters={filters} disabled={status !== 'ready'} />
+        <TopNavBar
+          filters={filters}
+          disabled={status !== 'ready'}
+          activeQuery={activeQuery}
+          elapsedMs={queryUi.elapsedMs}
+          isQuerying={queryUi.isQuerying}
+          queryError={queryUi.error}
+          noResults={queryUi.noResults}
+          theme={theme}
+          onQueryChange={setActiveQuery}
+          onFiltersChange={setFilters}
+          onThemeChange={handleThemeChange}
+          onDismissQueryError={() => dispatchQueryUi({ type: 'dismissError' })}
+        />
       </header>
       <section className="app-canvas-region">
-        <GraphCanvas filters={filters} isReady={status === 'ready'} graphState={graphState} />
+        <GraphCanvas
+          filters={filters}
+          isReady={status === 'ready'}
+          graphState={graphState}
+          onQueryElapsed={recordQueryElapsed}
+        />
         <InspectorDrawer filters={filters} />
       </section>
       {status === 'loading' && <LoadingOverlay stage={progress.stage} pct={progress.pct} />}

@@ -126,11 +126,21 @@
   gap: 0.5rem;
 }
 
+.top-nav-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
 .top-nav-bar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+}
+
+.top-nav-heading {
+  flex: 0 0 auto;
 }
 
 .top-nav-eyebrow {
@@ -143,26 +153,49 @@
 }
 
 .top-nav-bar h2 {
-  margin: 0.125rem 0 0;
+  margin: 0.125rem 0;
   font-size: 1.25rem;
   font-weight: 600;
 }
 
-.top-nav-status {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  text-align: right;
+.top-nav-search {
+  flex: 1 1 18rem;
+  min-width: 14rem;
 }
 
-.top-nav-filters {
-  color: var(--theme-color-neutral-text-weak);
-  font-size: 0.875rem;
+.top-nav-filter-controls,
+.top-nav-preferences,
+.top-nav-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.top-nav-filter-controls {
+  flex: 2 1 32rem;
+  justify-content: space-between;
+}
+
+.top-nav-filter-controls > * {
+  min-width: 9rem;
+}
+
+.top-nav-preferences {
+  justify-content: flex-end;
+  margin-left: auto;
 }
 
 .top-nav-state {
-  font-size: 0.875rem;
+  display: block;
+  font-size: 0.75rem;
   font-weight: 600;
+}
+
+.top-nav-notices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
 }
 
 .top-nav-state.is-loading {

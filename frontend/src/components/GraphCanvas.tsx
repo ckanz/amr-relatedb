@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import NVL, { type Node, type NvlOptions, type Relationship } from '@neo4j-nvl/base'
 import { InteractiveNvlWrapper, type MouseEventCallbacks } from '@neo4j-nvl/react'
 import { Banner, FilledButton } from '@neo4j-ndl/react'
 import { isPlasmidBorne } from '../db/filters'
 import type { HarborsPrevalence } from '../db/filters'
-import { expandNodeNeighborhood, getSuperbugHubs } from '../db/queries'
+import { expandNodeNeighborhood } from '../db/queries'
 import type { GraphStateApi } from '../hooks/useGraphState'
 import { LABEL_COLORS, type GraphNode, type GraphRel, type NodeLabel, type QueryFilters } from '../types/amr'
 
@@ -18,6 +18,7 @@ interface GraphCanvasProps {
   filters: QueryFilters
   isReady: boolean
   graphState: GraphStateApi
+  onQueryElapsed: (elapsedMs: number) => void
 }
 
 function nullableNumber(value: unknown): number | null {
@@ -111,48 +112,12 @@ function GraphLegend() {
   )
 }
 
-export function GraphCanvas({ filters, isReady, graphState }: GraphCanvasProps) {
-  const { nodes, relationships, replace, merge, clear, setSelectedNodeId } = graphState
+export function GraphCanvas({ filters, isReady, graphState, onQueryElapsed }: GraphCanvasProps) {
+  const { nodes, relationships, merge, clear, setSelectedNodeId } = graphState
   const [queryError, setQueryError] = useState<Error | null>(null)
   const [truncationNotice, setTruncationNotice] = useState<string | null>(null)
   const nvlRef = useRef<NVL>(null)
-  const loadedReadyCycleRef = useRef(false)
-  const filtersRef = useRef(filters)
   const canvasGenerationRef = useRef(0)
-
-  useEffect(() => {
-    filtersRef.current = filters
-  }, [filters])
-
-  useEffect(() => {
-    if (!isReady) {
-      loadedReadyCycleRef.current = false
-      return
-    }
-    if (loadedReadyCycleRef.current) {
-      return
-    }
-
-    loadedReadyCycleRef.current = true
-    let active = true
-    setQueryError(null)
-
-    void getSuperbugHubs(filtersRef.current)
-      .then((result) => {
-        if (active) {
-          replace(result.data)
-        }
-      })
-      .catch((error: unknown) => {
-        if (active) {
-          setQueryError(error instanceof Error ? error : new Error(String(error)))
-        }
-      })
-
-    return () => {
-      active = false
-    }
-  }, [isReady, replace])
 
   const handleNodeDoubleClick = useCallback(
     (node: Node) => {
@@ -173,6 +138,7 @@ export function GraphCanvas({ filters, isReady, graphState }: GraphCanvasProps) 
           }
 
           merge(result.data)
+          onQueryElapsed(result.elapsedMs)
           if (result.truncated) {
             const name = graphNode.properties.name
             const displayName = typeof name === 'string' ? name : graphNode.id
@@ -187,7 +153,7 @@ export function GraphCanvas({ filters, isReady, graphState }: GraphCanvasProps) 
           }
         })
     },
-    [filters, merge, nodes],
+    [filters, merge, nodes, onQueryElapsed],
   )
 
   const mouseEventCallbacks = useMemo<MouseEventCallbacks>(
