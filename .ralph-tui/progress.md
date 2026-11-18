@@ -30,3 +30,13 @@ after each iteration and it's included in prompts for context.
   - A referenced static `relate_bg.wasm?url` import in `App.tsx` makes Vite emit the hashed WASM asset into `dist/assets/`.
 ---
 
+## [2026-11-19] - FE-003
+- Added the complete seed, metadata, query-filter, label/color, Relate wire/envelope, and app graph TypeScript contracts.
+- Implemented pure active-prevalence, plasmid-borne, and filter predicate helpers with unit tests covering mode selection, missing values, priority filtering, and threshold boundaries.
+- Files changed: `frontend/src/types/amr.ts`, `frontend/src/db/filters.ts`, `frontend/src/db/__tests__/filters.test.ts`, and `.ralph-tui/progress.md`.
+- Verified `npm run typecheck`, `npm run lint`, `npm run test` (2 files, 8 tests), and `npm run build` all pass.
+- **Learnings:**
+  - `Omit<HarborsEdge, 'from' | 'to'>` gives the filter helpers a reusable prevalence-only input type without duplicating the 12-property schema.
+  - Keeping Relate and graph properties as `Record<string, unknown>` preserves arbitrary engine values without using `any`; consumers must narrow values before use.
+---
+
