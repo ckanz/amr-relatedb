@@ -43,7 +43,7 @@ Use these facts instead of guessing; read the installed packages' type definitio
 - Setting a property to `null` (in `CREATE` maps or `SET`) stores nothing (standard Cypher). Comparisons against a missing property yield `null`, so `WHERE r.perfectPct >= 0` excludes edges without a perfect hit. String lists (e.g., `["2082","4469"]`) are stored as list properties; lists of maps are not supported, so use parallel lists.
 - A Rust panic traps the module (JS sees `WebAssembly.RuntimeError`), and the instance is dead afterwards. Detect it with `import { isWasmTrap } from "@relate/relate-wasm/trap.js"`.
 - The engine is single-threaded and does not use `SharedArrayBuffer`. **COOP/COEP cross-origin isolation headers are not required**, so do not add them.
-- Measured in Node 24 on the full lossless v4.0.2 seed (413 pathogens, 6,440 genes, 48 drug classes, 8 mechanisms; 13,252 HARBORS, 13,363 CONFERS_RESISTANCE_TO, 6,503 USES_MECHANISM):
+- Measured in Node 24 on an earlier snapshot of the full lossless v4.0.2 seed (413 pathogens, 6,440 genes, 48 drug classes, 8 mechanisms; 13,252 HARBORS, 13,363 CONFERS_RESISTANCE_TO, 6,503 USES_MECHANISM). CARD later updated `aro_index.tsv` without changing the version number. The committed seed (`metadata.counts` is authoritative) has 413 pathogens, 6,458 genes, 53 drug classes, 8 mechanisms; 13,246 HARBORS, 13,686 CONFERS_RESISTANCE_TO, 6,521 USES_MECHANISM, and 3 `skippedPrevalenceAccessions`. That is about 2% more relationships, so expect similar timings. Never hard-code these counts in code or tests; read them from `metadata.counts`:
   - **Hydration:** with an index on `id` per label, a fresh DB, and `UNWIND`/`CREATE`, it takes ≈0.6 s for nodes plus ≈2.0 s for relationships (**≈2.6 s total**). `MERGE` takes ≈4.2 s. Batch size (250–2,500) makes no meaningful difference.
   - **Filtered search** (`searchSubgraph`-style, LIMIT 40): 5–45 ms. The worst case is a term with no matches and `priorityOnly = false`, at ≈190 ms (full scan).
   - **Hubs:** ≈37 ms with `priorityOnly = true` and ≈113 ms with `false`.
@@ -56,7 +56,7 @@ Use these facts instead of guessing; read the installed packages' type definitio
   - `@neo4j-nvl/react@2.x` supports React 18/19.
   - `@neo4j-nvl/base@2.1` `NvlOptions` includes `renderer` and `disableTelemetry` (usage tracking is on by default).
   - Licenses: `@neo4j-ndl/*` is GPL-3.0; `@neo4j-nvl/*` uses a custom Neo4j license (see `LICENSE.txt` in the package).
-- The seed is ~6.5 MB raw (~400 KB gzipped). Fetch it once.
+- The committed seed is 8,032,745 bytes raw (~7.7 MiB) and 418,949 bytes gzipped (~410 KiB). Fetch it once.
 
 ## Graph Model (Cypher labels, from Epic 1 JSON)
 - `pathogens` → `(:Pathogen {id, name, isPriority, geneCount})`

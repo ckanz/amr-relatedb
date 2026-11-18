@@ -406,19 +406,13 @@ def build_seed(raw_dir=DEFAULT_RAW_DIR):
                 "skippedPrevalenceAccessions"
             ],
         },
-        **aro,
         "pathogens": prevalence["pathogens"],
+        "genes": aro["genes"],
+        "drugClasses": aro["drugClasses"],
+        "mechanisms": aro["mechanisms"],
         "harbors": prevalence["harbors"],
-    }
-    seed = {
-        "metadata": seed["metadata"],
-        "pathogens": seed["pathogens"],
-        "genes": seed["genes"],
-        "drugClasses": seed["drugClasses"],
-        "mechanisms": seed["mechanisms"],
-        "harbors": seed["harbors"],
-        "confersResistance": seed["confersResistance"],
-        "usesMechanism": seed["usesMechanism"],
+        "confersResistance": aro["confersResistance"],
+        "usesMechanism": aro["usesMechanism"],
     }
     seed["metadata"]["counts"] = {
         collection: len(seed[collection])
@@ -488,7 +482,7 @@ def main(argv=None):
         output = serialize_seed(seed).encode("utf-8")
         if len(output) > MAX_OUTPUT_BYTES:
             raise BuildError(
-                f"Output exceeds 10 MB: {len(output)} bytes > {MAX_OUTPUT_BYTES} bytes"
+                f"Output exceeds 10 MiB: {len(output)} bytes > {MAX_OUTPUT_BYTES} bytes"
             )
         compressed_size = len(gzip.compress(output, mtime=0))
         args.out.parent.mkdir(parents=True, exist_ok=True)

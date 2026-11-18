@@ -8,16 +8,18 @@ The offline ETL converts CARD's ARO index and prevalence table into the lossless
 python3 etl/fetch_card.py
 ```
 
-The script discovers the latest version from the CARD download page and falls back to the pinned `4.0.2` release if discovery fails. It writes `aro_index.tsv`, `card_prevalence.txt`, and `version.json` to `etl/raw_data/`.
+The script discovers the latest Broad Street and prevalence versions independently from the CARD download page (CARD versions the two archives separately) and falls back to the pinned `4.0.2` release for any version it cannot discover. It writes `aro_index.tsv`, `card_prevalence.txt`, and `version.json` to `etl/raw_data/`.
 
 Options:
 
-- `--version VERSION`: Broad Street archive version.
-- `--prevalence-version VERSION`: prevalence archive version; defaults to the selected CARD version.
+- `--version VERSION`: Broad Street archive version; defaults to the latest discovered version.
+- `--prevalence-version VERSION`: prevalence archive version; defaults to the latest discovered prevalence version.
 - `--raw-dir PATH`: raw-data destination.
 - `--force`: replace downloaded files instead of reusing existing outputs.
 
-The prevalence archive is streamed and closed as soon as `card_prevalence.txt.gz` has been extracted and decompressed. On failure, the script prints the exact manual-download URLs and destinations.
+`version.json` describes the files actually on disk. A file's version and `retrievedAt` are recorded only when that file is downloaded; reusing existing files leaves `version.json` untouched and prints a `--force` hint if a newer version is available. Rebuilding the seed therefore stays byte-identical until the raw data really changes. If files were placed manually and no `version.json` exists, the requested versions are recorded with a warning.
+
+Every request uses a 60-second socket timeout. The prevalence archive is streamed and closed as soon as `card_prevalence.txt.gz` has been extracted and decompressed. On failure, the script prints the exact manual-download URLs, destinations, and how to record the versions afterwards.
 
 ## Build
 
@@ -30,7 +32,7 @@ Options:
 - `--raw-dir PATH`: input directory; defaults to `etl/raw_data`.
 - `--out PATH`: output JSON; defaults to `frontend/public/data/amr_seed.json`.
 
-The build has no priority, prevalence, or orphan filtering. It validates all edge references, sorts every collection deterministically, obtains version metadata only from `version.json`, and rejects output larger than 10 MB. Identical inputs produce byte-identical output.
+The build has no priority, prevalence, or orphan filtering. It validates all edge references, sorts every collection deterministically, obtains version metadata only from `version.json`, and rejects output larger than 10 MiB (10,485,760 bytes, `MAX_OUTPUT_BYTES`). Identical inputs produce byte-identical output.
 
 ## Data fidelity
 
@@ -91,7 +93,14 @@ python3 etl/verify_with_relate.py
 python3 etl/verify_with_relate.py
 ```
 
-The PyPI package `relate-db` is imported as `relate`. If it is unavailable, the verifier prints `pip install relate-db` and exits successfully without reading the seed. Otherwise, it creates `test_amr.rl` in the current working directory; `*.rl` is gitignored. Options are `--seed PATH`, `--database PATH`, and `--batch-size N` (default 5000).
+The PyPI package `relate-db` is imported as `relate`. If it is not installed, the verifier prints `pip install relate-db` and exits successfully without reading the seed. If it is installed but fails to import (for example, a missing native library), the verifier exits non-zero instead of skipping. Otherwise, it creates `test_amr.rl` in the current working directory; `*.rl` is gitignored.
+
+Options:
+
+- `--seed PATH`: seed to load; defaults to `frontend/public/data/amr_seed.json`.
+- `--database PATH`: Relate database; defaults to `./test_amr.rl`.
+- `--batch-size N`: rows per `UNWIND` statement; defaults to 5000.
+- `--reset`: run `MATCH (n) DETACH DELETE n` before loading. Without it, existing data is kept, so a database left over from an older seed fails the count check; the error message suggests `--reset`.
 
 Ingestion uses parameterized batches and `MERGE`, so repeated runs are idempotent. The following statements are the reference property mapping for Epic 2's `seedLoader.ts`:
 

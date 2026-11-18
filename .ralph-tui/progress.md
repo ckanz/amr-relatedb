@@ -11,6 +11,8 @@ after each iteration and it's included in prompts for context.
 * `build_seed()` joins parser output and `version.json`, while `validate_references()` checks typed edge endpoints before `serialize_seed()` produces compact deterministic JSON.
 * End-to-end CLI tests copy fixtures into an isolated raw-data directory and invoke the script with `sys.executable`; fidelity assertions independently re-read TSV inputs with `csv` rather than relying on parser constants or helpers.
 * `verify_seed_fidelity.py` derives expected entity/relationship sets and every NCBI value directly from the raw TSVs without importing the builder; `--check-kpc2` layers real-data spot-checks onto fixture-compatible general verification.
+* `fetch_card.py` records a file's version and `retrievedAt` in `version.json` only when that file is actually downloaded; reused files never change it, so rebuilt seeds stay byte-identical. Broad Street and prevalence versions are discovered independently, and every request has a timeout.
+* Never hard-code CARD counts; CARD can change files without changing the version number. Read counts from `metadata.counts` or derive them from the inputs.
 * Optional Relate verification imports `relate` lazily (PyPI package `relate-db`), uses the DB-API `relate.connect()` interface with parameterized `UNWIND $batch AS row` statements, flattens gene models into parallel string-list properties, and validates per-label/per-type counts after idempotent `MERGE` ingestion.
 
 ---

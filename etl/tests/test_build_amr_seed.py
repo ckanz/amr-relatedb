@@ -610,5 +610,5 @@ def test_cli_rejects_output_over_the_configured_size_limit(
     )
 
     assert result != 0
-    assert "exceeds 10 MB" in capsys.readouterr().err
+    assert "exceeds 10 MiB" in capsys.readouterr().err
     assert not output.exists()

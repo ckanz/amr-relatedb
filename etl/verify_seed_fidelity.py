@@ -157,7 +157,12 @@ def _verify_prevalence(seed, raw_dir, known_accessions):
         if accession not in known_accessions:
             continue
         pair = ("path_" + _slug(row["Pathogen"]), _gene_id(accession))
-        edge = harbors[pair]
+        edge = harbors.get(pair)
+        if edge is None:
+            raise VerificationError(
+                f"HARBORS edge missing for {pair} (input {row['Pathogen'].strip()!r}, "
+                f"{accession}, Criteria {row['Criteria'].strip()!r})"
+            )
         criteria = row["Criteria"].strip()
         if criteria not in CRITERIA_PREFIXES:
             raise VerificationError(f"Invalid Criteria value in input: {criteria!r}")
