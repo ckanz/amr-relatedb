@@ -3,10 +3,10 @@
   "sessionId": "3925eafc-c353-4f04-9398-a7fb39482a5d",
   "status": "running",
   "startedAt": "2026-11-18T01:43:44.704Z",
-  "updatedAt": "2026-11-18T01:52:12.074Z",
-  "currentIteration": 3,
+  "updatedAt": "2026-11-18T01:53:44.795Z",
+  "currentIteration": 4,
   "maxIterations": 0,
-  "tasksCompleted": 3,
+  "tasksCompleted": 4,
   "isPaused": false,
   "agentPlugin": "opencode",
   "trackerState": {
@@ -45,12 +45,22 @@
       "durationMs": 146183,
       "startedAt": "2026-11-18T01:49:44.860Z",
       "endedAt": "2026-11-18T01:52:11.043Z"
+    },
+    {
+      "iteration": 4,
+      "status": "completed",
+      "taskId": "ETL-005",
+      "taskTitle": "End-to-end pipeline tests",
+      "taskCompleted": true,
+      "durationMs": 91700,
+      "startedAt": "2026-11-18T01:52:12.071Z",
+      "endedAt": "2026-11-18T01:53:43.771Z"
     }
   ],
   "skippedTaskIds": [],
   "cwd": "/home/clemens/Documents/Git/amr-graph-explorer",
   "activeTaskIds": [
-    "ETL-005"
+    "ETL-006"
   ],
   "subagentPanelVisible": false
 }

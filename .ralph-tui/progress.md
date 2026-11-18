@@ -10,6 +10,7 @@ after each iteration and it's included in prompts for context.
 * `parse_prevalence()` returns `pathogens`, `harbors`, `modelTypes`, and `skippedPrevalenceAccessions`; `NCBI_COLUMNS` defines the canonical Chromosome, Plasmid, WGS, Genomic Island order used for maximum-source tie breaking.
 * `build_seed()` joins parser output and `version.json`, while `validate_references()` checks typed edge endpoints before `serialize_seed()` produces compact deterministic JSON.
 * End-to-end CLI tests copy fixtures into an isolated raw-data directory and invoke the script with `sys.executable`; fidelity assertions independently re-read TSV inputs with `csv` rather than relying on parser constants or helpers.
+* `verify_seed_fidelity.py` derives expected entity/relationship sets and every NCBI value directly from the raw TSVs without importing the builder; `--check-kpc2` layers real-data spot-checks onto fixture-compatible general verification.
 
 ---
 
@@ -52,5 +53,16 @@ after each iteration and it's included in prompts for context.
   - The CLI reports missing input filenames through its existing `OSError` handling, so no production-code changes were needed.
   - The independent fidelity reference must ignore unknown-accession pairs and treat empty or non-numeric NCBI cells as null, matching the lossless schema rules.
   - `python3 -m py_compile etl/*.py` and `python3 -m pytest etl/ -q` pass with 50 tests.
+---
+
+## [2026-11-18] - ETL-006
+- Fetched real CARD v4.0.2 inputs, confirmed both TSV headers, built the committed `frontend/public/data/amr_seed.json`, and added independent raw-input fidelity verification plus fixture tests.
+- Verified all collection counts and sets, all 80,108 known-accession NCBI cells, every KPC-2 assertion, nine priority pathogens, ignore rules, and a byte-identical rebuild.
+- Documented commands, CLI flags, lossless/null semantics, omitted columns, licensing, actual counts/sizes, verifier output, and the deterministic SHA-256 in `etl/README.md`.
+- Files changed: `etl/verify_seed_fidelity.py`, `etl/tests/test_verify_seed_fidelity.py`, `etl/README.md`, `frontend/public/data/amr_seed.json`, `.ralph-tui/progress.md`.
+- **Learnings:**
+  - The CARD files currently served as v4.0.2 contain 6,458 genes and 53 drug classes rather than the PRD's earlier 6,440 and 48; the generated 8,032,745-byte seed has 13,246 HARBORS edges and remains below the 10 MB limit.
+  - The real prevalence input adds `ARO:3005040` to the two previously documented skipped accessions; all three are retained in seed metadata rather than emitted as dangling edges.
+  - A second real build produced SHA-256 `2093b5aa169ab7e12c59175a4e6065e1f8fef914b5ce33a83f8112b5afefca28`; `python3 -m py_compile etl/*.py` and `python3 -m pytest etl/ -q` pass with 54 tests.
 ---
 
