@@ -11,6 +11,7 @@ after each iteration and it's included in prompts for context.
 - Relate accepts named indexes with `CREATE INDEX name FOR (n:Label) ON (n.id)` before ingestion; returning nodes and relationships through `runCypher` lets tests assert complete property maps, including absent null-valued properties.
 - Transform Relate rows in two passes: recursively collect all wire entities, build the internal-ID-to-domain-ID node map, then resolve relationship endpoints. This handles nested/path values and relationships that appear before their nodes.
 - Cypher labels cannot be parameterized. Keep labeled `MATCH` prefixes in a `Record<NodeLabel, string>` so query variants use only static, domain-approved labels while all user input and filter values remain parameters.
+- Cache app-wide async work (seed fetch, hydration operation) in refs so React StrictMode's double effect run reuses one operation. Pair it with an `activeHydration` token so a superseded operation (engine reset, retry) can no longer write status/progress state.
 
 ---
 
@@ -89,3 +90,22 @@ after each iteration and it's included in prompts for context.
   - Separate incoming and outgoing `GROUP BY type(r)` queries make unfiltered directional neighbor totals explicit and avoid relying on engine-specific relationship endpoint functions.
 ---
 
+## [2026-11-19] - FE-008
+- Implemented the app shell: browser Relate initializer configured from the statically imported hashed WASM URL, hydration on mount with a single cached seed fetch, loading/ready/error state, Needle progress overlay, danger Banner plus "Retry" FilledButton, engine-reset rehydration, `QueryFilters` state, and the viewport-filling top-bar/canvas flex layout under the `ndl-theme-light` class.
+- Added focused shell placeholders that already receive `filters` for the later UI stories (`TopNavBar`, `GraphCanvas`, `InspectorDrawer`); their full interactions arrive in FE-009 through FE-012.
+- Files changed: `frontend/src/main.tsx`, `frontend/src/App.tsx`, `frontend/src/App.css`, `frontend/src/index.css`, `frontend/src/components/LoadingOverlay.tsx`, `frontend/src/components/TopNavBar.tsx`, `frontend/src/components/GraphCanvas.tsx`, `frontend/src/components/InspectorDrawer.tsx`, and `.ralph-tui/progress.md`.
+- Verified `npm run typecheck`, `npm run lint`, `npm run test` (7 files, 43 tests), and `npm run build` all pass. The built entry chunk `dist/assets/index-Bn5hkrYX.js` contains `relate_bg-OqjMHsfI.wasm`, and `dist/` also contains `index.html` and `data/amr_seed.json`.
+- Manual verification steps recorded for this UI story (no automated browser check; full smoke happens in FE-013):
+  - Run `npm run dev`, open the app, and confirm the full-screen loading overlay appears with "Loading CARD data…" and a Needle progress bar.
+  - Watch the overlay stage text advance through "Loading pathogens…", "Loading genes…", and the linking stages, with the percentage reaching 100 before the shell appears (expected total hydration time is a few seconds on a standard laptop).
+  - Confirm the ready view fills the viewport with the top bar above the canvas region, the top bar says "Database ready", and the canvas placeholder occupies the remaining height.
+  - Confirm the top bar shows the default filter summary (priority pathogens, perfect hits ≥ 0.25%).
+  - In devtools, confirm `data/amr_seed.json` is fetched once, `relate_bg*.wasm` loads successfully, and the console shows no errors.
+  - Temporarily make the seed URL unavailable (or use a malformed local seed) and confirm the error Banner appears with a working "Retry" button that restarts hydration and clears the error once the seed is available again.
+  - Check the page's root element has the `ndl-theme-light` class and that Needle typography and colors use the light theme.
+- **Learnings:**
+  - Importing `@neo4j-ndl/base/lib/neo4j-ds-styles.css` in `main.tsx` before the app CSS gives every component access to the public `ndl-*` classes and theme variables; the root `ndl-theme-light` class supplies all `--theme-*` variables.
+  - Under React StrictMode, caching the seed promise and hydration promise in refs prevents duplicate fetches or concurrent hydrations, while an `activeHydration` token prevents a superseded operation (engine reset or retry) from overwriting the newer status or progress.
+  - Clearing the hydration promise ref in the `onEngineReset` callback allows a new hydration to start immediately, and the serialized Relate queue ensures the doomed operation finishes before the new `resetDatabase()` call runs.
+  - Needle v5's `ProgressBar` takes `heading`, `value`, and `size`, and the FilledButton accepts a plain `onClick`, so the shell needs no low-level DOM styling for the core loading and error affordances.
+---

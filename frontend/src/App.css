@@ -1,26 +1,120 @@
-#root {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 2rem;
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 100vh;
+  overflow: hidden;
+  background-color: var(--theme-color-neutral-bg-default);
+  color: var(--theme-color-neutral-text-default);
+}
+
+.app-top-bar {
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--theme-color-neutral-border-weak);
+  padding: 0.75rem 1rem;
+}
+
+.app-canvas-region {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+.graph-canvas {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
   text-align: center;
 }
 
-main {
-  display: grid;
-  min-height: 100vh;
-  place-content: center;
+.top-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 1rem;
 }
 
-h1,
-p {
+.top-nav-eyebrow {
   margin: 0;
-}
-
-.eyebrow {
-  color: #1e88e5;
-  font-size: 0.875rem;
+  color: var(--theme-color-primary-text);
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+.top-nav-bar h2 {
+  margin: 0.125rem 0 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.top-nav-status {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  text-align: right;
+}
+
+.top-nav-filters {
+  color: var(--theme-color-neutral-text-weak);
+  font-size: 0.875rem;
+}
+
+.top-nav-state {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.top-nav-state.is-loading {
+  color: var(--theme-color-warning-text);
+}
+
+.top-nav-state.is-ready {
+  color: var(--theme-color-success-text);
+}
+
+.loading-overlay,
+.hydration-error-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background-color: var(--theme-color-neutral-bg-default);
+}
+
+.loading-panel,
+.hydration-error-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  width: min(100%, 28rem);
+  text-align: center;
+}
+
+.loading-eyebrow {
+  margin: 0;
+  color: var(--theme-color-primary-text);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.loading-panel h1 {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+
+.loading-percentage {
+  margin: 0;
+  color: var(--theme-color-neutral-text-weak);
+  font-size: 0.875rem;
 }
