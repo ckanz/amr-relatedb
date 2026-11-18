@@ -12,6 +12,7 @@ after each iteration and it's included in prompts for context.
 - Transform Relate rows in two passes: recursively collect all wire entities, build the internal-ID-to-domain-ID node map, then resolve relationship endpoints. This handles nested/path values and relationships that appear before their nodes.
 - Cypher labels cannot be parameterized. Keep labeled `MATCH` prefixes in a `Record<NodeLabel, string>` so query variants use only static, domain-approved labels while all user input and filter values remain parameters.
 - Cache app-wide async work (seed fetch, hydration operation) in refs so React StrictMode's double effect run reuses one operation. Pair it with an `activeHydration` token so a superseded operation (engine reset, retry) can no longer write status/progress state.
+- Keep canvas state in an app-level reducer-backed hook with domain-keyed `Map`s. Test the exported reducer in Vitest's Node environment to verify replace/merge/clear without a DOM, and only insert absent IDs during merge so existing nodes and their rendered positions remain stable.
 
 ---
 
@@ -108,4 +109,23 @@ after each iteration and it's included in prompts for context.
   - Under React StrictMode, caching the seed promise and hydration promise in refs prevents duplicate fetches or concurrent hydrations, while an `activeHydration` token prevents a superseded operation (engine reset or retry) from overwriting the newer status or progress.
   - Clearing the hydration promise ref in the `onEngineReset` callback allows a new hydration to start immediately, and the serialized Relate queue ensures the doomed operation finishes before the new `resetDatabase()` call runs.
   - Needle v5's `ProgressBar` takes `heading`, `value`, and `size`, and the FilledButton accepts a plain `onClick`, so the shell needs no low-level DOM styling for the core loading and error affordances.
+---
+
+## [2026-11-19] - FE-009
+- Added an app-owned `useGraphState` hook backed by domain-keyed node and relationship `Map`s, with replace, non-destructive merge, clear, and selection state. Added Node-only reducer tests covering replace, merge, clear, and selection.
+- Replaced the canvas placeholder with a full-height NVL `InteractiveNvlWrapper`, domain-ID node and relationship mappings, label colors and captions, canvas/WebGL switching at 400 nodes, and disabled NVL telemetry.
+- Added active-filter plasmid-borne HARBORS styling, lighter/smaller non-priority pathogens, a floating legend covering all labels and both distinctions, initial `getSuperbugHubs` loading on every ready cycle, and visible initialization/query error feedback.
+- Files changed: `frontend/src/hooks/useGraphState.ts`, `frontend/src/hooks/__tests__/useGraphState.test.ts`, `frontend/src/components/GraphCanvas.tsx`, `frontend/src/App.tsx`, `frontend/src/App.css`, and `.ralph-tui/progress.md`.
+- Verified `npm run typecheck`, `npm run lint`, `npm run test` (8 files, 47 tests), and `npm run build` all pass. Production output includes the NVL wrapper and worker, hashed JS/CSS, and the hashed Relate WASM asset.
+- Manual verification steps recorded for this UI story (no automated browser check; full smoke happens in FE-013):
+  - Run `npm run dev`, allow hydration to finish, and confirm that the ESKAPE hub graph appears automatically rather than an empty canvas, with named nodes and directional relationships.
+  - Confirm the canvas occupies all remaining viewport height, survives a window resize, and shows no initialization errors or console errors.
+  - Compare the floating legend with the graph: Pathogen is red, ResistanceGene orange, DrugClass blue, and Mechanism teal; nodes use their domain names as captions under the default canvas renderer.
+  - Find plasmid-borne edges and confirm they are thicker purple relationships captioned `HARBORS (plasmid)`, while other HARBORS edges are narrower and gray, as explained by the legend.
+  - Temporarily use non-priority filters (or verify again when FE-011 enables that control) and confirm non-priority pathogens are lighter red and smaller than priority pathogens.
+  - Once later expansion/search controls can produce more than 400 nodes, confirm the visualization switches to WebGL; at or below 400 nodes it uses the canvas renderer.
+- **Learnings:**
+  - NVL 2.1 exposes `Node.size` and `Relationship.color`/`width`, so plasmid and non-priority distinctions need no unsupported custom styling or package changes.
+  - `nvlOptions.renderer` accepts `canvas`/`webgl` and `disableTelemetry` is supported directly; memoizing NVL element arrays and options avoids unnecessary wrapper updates.
+  - Converting graph relationship properties into the full prevalence contract before calling `isPlasmidBorne` preserves missing-value semantics without weakening the shared types.
 ---

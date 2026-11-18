@@ -9,6 +9,7 @@ import LoadingOverlay from './components/LoadingOverlay'
 import TopNavBar from './components/TopNavBar'
 import { hydrateDatabase, loadSeed } from './db/seedLoader'
 import { configureRelateInit, onEngineReset } from './db/relateClient'
+import { useGraphState } from './hooks/useGraphState'
 import { DEFAULT_QUERY_FILTERS, type AmrSeed, type QueryFilters } from './types/amr'
 
 configureRelateInit(async () => {
@@ -32,6 +33,7 @@ function App() {
   const [progress, setProgress] = useState<HydrationProgress>(INITIAL_PROGRESS)
   const [error, setError] = useState<Error | null>(null)
   const [filters] = useState<QueryFilters>(DEFAULT_QUERY_FILTERS)
+  const graphState = useGraphState()
 
   const mountedRef = useRef(false)
   const seedPromiseRef = useRef<Promise<AmrSeed> | null>(null)
@@ -118,7 +120,7 @@ function App() {
         <TopNavBar filters={filters} disabled={status !== 'ready'} />
       </header>
       <section className="app-canvas-region">
-        <GraphCanvas filters={filters} />
+        <GraphCanvas filters={filters} isReady={status === 'ready'} graphState={graphState} />
         <InspectorDrawer filters={filters} />
       </section>
       {status === 'loading' && <LoadingOverlay stage={progress.stage} pct={progress.pct} />}
