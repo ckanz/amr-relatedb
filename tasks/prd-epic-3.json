@@ -1,6 +1,6 @@
 {
   "name": "AMR Graph Explorer — Epic 3: Hardening, CI & Static Deployment",
-  "description": "Harden the completed AMR Graph Explorer (Epic 1: ETL pipeline, Epic 2: frontend) for production. This epic adds GitHub Actions CI quality gates, automated deployment to **GitHub Pages** via GitHub Actions with a post-deploy smoke check, mechanical size budgets, production verification docs, and a complete contributor runbook. The final product is a zero-backend static site.",
+  "description": "Harden the completed AMR Graph Explorer (Epic 1: ETL pipeline, Epic 2: frontend) for production. This epic adds GitHub Actions CI quality gates, automated deployment to **GitHub Pages** via GitHub Actions with a post-deploy smoke check, mechanical size budgets, production verification docs, and a complete contributor runbook. The final product is a zero-backend static site. Seed data rule: `frontend/public/data/amr_seed.json` is CARD-derived and stays committed while the repository is private; the agent must never delete, gitignore, untrack, or rewrite it, and must never rewrite history or push. Before going public, the maintainer purges it manually (runbook from OPS-005).",
   "branchName": "ralph/hardening-ci-static-deployment",
   "userStories": [
     {
@@ -11,7 +11,7 @@
         "`.github/workflows/ci.yml` triggers on `push` to `main`, all `pull_request` events, and `workflow_dispatch`",
         "Job `etl`: `actions/setup-python` with Python 3.12 and `cache: pip` keyed on `etl/requirements-dev.txt`; runs `pip install -r etl/requirements-dev.txt`, `python -m py_compile etl/*.py`, and `pytest etl/ -q`",
         "Job `frontend` (working directory `frontend`): `actions/setup-node` with Node 22 and `cache: npm` keyed on `frontend/package-lock.json`; runs `npm ci`, `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build`, and `npm run smoke:preview`",
-        "Neither job needs network access to CARD or `etl/raw_data/`; CI uses the committed `amr_seed.json`",
+        "Neither job needs network access to CARD or `etl/raw_data/`. CI uses the committed `amr_seed.json` while it exists; OPS-005 adds the fixture fallback for when it no longer does",
         "The workflow sets least-privilege `permissions: contents: read` at the top level and pins actions to a major version (e.g., `actions/checkout@v4`)",
         "Every command the workflow runs has been executed locally and passes; the workflow file passes the workflow validator gate",
         "`python -m py_compile etl/*.py` passes",
@@ -116,15 +116,45 @@
     },
     {
       "id": "OPS-005",
+      "title": "Builds without the committed seed, and the go-public runbook",
+      "description": "As a maintainer, I want CI and local builds to work whether or not the real `amr_seed.json` is committed, plus a runbook for purging it from git history, so the repository can later go public without CARD-derived data in git. Context: the seed stays committed while the repository is private; before it goes public, the maintainer purges it from all history (Manual Step 6). Deleting it with `git rm` is not enough, because earlier commits keep the ~8 MB file.",
+      "acceptanceCriteria": [
+        "`frontend/scripts/ensure-seed.mjs` (Node, no dependencies), run by `npm run seed:ensure`: if `public/data/amr_seed.json` exists, it is never overwritten or modified, and the script prints that the real seed is in use, with `metadata.cardVersion` and `metadata.counts`; otherwise it copies `src/db/__tests__/fixtures/seed.fixture.json` (from Epic 2) to `public/data/amr_seed.json` and prints a prominent warning that the synthetic fixture is in use, plus the commands that build the real seed (`python3 etl/fetch_card.py` and `python3 etl/build_amr_seed.py` from the repository root); it exits non-zero with a clear message if neither file exists, or if the chosen file is not valid JSON with Epic 1's top-level keys",
+        "The CI `frontend` job runs `npm run seed:ensure` right after `npm ci`, before every other gate. The job log therefore shows which seed was tested and, on `main`, deployed",
+        "Verified locally in both modes, with both runs recorded in .ralph-tui/progress.md: (1) real seed present: all frontend gates and `npm run budgets` pass, and `git diff --exit-code frontend/public/data/amr_seed.json` succeeds afterwards; (2) seed temporarily moved outside the repository: `npm run seed:ensure` copies the fixture, and all frontend gates (including `npm run smoke:preview` and `npm run budgets`) pass. Any test or script that assumes the real data beyond `metadata.counts` is made seed-independent. Afterwards, delete the copied fixture, restore the real seed, and confirm `git status` shows no change to it",
+        "`docs/going-public.md` is the maintainer runbook for Manual Step 6. It covers: why `git rm` is not enough (earlier commits keep the file); back up first with `git clone --mirror . ../amr-graph-explorer-backup.git`; install with `pip install git-filter-repo` (or `sudo apt install git-filter-repo`); purge with `git filter-repo --invert-paths --path frontend/public/data/amr_seed.json --path .ralph-tui/iterations/ --path .ralph-tui/reports/ --force` (the ralph iteration logs and reports are already untracked, but older commits may contain excerpts of CARD data in them); note that `git filter-repo` removes the `origin` remote and may delete the seed from the working tree, so regenerate it locally with `python3 etl/build_amr_seed.py` (`etl/raw_data/` is untracked and unaffected); append `frontend/public/data/amr_seed.json` to `.gitignore` and commit that change; verify that both `git log --all --oneline -- frontend/public/data/amr_seed.json` and `git rev-list --all --objects | grep amr_seed.json` print nothing (`git filter-repo` already expires reflogs and repacks; `git reflog expire --expire=now --all && git gc --prune=now --aggressive` is optional); RECOMMENDED: publish to a new public repository (add it as `origin`, then `git push -u origin --all` and `git push origin --tags`), which avoids leftovers in the old repository: workflow artifacts (`dist/` contains the seed), pull-request refs, and cached views; ALTERNATIVE: make the existing repository public by force-pushing the rewritten history (`git push origin --force --all` and `--tags`), deleting all old workflow runs and artifacts, confirming no pull requests or forks reference the old commits, and only then switching visibility, noting that GitHub may keep unreferenced objects reachable by commit SHA until GitHub Support purges them; afterwards, the root README's \"Updating CARD data\" instructions switch to the public-phase workflow (see OPS-006), and the Open Question about the public demo must be decided before the first public deploy",
+        "The agent never runs `git filter-repo` or any history rewrite, never deletes, gitignores, or stops tracking the committed seed, and never pushes. The seed stays committed throughout this epic",
+        "`python -m py_compile etl/*.py` passes",
+        "`pytest etl/ -q` passes",
+        "`npm run typecheck` passes (from frontend/)",
+        "`npm run lint` passes (from frontend/)",
+        "`npm run test` passes (from frontend/)",
+        "`npm run build` passes (from frontend/)",
+        "`npm run smoke:preview` passes (from frontend/)",
+        "Workflow files pass `actionlint` (or parse with `npx --yes js-yaml <file>` if actionlint is unavailable); validator used is recorded in .ralph-tui/progress.md"
+      ],
+      "priority": 5,
+      "passes": false,
+      "labels": [],
+      "dependsOn": [
+        "OPS-001",
+        "OPS-002",
+        "OPS-003"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "OPS-006",
       "title": "Project README, runbook, and licensing notes",
       "description": "As a new contributor, I want a single README explaining the complete ETL → seed → frontend → CI → deploy pipeline so I can run, verify, and deploy the project from scratch.",
       "acceptanceCriteria": [
         "Root `README.md` includes a text architecture diagram: CARD archives → `etl/fetch_card.py` → `etl/raw_data/` → `etl/build_amr_seed.py` → `frontend/public/data/amr_seed.json` → Vite build → GitHub Actions CI → GitHub Pages",
         "Sections: prerequisites (Python ≥ 3.11, Node ≥ 22); CARD data acquisition (automated `fetch_card.py`, manual fallback with exact URLs, note that the prevalence archive is ~1.8 GB and is streamed); ETL run; frontend dev; all quality gate commands; CI; deployment; links to the production smoke checklist and Performance section",
         "\"Data model\" section: the data-fidelity principle: the seed is a lossless copy of the CARD source, minus sequence fields; \"keep all data in Relate, filter in Cypher\": the three `QueryFilters` controls, their defaults, and their exact semantics (`perfect` vs. `strictVariant`; missing values are excluded, never treated as 0); a link to Epic 1's \"Output Schema\"",
-        "\"Updating CARD data\" section: fetch a new version, rebuild, run `etl/verify_seed_fidelity.py`, review the printed counts and the KPC-2 spot-check, run the gates, and commit the new `amr_seed.json`. ETL re-runs are manual and never triggered automatically",
+        "\"Updating CARD data\" section: fetch a new version, rebuild, run `etl/verify_seed_fidelity.py`, review the printed counts and the KPC-2 spot-check, and run the gates. Private phase: commit the new `amr_seed.json`. Public phase (after `docs/going-public.md`): the seed is gitignored and never committed; every contributor builds it locally, and `npm run seed:ensure` falls back to the synthetic fixture when it is absent. ETL re-runs are manual and never triggered automatically",
+        "\"Getting the data\" quick-start for new contributors: either build the real seed (`fetch_card.py`, then `build_amr_seed.py`) or run `npm run seed:ensure` for the synthetic fixture. Link `docs/going-public.md`",
         "\"Working with ralph-tui\" section: the `tasks/prd-*.md` sources and their `tasks/prd-epic-{1,2,3}.json` conversions, run order (`ralph-tui run --prd tasks/prd-epic-1.json`, then epic 2, then epic 3), and that `.ralph-tui/progress.md` carries context between epics",
-        "\"Licensing & attribution\" section: CARD data terms (free for academic/non-commercial use; commercial use requires McMaster University permission) with a CARD citation link; `@neo4j-ndl/*` (Needle) is GPL-3.0; `@neo4j-nvl/*` uses a custom Neo4j license; the project license must be chosen by the maintainer (see Manual Steps). Raw CARD archives and TSVs are never committed or deployed; only the derived `amr_seed.json` ships",
+        "\"Licensing & attribution\" section: CARD data terms (free for academic/non-commercial use; commercial use requires McMaster University permission) with a CARD citation link; `@neo4j-ndl/*` (Needle) is GPL-3.0; `@neo4j-nvl/*` uses a custom Neo4j license; the project license must be chosen by the maintainer (see Manual Steps). Raw CARD archives and TSVs are never committed or deployed. The derived `amr_seed.json` is committed only while the repository is private, and is purged from history before it goes public (`docs/going-public.md`). Whether a public deployment serves the real seed is the maintainer's decision",
         "Every local command in the README has been executed successfully in this story; commands needing a GitHub remote or browser are clearly marked as manual. No stale instructions remain (e.g., no references to COOP/COEP requirements, Netlify, or Vercel)",
         "`python -m py_compile etl/*.py` passes",
         "`pytest etl/ -q` passes",
@@ -134,13 +164,14 @@
         "`npm run build` passes (from frontend/)",
         "`npm run smoke:preview` passes (from frontend/)"
       ],
-      "priority": 5,
+      "priority": 6,
       "passes": false,
       "labels": [],
       "dependsOn": [
         "OPS-002",
         "OPS-003",
-        "OPS-004"
+        "OPS-004",
+        "OPS-005"
       ],
       "notes": ""
     }
