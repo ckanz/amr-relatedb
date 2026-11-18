@@ -1,0 +1,7 @@
+ARO Accession	Name	Model ID	Model Type	Pathogen	NCBI Plasmid	NCBI WGS	NCBI Chromosome	NCBI Genomic Island	Criteria	ARO Categories
+ARO:3002312	KPC-2	100	protein homolog model	Klebsiella pneumoniae	5.66	12.38	0.65	0	perfect	KPC beta-lactamase
+ARO:3002312	KPC-2	100	protein homolog model	Klebsiella pneumoniae	5.68	12.41	0.65	0	perfect_strict	KPC beta-lactamase
+ARO:3006000	Case-variant resistance protein	60	protein variant model	klebsiella pneumoniae	2	3	1	4	perfect	Case-variant family
+ARO:3005000	Strict-only resistance protein	50	protein overexpression model	Staphylococcus aureus	8	8	2	1	perfect_strict	Strict-only family
+ARO:3007000	Non-priority resistance protein	70	rRNA gene variant model	Acinetobacter nosocomialis	7.5	not-a-number	7.5		perfect	Non-priority family
+ARO:3999999	Unknown resistance protein	900	protein homolog model	Unknown-only pathogen	1	2	3	4	perfect	Unknown family

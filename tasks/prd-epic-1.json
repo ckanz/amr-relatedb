@@ -47,12 +47,13 @@
         "`pytest etl/ -q` passes"
       ],
       "priority": 2,
-      "passes": false,
+      "passes": true,
       "labels": [],
       "dependsOn": [
         "ETL-001"
       ],
-      "notes": ""
+      "notes": "",
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "ETL-003",
@@ -75,12 +76,13 @@
         "`pytest etl/ -q` passes"
       ],
       "priority": 3,
-      "passes": false,
+      "passes": true,
       "labels": [],
       "dependsOn": [
         "ETL-001"
       ],
-      "notes": ""
+      "notes": "",
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "ETL-004",
@@ -98,13 +100,14 @@
         "`pytest etl/ -q` passes"
       ],
       "priority": 4,
-      "passes": false,
+      "passes": true,
       "labels": [],
       "dependsOn": [
         "ETL-002",
         "ETL-003"
       ],
-      "notes": ""
+      "notes": "",
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "ETL-005",
@@ -178,6 +181,6 @@
     "createdAt": "2026-11-18T00:15:02.220Z",
     "version": "1.0.0",
     "sourcePrd": "prd-amr-graph-explorer-epic-1-offline-etl-pipeline-card-amr_seedjson.md",
-    "updatedAt": "2026-11-18T01:31:19.720Z"
+    "updatedAt": "2026-11-18T01:52:11.047Z"
   }
 }

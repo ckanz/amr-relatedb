@@ -1,0 +1,9 @@
+ARO Accession	CVTERM ID	Model Sequence ID	Model ID	Model Name	ARO Name	Protein Accession	DNA Accession	AMR Gene Family	Drug Class	Resistance Mechanism	CARD Short Name
+ARO:3000001	30001	SEQ1	10	Example transferase model 10	Example transferase	PROT1	DNA1	Example family	aminoglycoside;	antibiotic inactivation	EXA
+ARO:3000001	30001	SEQ1	2	Example transferase model 2	Example transferase	PROT1	DNA1	Example family	aminoglycoside;	antibiotic inactivation	EXA
+ARO:3002312	38712	SEQ2	100	KPC-2 model	KPC-2	PROT2	DNA2	KPC beta-lactamase	carbapenem;cephalosporin;monobactam;penicillin beta-lactam	antibiotic inactivation	KPC-2
+ARO:3003000	30003	SEQ3	30	Mixed-case model	Mixed-case resistance protein	PROT3	DNA3	Mixed-case family	streptogramin A antibiotic;glycopeptide antibiotic;streptogramin A antibiotic	antibiotic target alteration	MIX
+ARO:3004000	30004	SEQ4	40	Orphan model	Orphan resistance protein	PROT4	DNA4	Orphan family	rifamycin antibiotic	antibiotic inactivation;	ORPHAN
+ARO:3005000	30005	SEQ5	50	Strict-only model	Strict-only resistance protein	PROT5	DNA5	Strict-only family	fluoroquinolone antibiotic	antibiotic efflux	STRICT
+ARO:3006000	30006	SEQ6	60	Case-variant model	Case-variant resistance protein	PROT6	DNA6	Case-variant family	tetracycline antibiotic	antibiotic efflux;antibiotic efflux	CASE
+ARO:3007000	30007	SEQ7	70	Non-priority model	Non-priority resistance protein	PROT7	DNA7	Non-priority family	glycopeptide antibiotic	antibiotic target replacement	NONPRI

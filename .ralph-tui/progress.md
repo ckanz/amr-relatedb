@@ -5,16 +5,41 @@ after each iteration and it's included in prompts for context.
 
 ## Codebase Patterns (Study These First)
 
-*Add reusable patterns discovered during development here.*
+* ETL parsing functions return deterministic dictionaries of collections; nodes sort by `id`, edges by `from`/`to`, and duplicate edges are accumulated in sets.
+* `BuildError` subclasses `ValueError` and reports source accessions, columns, or colliding values so CLI stories can surface parser failures directly.
+* `parse_prevalence()` returns `pathogens`, `harbors`, `modelTypes`, and `skippedPrevalenceAccessions`; `NCBI_COLUMNS` defines the canonical Chromosome, Plasmid, WGS, Genomic Island order used for maximum-source tie breaking.
+* `build_seed()` joins parser output and `version.json`, while `validate_references()` checks typed edge endpoints before `serialize_seed()` produces compact deterministic JSON.
 
 ---
 
-## [2026-11-18] - ETL-001
-- Implemented ETL/project configuration, the stdlib CARD downloader, selective streaming extraction, version metadata, manual-download failure handling, and 8 offline tests covering discovery, URLs, extraction, response closing, caching, failures, and the CLI.
-- Files changed: `.gitignore`, `pyproject.toml`, `etl/requirements-dev.txt`, `etl/fetch_card.py`, `etl/tests/test_fetch_card.py`, and `etl/tests/fixtures/card_download.html`.
+## [2026-11-18] - ETL-002
+- Implemented lossless `aro_index.tsv` parsing into genes, drug classes, mechanisms, and deduplicated relationship collections.
+- Added deterministic IDs, numeric model ordering, gene-level conflict checks, semicolon token normalization, and slug-collision detection.
+- Added an eight-row synthetic ARO fixture and tests covering all parser acceptance criteria.
+- Files changed: `etl/build_amr_seed.py`, `etl/tests/test_build_amr_seed.py`, `etl/tests/fixtures/aro_index.tsv`, `.ralph-tui/progress.md`.
 - **Learnings:**
-  - Stream both tar archives with `r|bz2` and match `os.path.basename(member.name)` so CARD's `./` prefixes and nested version directories work; stop the prevalence member loop immediately after extraction.
-  - Closing a streaming `TarFile` is not enough to release its HTTP socket, so the response is closed explicitly in `finally`.
-  - `pytest etl/ -q` passes (8 tests). The container has no `python` executable; `python3 -m py_compile etl/*.py` passes as the equivalent syntax check.
+  - `parse_aro_index()` returns `genes`, `drugClasses`, `mechanisms`, `confersResistance`, and `usesMechanism`, ready for the later prevalence join.
+  - The environment provides `python3` but not `python`; `python3 -m py_compile etl/*.py` and `python3 -m pytest etl/ -q` pass with 22 tests.
+---
+
+## [2026-11-18] - ETL-003
+- Implemented lossless prevalence parsing into case-merged pathogen nodes and combined `perfect`/`perfect_strict` HARBORS edges with all 14 fields.
+- Added null-safe NCBI parsing, deterministic maximum/source selection, model-type collection, duplicate and conflict validation, priority and gene counts, unknown-accession reporting, and deterministic collection ordering.
+- Added a synthetic prevalence fixture and tests covering every parsing rule, warnings, KPC-2 field values, slug collisions, and model-type joins.
+- Files changed: `etl/build_amr_seed.py`, `etl/tests/test_build_amr_seed.py`, `etl/tests/fixtures/card_prevalence.txt`, `.ralph-tui/progress.md`.
+- **Learnings:**
+  - `modelTypes` is keyed by trimmed source `Model ID`, allowing ETL-004 to fill gene models without coupling the prevalence parser to ARO parser output.
+  - Maximum ties retain the first entry in `NCBI_COLUMNS`; missing criteria use explicit null fields while invalid numeric cells are excluded from the maximum and counted in one per-file warning.
+  - `python3 -m py_compile etl/*.py` and `python3 -m pytest etl/ -q` pass with 34 tests.
+---
+
+## [2026-11-18] - ETL-004
+- Implemented the full seed-build CLI with version metadata, prevalence model-type joins, unfiltered collections, deterministic compact serialization, typed dangling-reference checks, a 10 MB limit, and summary/size reporting.
+- Added synthetic-fixture tests for orphan retention, priority flags, gene counts, metadata, every edge endpoint, repeatable byte-identical output, CLI reporting, and oversize rejection.
+- Files changed: `etl/build_amr_seed.py`, `etl/tests/test_build_amr_seed.py`, `.ralph-tui/progress.md`.
+- **Learnings:**
+  - `build_seed()` copies only the three source-controlled version fields into metadata and derives all counts after joining, keeping output independent of wall-clock time.
+  - `validate_references()` validates against the node collection appropriate to each edge endpoint and raises `BuildError` before any output is written.
+  - `python3 -m py_compile etl/*.py` and `python3 -m pytest etl/ -q` pass with 44 tests.
 ---
 
