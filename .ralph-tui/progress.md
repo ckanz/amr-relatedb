@@ -20,3 +20,13 @@ after each iteration and it's included in prompts for context.
   - The production build preserves `public/data/amr_seed.json` under `dist/data/`.
 ---
 
+## [2026-11-19] - FE-002
+- Configured Vite with a relative base and Relate exclusion from dependency optimization, configured Vitest's Node environment, added a Node WASM initializer and real-engine smoke test, and referenced the WASM URL from the app so production emits the asset.
+- Files changed: `frontend/vite.config.ts`, `frontend/tsconfig.app.json`, `frontend/src/App.tsx`, `frontend/src/test/initRelateNode.ts`, and `frontend/src/db/__tests__/wasm.smoke.test.ts`.
+- Verified `npm run typecheck`, `npm run lint`, `npm run test`, and `npm run build` all pass. The build lists `dist/index.html`, `dist/data/`, `dist/assets/index-B-211s29.js`, `dist/assets/index-yP8UipI2.css`, and `dist/assets/relate_bg-OqjMHsfI.wasm`.
+- **Learnings:**
+  - `createRequire(import.meta.url).resolve('@relate/relate-wasm/relate_bg.wasm')` resolves the exported WASM file without a hard-coded `node_modules` path.
+  - Because the app TypeScript config restricts `types`, Node-only test helpers require `node` alongside `vite/client` in `tsconfig.app.json`.
+  - A referenced static `relate_bg.wasm?url` import in `App.tsx` makes Vite emit the hashed WASM asset into `dist/assets/`.
+---
+
