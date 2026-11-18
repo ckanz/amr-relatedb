@@ -13,6 +13,7 @@ after each iteration and it's included in prompts for context.
 - Cypher labels cannot be parameterized. Keep labeled `MATCH` prefixes in a `Record<NodeLabel, string>` so query variants use only static, domain-approved labels while all user input and filter values remain parameters.
 - Cache app-wide async work (seed fetch, hydration operation) in refs so React StrictMode's double effect run reuses one operation. Pair it with an `activeHydration` token so a superseded operation (engine reset, retry) can no longer write status/progress state.
 - Keep canvas state in an app-level reducer-backed hook with domain-keyed `Map`s. Test the exported reducer in Vitest's Node environment to verify replace/merge/clear without a DOM, and only insert absent IDs during merge so existing nodes and their rendered positions remain stable.
+- NVL's `InteractiveNvlWrapper` ref exposes `fit(nodeIds)`, `getScale()`, and `setZoom(value)`; use `getScale()` with a multiplier for zoom controls. Resolve double-clicked NVL nodes back through the domain-keyed node map to recover their `NodeLabel` for labeled expansion queries.
 
 ---
 
@@ -128,4 +129,23 @@ after each iteration and it's included in prompts for context.
   - NVL 2.1 exposes `Node.size` and `Relationship.color`/`width`, so plasmid and non-priority distinctions need no unsupported custom styling or package changes.
   - `nvlOptions.renderer` accepts `canvas`/`webgl` and `disableTelemetry` is supported directly; memoizing NVL element arrays and options avoids unnecessary wrapper updates.
   - Converting graph relationship properties into the full prevalence contract before calling `isPlasmidBorne` preserves missing-value semantics without weakening the shared types.
+---
+
+## [2026-11-19] - FE-010
+- Added NVL node selection and canvas deselection, filter-aware double-click neighborhood expansion through non-destructive graph merges, and stale-result suppression when the canvas is cleared while an expansion is pending.
+- Added a dismissible Needle info Banner for truncated expansions and danger Banner for expansion/initialization query failures, with all asynchronous expansion rejections handled.
+- Added floating Needle Fit, Zoom in, Zoom out, and Clear canvas controls using the installed NVL `fit`, `getScale`, and `setZoom` methods, plus responsive control/notice styling.
+- Files changed: `frontend/src/components/GraphCanvas.tsx`, `frontend/src/App.css`, and `.ralph-tui/progress.md`.
+- Verified `npm run typecheck`, `npm run lint`, `npm run test` (8 files, 47 tests), and `npm run build` all pass.
+- Manual verification steps recorded for this UI story (no automated browser check; full smoke happens in FE-013):
+  - Run `npm run dev`, wait for hydration and hubs, click a node, and confirm it becomes the graph state's selected node; click empty canvas and confirm selection clears (the visible drawer arrives in FE-012).
+  - Double-click a resistance gene and pathogen and confirm their permitted neighbors merge into the existing graph without replacing or moving existing nodes; verify HARBORS results change with the active priority/prevalence/strict-variant filters while drug-class and mechanism links remain unfiltered.
+  - Double-click a node with more than 50 filtered relationships and confirm an info Banner says more neighbors exist and only the first 50 relationships were added; dismiss it with its close button.
+  - Use Fit to frame all current nodes, Zoom in and Zoom out to change the viewport scale, and Clear canvas to remove every node/relationship and any selection. Confirm Fit and Clear are disabled on an empty canvas.
+  - Start an expansion and immediately clear the canvas; confirm the late query result does not repopulate the cleared graph.
+  - Simulate or force an expansion query failure and confirm a dismissible danger Banner displays the error and the browser console has no unhandled promise rejection.
+- **Learnings:**
+  - `mouseEventCallbacks.onNodeDoubleClick` receives an NVL `Node`, which has no domain label; looking it up in `graphState.nodes` preserves the labeled, indexed expansion path.
+  - Needle v5 includes both dismissible `Banner` and toast APIs; local banners avoid global toaster setup while providing visible truncation and error feedback.
+  - A canvas generation counter suppresses only expansions submitted before Clear, while allowing concurrent expansions in the same generation to merge normally.
 ---

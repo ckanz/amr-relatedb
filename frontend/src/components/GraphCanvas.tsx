@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Node, NvlOptions, Relationship } from '@neo4j-nvl/base'
-import { InteractiveNvlWrapper } from '@neo4j-nvl/react'
-import { Banner } from '@neo4j-ndl/react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import NVL, { type Node, type NvlOptions, type Relationship } from '@neo4j-nvl/base'
+import { InteractiveNvlWrapper, type MouseEventCallbacks } from '@neo4j-nvl/react'
+import { Banner, FilledButton } from '@neo4j-ndl/react'
 import { isPlasmidBorne } from '../db/filters'
 import type { HarborsPrevalence } from '../db/filters'
-import { getSuperbugHubs } from '../db/queries'
+import { expandNodeNeighborhood, getSuperbugHubs } from '../db/queries'
 import type { GraphStateApi } from '../hooks/useGraphState'
 import { LABEL_COLORS, type GraphNode, type GraphRel, type NodeLabel, type QueryFilters } from '../types/amr'
 
@@ -112,10 +112,13 @@ function GraphLegend() {
 }
 
 export function GraphCanvas({ filters, isReady, graphState }: GraphCanvasProps) {
-  const { nodes, relationships, replace } = graphState
+  const { nodes, relationships, replace, merge, clear, setSelectedNodeId } = graphState
   const [queryError, setQueryError] = useState<Error | null>(null)
+  const [truncationNotice, setTruncationNotice] = useState<string | null>(null)
+  const nvlRef = useRef<NVL>(null)
   const loadedReadyCycleRef = useRef(false)
   const filtersRef = useRef(filters)
+  const canvasGenerationRef = useRef(0)
 
   useEffect(() => {
     filtersRef.current = filters
@@ -151,6 +154,69 @@ export function GraphCanvas({ filters, isReady, graphState }: GraphCanvasProps) 
     }
   }, [isReady, replace])
 
+  const handleNodeDoubleClick = useCallback(
+    (node: Node) => {
+      const graphNode = nodes.get(node.id)
+      if (graphNode === undefined) {
+        setQueryError(new Error(`Cannot expand unknown node: ${node.id}`))
+        return
+      }
+
+      const generation = canvasGenerationRef.current
+      setQueryError(null)
+      setTruncationNotice(null)
+
+      void expandNodeNeighborhood(graphNode.id, graphNode.label, filters)
+        .then((result) => {
+          if (canvasGenerationRef.current !== generation) {
+            return
+          }
+
+          merge(result.data)
+          if (result.truncated) {
+            const name = graphNode.properties.name
+            const displayName = typeof name === 'string' ? name : graphNode.id
+            setTruncationNotice(
+              `More neighbors exist for ${displayName}. Only the first 50 relationships were added.`,
+            )
+          }
+        })
+        .catch((error: unknown) => {
+          if (canvasGenerationRef.current === generation) {
+            setQueryError(error instanceof Error ? error : new Error(String(error)))
+          }
+        })
+    },
+    [filters, merge, nodes],
+  )
+
+  const mouseEventCallbacks = useMemo<MouseEventCallbacks>(
+    () => ({
+      onNodeClick: (node) => setSelectedNodeId(node.id),
+      onCanvasClick: () => setSelectedNodeId(null),
+      onNodeDoubleClick: handleNodeDoubleClick,
+    }),
+    [handleNodeDoubleClick, setSelectedNodeId],
+  )
+
+  const handleFit = useCallback(() => {
+    nvlRef.current?.fit(Array.from(nodes.keys()))
+  }, [nodes])
+
+  const handleZoom = useCallback((factor: number) => {
+    const currentScale = nvlRef.current?.getScale()
+    if (currentScale !== undefined) {
+      nvlRef.current?.setZoom(currentScale * factor)
+    }
+  }, [])
+
+  const handleClear = useCallback(() => {
+    canvasGenerationRef.current += 1
+    clear()
+    setQueryError(null)
+    setTruncationNotice(null)
+  }, [clear])
+
   const nvlNodes = useMemo<Node[]>(() => Array.from(nodes.values(), toNvlNode), [nodes])
   const nvlRelationships = useMemo<Relationship[]>(
     () => Array.from(relationships.values(), (rel) => toNvlRelationship(rel, filters)),
@@ -168,18 +234,44 @@ export function GraphCanvas({ filters, isReady, graphState }: GraphCanvasProps) 
     <section className="graph-canvas" aria-label="AMR graph canvas">
       <div className="graph-nvl-container">
         <InteractiveNvlWrapper
+          ref={nvlRef}
           nodes={nvlNodes}
           rels={nvlRelationships}
           nvlOptions={nvlOptions}
+          mouseEventCallbacks={mouseEventCallbacks}
+          onInitializationError={(error: unknown) => {
+            setQueryError(error instanceof Error ? error : new Error(String(error)))
+          }}
           className="graph-nvl"
         />
       </div>
+      <div className="graph-controls" role="group" aria-label="Graph controls">
+        <FilledButton onClick={handleFit} isDisabled={!isReady || nodes.size === 0}>
+          Fit
+        </FilledButton>
+        <FilledButton onClick={() => handleZoom(1.2)} isDisabled={!isReady}>
+          Zoom in
+        </FilledButton>
+        <FilledButton onClick={() => handleZoom(1 / 1.2)} isDisabled={!isReady}>
+          Zoom out
+        </FilledButton>
+        <FilledButton onClick={handleClear} isDisabled={!isReady || nodes.size === 0}>
+          Clear canvas
+        </FilledButton>
+      </div>
       <GraphLegend />
-      {queryError !== null && (
-        <div className="graph-query-error">
-          <Banner variant="danger" isAlert>
-            Unable to load initial graph: {queryError.message}
-          </Banner>
+      {(queryError !== null || truncationNotice !== null) && (
+        <div className="graph-notices">
+          {queryError !== null && (
+            <Banner variant="danger" isAlert isCloseable onClose={() => setQueryError(null)}>
+              Graph query failed: {queryError.message}
+            </Banner>
+          )}
+          {truncationNotice !== null && (
+            <Banner variant="info" isCloseable onClose={() => setTruncationNotice(null)}>
+              {truncationNotice}
+            </Banner>
+          )}
         </div>
       )}
     </section>
