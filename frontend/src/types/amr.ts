@@ -135,7 +135,7 @@ export interface RelateEnvelope<Row> {
   elapsed_ms: number
 }
 
-export type RelateQueryResult<Row> = RelateEnvelope<Row> & {
+export type RelateQueryResult<Row> = Omit<RelateEnvelope<Row>, 'error'> & {
   error: null
 }
 

@@ -6,6 +6,8 @@ after each iteration and it's included in prompts for context.
 ## Codebase Patterns (Study These First)
 
 - Run `npm run typecheck` and `npm run build` sequentially in `frontend/`; both use the same TypeScript project build-info files. Lint and tests can run independently.
+- For Relate tests, call `resetRelateForTests()` and then `configureRelateInit(initRelateNode)` before each test. `resetDatabase()` creates a fresh in-memory DB without re-initializing the WASM module.
+- Narrow a nullable envelope field to a successful result with `Omit<RelateEnvelope<Row>, 'error'> & { error: null }`; directly intersecting `error: string | null` with `error: null` collapses the result type to `never`.
 
 ---
 
@@ -38,5 +40,17 @@ after each iteration and it's included in prompts for context.
 - **Learnings:**
   - `Omit<HarborsEdge, 'from' | 'to'>` gives the filter helpers a reusable prevalence-only input type without duplicating the 12-property schema.
   - Keeping Relate and graph properties as `Record<string, unknown>` preserves arbitrary engine values without using `any`; consumers must narrow values before use.
+---
+
+## [2026-11-19] - FE-004
+- Implemented the injectable lazy Relate client singleton, serialized query queue, parameterized envelope handling, fresh-database reset, and WASM trap recovery with engine-reset subscriptions.
+- Added real-WASM tests for successful and invalid queries, ordered concurrent execution, recovery after query errors, database reset without module re-initialization, and trap recovery with listener notification.
+- Corrected `RelateQueryResult` to omit the nullable envelope error before narrowing it to `null`.
+- Files changed: `frontend/src/db/relateClient.ts`, `frontend/src/db/__tests__/relateClient.test.ts`, `frontend/src/types/amr.ts`, and `.ralph-tui/progress.md`.
+- Verified `npm run typecheck`, `npm run lint`, `npm run test` (3 files, 14 tests), and `npm run build` all pass.
+- **Learnings:**
+  - `db.execute` reports Cypher failures in the envelope while thrown `WebAssembly.RuntimeError` values must be classified with `isWasmTrap`; these failure paths need separate handling.
+  - Chaining every operation off a rejection-swallowing queue tail preserves submission order and keeps later queries usable after failures.
+  - `resetDatabase()` can reuse the initialized module by replacing the cached database with `new RelateDb()`; trap recovery instead clears the cache so the injected initializer runs on the next query.
 ---
 
