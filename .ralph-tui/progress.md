@@ -9,6 +9,7 @@ after each iteration and it's included in prompts for context.
 * `BuildError` subclasses `ValueError` and reports source accessions, columns, or colliding values so CLI stories can surface parser failures directly.
 * `parse_prevalence()` returns `pathogens`, `harbors`, `modelTypes`, and `skippedPrevalenceAccessions`; `NCBI_COLUMNS` defines the canonical Chromosome, Plasmid, WGS, Genomic Island order used for maximum-source tie breaking.
 * `build_seed()` joins parser output and `version.json`, while `validate_references()` checks typed edge endpoints before `serialize_seed()` produces compact deterministic JSON.
+* End-to-end CLI tests copy fixtures into an isolated raw-data directory and invoke the script with `sys.executable`; fidelity assertions independently re-read TSV inputs with `csv` rather than relying on parser constants or helpers.
 
 ---
 
@@ -41,5 +42,15 @@ after each iteration and it's included in prompts for context.
   - `build_seed()` copies only the three source-controlled version fields into metadata and derives all counts after joining, keeping output independent of wall-clock time.
   - `validate_references()` validates against the node collection appropriate to each edge endpoint and raises `BuildError` before any output is written.
   - `python3 -m py_compile etl/*.py` and `python3 -m pytest etl/ -q` pass with 44 tests.
+---
+
+## [2026-11-18] - ETL-005
+- Added offline end-to-end subprocess tests for the complete seed-build CLI using isolated fixture inputs and a fixture `version.json`.
+- Added exact schema/key-set and typed-reference validation, independent CSV-based entity/prevalence fidelity checks, byte-identical rebuild verification, and missing-input failure tests.
+- Files changed: `etl/tests/test_end_to_end.py`, `etl/tests/fixtures/version.json`, `.ralph-tui/progress.md`.
+- **Learnings:**
+  - The CLI reports missing input filenames through its existing `OSError` handling, so no production-code changes were needed.
+  - The independent fidelity reference must ignore unknown-accession pairs and treat empty or non-numeric NCBI cells as null, matching the lossless schema rules.
+  - `python3 -m py_compile etl/*.py` and `python3 -m pytest etl/ -q` pass with 50 tests.
 ---
 

@@ -123,12 +123,13 @@
         "`pytest etl/ -q` passes"
       ],
       "priority": 5,
-      "passes": false,
+      "passes": true,
       "labels": [],
       "dependsOn": [
         "ETL-004"
       ],
-      "notes": ""
+      "notes": "",
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "ETL-006",
@@ -181,6 +182,6 @@
     "createdAt": "2026-11-18T00:15:02.220Z",
     "version": "1.0.0",
     "sourcePrd": "prd-amr-graph-explorer-epic-1-offline-etl-pipeline-card-amr_seedjson.md",
-    "updatedAt": "2026-11-18T01:52:11.047Z"
+    "updatedAt": "2026-11-18T01:53:43.772Z"
   }
 }
