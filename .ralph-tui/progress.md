@@ -10,6 +10,7 @@ after each iteration and it's included in prompts for context.
 - Narrow a nullable envelope field to a successful result with `Omit<RelateEnvelope<Row>, 'error'> & { error: null }`; directly intersecting `error: string | null` with `error: null` collapses the result type to `never`.
 - Relate accepts named indexes with `CREATE INDEX name FOR (n:Label) ON (n.id)` before ingestion; returning nodes and relationships through `runCypher` lets tests assert complete property maps, including absent null-valued properties.
 - Transform Relate rows in two passes: recursively collect all wire entities, build the internal-ID-to-domain-ID node map, then resolve relationship endpoints. This handles nested/path values and relationships that appear before their nodes.
+- Cypher labels cannot be parameterized. Keep labeled `MATCH` prefixes in a `Record<NodeLabel, string>` so query variants use only static, domain-approved labels while all user input and filter values remain parameters.
 
 ---
 
@@ -75,5 +76,16 @@ after each iteration and it's included in prompts for context.
 - **Learnings:**
   - Collecting wire nodes and relationships separately before constructing graph data makes endpoint mapping independent of row and property order.
   - A visited-object set allows recursive traversal to handle repeated references and cycles without changing first-seen deduplication semantics.
+---
+
+## [2026-11-19] - FE-007
+- Implemented parameterized, filter-aware search, labeled neighborhood expansion, two-stage superbug-hub ranking and pathway queries, node details with directional neighbor and HARBORS counts, and sorted prevalence breakdowns with independent matching totals.
+- Added real-WASM fixture tests covering case-insensitive search, priority and prevalence filters, strict-only and low-prevalence edges, truncation, expansion behavior, hub filtering, unfiltered totals, plasmid counts, complete prevalence values, sorting, limits, and duplicate-free graph results.
+- Files changed: `frontend/src/db/queries.ts`, `frontend/src/db/__tests__/queries.test.ts`, and `.ralph-tui/progress.md`.
+- Verified `npm run typecheck`, `npm run lint`, `npm run test` (7 files, 43 tests), and `npm run build` all pass.
+- **Learnings:**
+  - Relate supports `count(DISTINCT ...)`, grouped directional neighbor counts, list membership parameters, and ordering by the active-prevalence `CASE` expression used by these queries.
+  - Ranking hub pathogen IDs before running a second filtered pathway query keeps the top-five ranking separate from the graph's 80-row cap; their elapsed timings are summed for telemetry.
+  - Separate incoming and outgoing `GROUP BY type(r)` queries make unfiltered directional neighbor totals explicit and avoid relying on engine-specific relationship endpoint functions.
 ---
 
