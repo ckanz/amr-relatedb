@@ -9,6 +9,7 @@ after each iteration and it's included in prompts for context.
 - For Relate tests, call `resetRelateForTests()` and then `configureRelateInit(initRelateNode)` before each test. `resetDatabase()` creates a fresh in-memory DB without re-initializing the WASM module.
 - Narrow a nullable envelope field to a successful result with `Omit<RelateEnvelope<Row>, 'error'> & { error: null }`; directly intersecting `error: string | null` with `error: null` collapses the result type to `never`.
 - Relate accepts named indexes with `CREATE INDEX name FOR (n:Label) ON (n.id)` before ingestion; returning nodes and relationships through `runCypher` lets tests assert complete property maps, including absent null-valued properties.
+- Transform Relate rows in two passes: recursively collect all wire entities, build the internal-ID-to-domain-ID node map, then resolve relationship endpoints. This handles nested/path values and relationships that appear before their nodes.
 
 ---
 
@@ -64,5 +65,15 @@ after each iteration and it's included in prompts for context.
 - **Learnings:**
   - The named Neo4j-style index syntax `CREATE INDEX name FOR (n:Label) ON (n.id)` is accepted by Relate 1.1.0 and can be created immediately after a fresh database reset.
   - Null-valued keys in parameterized `CREATE` maps are absent from returned relationship properties, while parallel model-list properties retain empty strings in place of null model types as intended.
+---
+
+## [2026-11-19] - FE-006
+- Implemented recursive Relate wire-row transformation into deduplicated domain-keyed `GraphData`, including nested list/path traversal, two-pass endpoint resolution, dangling-relationship removal, deterministic relationship IDs, and non-mutating graph merges that preserve existing entries.
+- Added hand-written wire-result tests covering internal-to-domain endpoint mapping, independent row ordering, nested values, node and relationship deduplication, missing endpoints, and merge behavior.
+- Files changed: `frontend/src/db/transform.ts`, `frontend/src/db/__tests__/transform.test.ts`, and `.ralph-tui/progress.md`.
+- Verified `npm run typecheck`, `npm run lint`, `npm run test` (6 files, 28 tests), and `npm run build` all pass.
+- **Learnings:**
+  - Collecting wire nodes and relationships separately before constructing graph data makes endpoint mapping independent of row and property order.
+  - A visited-object set allows recursive traversal to handle repeated references and cycles without changing first-seen deduplication semantics.
 ---
 
