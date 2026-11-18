@@ -1,0 +1,188 @@
+{
+  "metadata": {
+    "cardVersion": "4.0.2-fixture",
+    "prevalenceVersion": "4.0.2-fixture",
+    "retrievedAt": "2026-11-18T00:00:00Z",
+    "priorityPathogens": ["Klebsiella pneumoniae", "Escherichia coli"],
+    "counts": {
+      "pathogens": 3,
+      "genes": 4,
+      "drugClasses": 3,
+      "mechanisms": 2,
+      "harbors": 4,
+      "confersResistance": 6,
+      "usesMechanism": 4
+    },
+    "skippedPrevalenceAccessions": ["ARO:9999999"]
+  },
+  "pathogens": [
+    {
+      "id": "path_klebsiella_pneumoniae",
+      "name": "Klebsiella pneumoniae",
+      "isPriority": true,
+      "geneCount": 1
+    },
+    {
+      "id": "path_escherichia_coli",
+      "name": "Escherichia coli",
+      "isPriority": true,
+      "geneCount": 2
+    },
+    {
+      "id": "path_citrobacter_freundii",
+      "name": "Citrobacter freundii",
+      "isPriority": false,
+      "geneCount": 1
+    }
+  ],
+  "genes": [
+    {
+      "id": "gene_aro3002312",
+      "aroAccession": "ARO:3002312",
+      "name": "KPC-2",
+      "geneFamily": "KPC beta-lactamase",
+      "cvtermId": "38712",
+      "shortName": "KPC-2",
+      "models": [
+        {
+          "modelId": "1653",
+          "modelName": "protein homolog model",
+          "modelType": "protein homolog model"
+        }
+      ]
+    },
+    {
+      "id": "gene_aro3000002",
+      "aroAccession": "ARO:3000002",
+      "name": "OXA-48",
+      "geneFamily": "OXA beta-lactamase",
+      "cvtermId": "30002",
+      "shortName": "OXA-48",
+      "models": [
+        {
+          "modelId": "11",
+          "modelName": "protein homolog model",
+          "modelType": "protein homolog model"
+        },
+        {
+          "modelId": "12",
+          "modelName": "protein variant model",
+          "modelType": null
+        }
+      ]
+    },
+    {
+      "id": "gene_aro3000003",
+      "aroAccession": "ARO:3000003",
+      "name": "NDM-1",
+      "geneFamily": "NDM beta-lactamase",
+      "cvtermId": "30003",
+      "shortName": "NDM-1",
+      "models": []
+    },
+    {
+      "id": "gene_aro3000004",
+      "aroAccession": "ARO:3000004",
+      "name": "SHV-1",
+      "geneFamily": "SHV beta-lactamase",
+      "cvtermId": "30004",
+      "shortName": "SHV-1",
+      "models": [
+        {
+          "modelId": "14",
+          "modelName": "protein homolog model",
+          "modelType": "protein homolog model"
+        }
+      ]
+    }
+  ],
+  "drugClasses": [
+    { "id": "drug_carbapenem", "name": "carbapenem" },
+    { "id": "drug_cephalosporin", "name": "cephalosporin" },
+    { "id": "drug_monobactam", "name": "monobactam" }
+  ],
+  "mechanisms": [
+    { "id": "mech_antibiotic_efflux", "name": "antibiotic efflux" },
+    { "id": "mech_antibiotic_inactivation", "name": "antibiotic inactivation" }
+  ],
+  "harbors": [
+    {
+      "from": "path_klebsiella_pneumoniae",
+      "to": "gene_aro3002312",
+      "perfectPct": 12.38,
+      "perfectSource": "NCBI WGS",
+      "perfectChromosomePct": 0.65,
+      "perfectPlasmidPct": 5.66,
+      "perfectWgsPct": 12.38,
+      "perfectGenomicIslandPct": 0.0,
+      "strictVariantPct": 12.41,
+      "strictVariantSource": "NCBI WGS",
+      "strictVariantChromosomePct": 0.65,
+      "strictVariantPlasmidPct": 5.68,
+      "strictVariantWgsPct": 12.41,
+      "strictVariantGenomicIslandPct": 0.0
+    },
+    {
+      "from": "path_escherichia_coli",
+      "to": "gene_aro3002312",
+      "perfectPct": null,
+      "perfectSource": null,
+      "perfectChromosomePct": null,
+      "perfectPlasmidPct": null,
+      "perfectWgsPct": null,
+      "perfectGenomicIslandPct": null,
+      "strictVariantPct": 3.2,
+      "strictVariantSource": "NCBI Chromosome",
+      "strictVariantChromosomePct": 3.2,
+      "strictVariantPlasmidPct": 0.0,
+      "strictVariantWgsPct": 1.1,
+      "strictVariantGenomicIslandPct": 0.0
+    },
+    {
+      "from": "path_escherichia_coli",
+      "to": "gene_aro3000002",
+      "perfectPct": 0.1,
+      "perfectSource": "NCBI Plasmid",
+      "perfectChromosomePct": 0.0,
+      "perfectPlasmidPct": 0.1,
+      "perfectWgsPct": 0.05,
+      "perfectGenomicIslandPct": 0.0,
+      "strictVariantPct": 0.12,
+      "strictVariantSource": "NCBI Plasmid",
+      "strictVariantChromosomePct": 0.0,
+      "strictVariantPlasmidPct": 0.12,
+      "strictVariantWgsPct": 0.06,
+      "strictVariantGenomicIslandPct": 0.0
+    },
+    {
+      "from": "path_citrobacter_freundii",
+      "to": "gene_aro3000002",
+      "perfectPct": 4.0,
+      "perfectSource": "NCBI Chromosome",
+      "perfectChromosomePct": 4.0,
+      "perfectPlasmidPct": 0.0,
+      "perfectWgsPct": 2.5,
+      "perfectGenomicIslandPct": 0.0,
+      "strictVariantPct": 4.2,
+      "strictVariantSource": "NCBI Chromosome",
+      "strictVariantChromosomePct": 4.2,
+      "strictVariantPlasmidPct": 0.0,
+      "strictVariantWgsPct": 2.7,
+      "strictVariantGenomicIslandPct": 0.0
+    }
+  ],
+  "confersResistance": [
+    { "from": "gene_aro3002312", "to": "drug_carbapenem" },
+    { "from": "gene_aro3002312", "to": "drug_cephalosporin" },
+    { "from": "gene_aro3002312", "to": "drug_monobactam" },
+    { "from": "gene_aro3000002", "to": "drug_carbapenem" },
+    { "from": "gene_aro3000003", "to": "drug_carbapenem" },
+    { "from": "gene_aro3000004", "to": "drug_monobactam" }
+  ],
+  "usesMechanism": [
+    { "from": "gene_aro3002312", "to": "mech_antibiotic_inactivation" },
+    { "from": "gene_aro3000002", "to": "mech_antibiotic_efflux" },
+    { "from": "gene_aro3000003", "to": "mech_antibiotic_efflux" },
+    { "from": "gene_aro3000004", "to": "mech_antibiotic_inactivation" }
+  ]
+}

@@ -8,6 +8,7 @@ after each iteration and it's included in prompts for context.
 - Run `npm run typecheck` and `npm run build` sequentially in `frontend/`; both use the same TypeScript project build-info files. Lint and tests can run independently.
 - For Relate tests, call `resetRelateForTests()` and then `configureRelateInit(initRelateNode)` before each test. `resetDatabase()` creates a fresh in-memory DB without re-initializing the WASM module.
 - Narrow a nullable envelope field to a successful result with `Omit<RelateEnvelope<Row>, 'error'> & { error: null }`; directly intersecting `error: string | null` with `error: null` collapses the result type to `never`.
+- Relate accepts named indexes with `CREATE INDEX name FOR (n:Label) ON (n.id)` before ingestion; returning nodes and relationships through `runCypher` lets tests assert complete property maps, including absent null-valued properties.
 
 ---
 
@@ -52,5 +53,16 @@ after each iteration and it's included in prompts for context.
   - `db.execute` reports Cypher failures in the envelope while thrown `WebAssembly.RuntimeError` values must be classified with `isWasmTrap`; these failure paths need separate handling.
   - Chaining every operation off a rejection-swallowing queue tail preserves submission order and keeps later queries usable after failures.
   - `resetDatabase()` can reuse the initialized module by replacing the cached database with `new RelateDb()`; trap recovery instead clears the cache so the injected initializer runs on the next query.
+---
+
+## [2026-11-19] - FE-005
+- Implemented seed fetching with explicit HTTP/JSON failure errors and fresh-database hydration using four `id` indexes, explicit-property `UNWIND`/`CREATE` statements, 500-row batches, event-loop yields, and row-weighted progress through 100.
+- Added a lossless synthetic fixture covering the KPC-2 real prevalence values, strict-only and low-prevalence edges, a non-priority pathogen, multiple gene models, a null model type, and a gene without HARBORS edges.
+- Added fixture tests for exact counts, every node/relationship property, null-value omission, model-list conversion, idempotent rehydration, and monotonic progress; added full public-seed tests comparing all database counts with `seed.metadata.counts` and logging hydration duration.
+- Files changed: `frontend/src/db/seedLoader.ts`, `frontend/src/db/__tests__/fixtures/seed.fixture.json`, `frontend/src/db/__tests__/seedLoader.test.ts`, `frontend/src/db/__tests__/seedLoader.realSeed.test.ts`, and `.ralph-tui/progress.md`.
+- Verified `npm run typecheck`, `npm run lint`, `npm run test` (5 files, 23 tests), and `npm run build` all pass.
+- **Learnings:**
+  - The named Neo4j-style index syntax `CREATE INDEX name FOR (n:Label) ON (n.id)` is accepted by Relate 1.1.0 and can be created immediately after a fresh database reset.
+  - Null-valued keys in parameterized `CREATE` maps are absent from returned relationship properties, while parallel model-list properties retain empty strings in place of null model types as intended.
 ---
 
