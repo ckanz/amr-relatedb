@@ -18,6 +18,7 @@ after each iteration and it's included in prompts for context.
 - Needle v5 `TextInput` accepts native keyboard handlers through `htmlAttributes`, not a top-level `onKeyDown`. Controlled `Select` values and `onChange` belong under `selectProps`; `ReadOnlyTag` only accepts categorical colors (`'1'`–`'8'`), so omit `color` for the default telemetry badge.
 - For an inspector side panel, use a Needle `Drawer type="push"` as a flex sibling of the canvas; it avoids the overlay focus trap/portal, and its close button reports through `onExpandedChange(false)`. `ReadOnlyTag` accepts inline `style`, so use `backgroundColor`/`color` for domain label colors instead of the categorical `color` prop.
 - Preserve a selected node through graph `replace` only when it still exists in the incoming data; this lets a drawer refresh on filter changes while dropping stale selections. Keep per-node UI limits (e.g., breakdown row limits) in a map keyed by node ID and derive the active value during render to avoid reset effects.
+- For static-deployment smoke checks, resolve the entry script from `index.html`, find the hashed WASM filename inside that entry chunk, and resolve it against the entry URL so path-prefixed bases work. Drive `vite preview` through a dependency-free Node orchestrator that polls the base URL before running the checker and shuts the server down in a `finally` block.
 
 ---
 
@@ -201,3 +202,17 @@ after each iteration and it's included in prompts for context.
   - `ReadOnlyTag` accepts arbitrary inline style; set `backgroundColor`/`color` directly for domain label colors because the `color` prop only accepts categorical `'1'`–`'8'` tokens.
   - Preserve a selection through `replace` only when the selected node remains in the incoming data, which supports live inspector refreshes on filter changes without keeping stale selections.
   - Keep the breakdown limit in a map keyed by node ID and derive the active limit during render; this avoids a reset effect and lets "Show all" refetch without an extra request for each new selection.
+
+---
+
+## [2026-11-19] - FE-013
+- Added a dependency-free static smoke checker that accepts base URLs with path prefixes, discovers the built JavaScript entry from `index.html`, locates the hashed Relate WASM asset in the entry chunk (with chunk/HTML fallback scanning), verifies the WASM status and `application/wasm` content type, and validates the seed's top-level keys and collection lengths against `metadata.counts`.
+- Added a Node preview orchestrator that starts `vite preview` on a fixed loopback port, polls until the server is ready, runs the smoke checker, and always shuts the server down. Wired it to `npm run smoke:preview` after the production build.
+- Added `frontend/README.md` with the static smoke instructions and the complete manual production smoke checklist, including recording hydration time.
+- Files changed: `frontend/scripts/smoke-static.mjs`, `frontend/scripts/smoke-preview.mjs`, `frontend/package.json`, `frontend/README.md`, and `.ralph-tui/progress.md`.
+- Verified `npm run typecheck`, `npm run lint`, `npm run test` (10 files, 58 tests), `npm run build`, and `npm run smoke:preview` all pass. The production build serves the entry, `relate_bg-OqjMHsfI.wasm` with `application/wasm`, and the full seed with all collection counts matching `metadata.counts`.
+- Also verified the checker against a sub-path deployment (`http://127.0.0.1:4174/amr-graph-explorer/`) and confirmed it exits non-zero with a clear message for an unreachable base URL.
+- **Learnings:**
+  - With Vite's relative base, the hashed WASM filename is embedded as a bare file name in the entry chunk; resolving it against the entry script URL naturally yields `<base>/assets/<wasm>` for both root and sub-path deployments.
+  - The preview orchestrator should check `server.exitCode` while polling so a failed port bind or early exit reports the server output instead of waiting for a timeout.
+---

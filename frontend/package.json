@@ -9,7 +9,8 @@
     "lint": "eslint .",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run --passWithNoTests",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "smoke:preview": "npm run build && node scripts/smoke-preview.mjs"
   },
   "dependencies": {
     "@neo4j-ndl/base": "^5.4.0",
