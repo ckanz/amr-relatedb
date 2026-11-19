@@ -1,5 +1,10 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import NVL, { type Node, type NvlOptions, type Relationship } from '@neo4j-nvl/base'
+import NVL, {
+  type ExternalCallbacks,
+  type Node,
+  type NvlOptions,
+  type Relationship,
+} from '@neo4j-nvl/base'
 import { InteractiveNvlWrapper, type MouseEventCallbacks } from '@neo4j-nvl/react'
 import { Banner, Box, Divider, GraphLabel, IconButton, Typography } from '@neo4j-ndl/react'
 import {
@@ -25,6 +30,7 @@ const NON_PRIORITY_PATHOGEN_COLOR = '#EF9A9A'
 const DEFAULT_RELATIONSHIP_COLOR = '#90A4AE'
 const HARBORS_COLOR = '#607D8B'
 const PLASMID_HARBORS_COLOR = '#8E24AA'
+const CANVAS_NODE_LIMIT = 1000
 const NODE_LABELS: Array<{ label: NodeLabel; name: string }> = [
   { label: 'Pathogen', name: 'Pathogen' },
   { label: 'ResistanceGene', name: 'Resistance gene' },
@@ -66,7 +72,7 @@ function toHarborsPrevalence(rel: GraphRel): HarborsPrevalence {
   }
 }
 
-function toNvlNode(node: GraphNode): Node {
+function toNvlNode(node: GraphNode, selectedNodeId: string | null): Node {
   const name = node.properties.name
   const isNonPriorityPathogen = node.label === 'Pathogen' && node.properties.isPriority === false
 
@@ -75,6 +81,7 @@ function toNvlNode(node: GraphNode): Node {
     color: isNonPriorityPathogen ? NON_PRIORITY_PATHOGEN_COLOR : LABEL_COLORS[node.label],
     caption: typeof name === 'string' ? name : node.id,
     size: isNonPriorityPathogen ? 18 : 26,
+    selected: node.id === selectedNodeId,
   }
 }
 
@@ -136,7 +143,7 @@ function GraphLegend({ filters }: { filters: QueryFilters }) {
 }
 
 export function GraphCanvas({ filters, isReady, graphState, expansion }: GraphCanvasProps) {
-  const { nodes, relationships, clear, setSelectedNodeId } = graphState
+  const { nodes, relationships, selectedNodeId, clear, setSelectedNodeId } = graphState
   const { expand, invalidate } = expansion
   const [initializationError, setInitializationError] = useState<Error | null>(null)
   const nvlRef = useRef<NVL>(null)
@@ -146,6 +153,10 @@ export function GraphCanvas({ filters, isReady, graphState, expansion }: GraphCa
       onNodeClick: (node) => setSelectedNodeId(node.id),
       onCanvasClick: () => setSelectedNodeId(null),
       onNodeDoubleClick: (node: Node) => expand(node.id),
+      onZoomAndPan: true,
+      onPan: true,
+      onDrag: true,
+      onHover: true,
     }),
     [expand, setSelectedNodeId],
   )
@@ -167,17 +178,46 @@ export function GraphCanvas({ filters, isReady, graphState, expansion }: GraphCa
     setInitializationError(null)
   }, [clear, invalidate])
 
-  const nvlNodes = useMemo<Node[]>(() => Array.from(nodes.values(), toNvlNode), [nodes])
+  const nvlNodes = useMemo<Node[]>(
+    () => Array.from(nodes.values(), (node) => toNvlNode(node, selectedNodeId)),
+    [nodes, selectedNodeId],
+  )
   const nvlRelationships = useMemo<Relationship[]>(
     () => Array.from(relationships.values(), (rel) => toNvlRelationship(rel, filters)),
     [filters, relationships],
   )
+  const useWebGL = nodes.size > CANVAS_NODE_LIMIT
   const nvlOptions = useMemo<NvlOptions>(
     () => ({
-      renderer: nodes.size <= 400 ? 'canvas' : 'webgl',
+      layout: 'forceDirected',
+      renderer: useWebGL ? 'webgl' : 'canvas',
       disableTelemetry: true,
     }),
-    [nodes.size],
+    [useWebGL],
+  )
+  const nvlCallbacks = useMemo<ExternalCallbacks>(
+    () => ({
+      onLayoutDone: () => {
+        const nvl = nvlRef.current
+        if (nvl === null) {
+          return
+        }
+
+        const nodeIds = nvl.getNodes().map((node) => node.id)
+        if (nodeIds.length > 0) {
+          nvl.fit(nodeIds)
+        }
+      },
+      onError: (renderError) => {
+        setInitializationError(
+          renderError instanceof Error ? renderError : new Error(String(renderError)),
+        )
+      },
+      onWebGLContextLost: () => {
+        nvlRef.current?.restart({ renderer: 'canvas' }, true)
+      },
+    }),
+    [],
   )
 
   return (
@@ -188,6 +228,7 @@ export function GraphCanvas({ filters, isReady, graphState, expansion }: GraphCa
           nodes={nvlNodes}
           rels={nvlRelationships}
           nvlOptions={nvlOptions}
+          nvlCallbacks={nvlCallbacks}
           mouseEventCallbacks={mouseEventCallbacks}
           onInitializationError={(error: unknown) => {
             setInitializationError(error instanceof Error ? error : new Error(String(error)))
@@ -242,10 +283,16 @@ export function GraphCanvas({ filters, isReady, graphState, expansion }: GraphCa
         </IconButton>
       </div>
       <GraphLegend filters={filters} />
-      {(initializationError !== null ||
+      {(useWebGL ||
+        initializationError !== null ||
         expansion.error !== null ||
         expansion.truncationNotice !== null) && (
         <div className="graph-notices">
+          {useWebGL && (
+            <Banner variant="info" hasIcon>
+              Large-graph mode hides labels to keep navigation smooth. Select a node to inspect it.
+            </Banner>
+          )}
           {initializationError !== null && (
             <Banner
               variant="danger"

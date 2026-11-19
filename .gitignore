@@ -7,3 +7,4 @@ dist/
 .ralph-tui/*
 !.ralph-tui/config.toml
 !.ralph-tui/progress.md
+.agents/

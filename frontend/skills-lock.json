@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "skills": {
+    "ndl-react": {
+      "source": "@neo4j-ndl/react",
+      "sourceType": "node_modules",
+      "skillPath": "skills/ndl-react/SKILL.md",
+      "version": "5.5.5",
+      "computedHash": "c64118f02545b55501d415a89badcc1a4c4ec77a8f3dc12712f493a1aad14145"
+    },
+    "neo4j-nvl-skill": {
+      "source": "@neo4j-nvl/base",
+      "sourceType": "node_modules",
+      "skillPath": "skills/neo4j-nvl-skill/SKILL.md",
+      "version": "2.1.0",
+      "computedHash": "374157a3d12dea237091d3c257e58016f4a0a7f9d83ce0bcd5cbd2b196897b24"
+    }
+  }
+}
