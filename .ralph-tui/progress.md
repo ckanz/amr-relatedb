@@ -7,6 +7,7 @@ after each iteration and it's included in prompts for context.
 
 - GitHub Actions `defaults.run.working-directory` applies only to `run` steps, not action inputs; keep `frontend/dist` repository-root-relative in upload actions. When a job adds Pages permissions, retain `contents: read` explicitly so the post-deploy checkout remains authorized.
 - Size budgets gzip each JavaScript asset separately with `zlib.gzipSync` and sum the results, matching what users download. Derive the JavaScript limit from that total plus 25% headroom, rounded up to the nearest 100 KiB.
+- When the committed seed must remain untouched, verify the real-data ETL with `python3 etl/build_amr_seed.py --out /tmp/opencode/<file>` followed by `cmp` against the committed seed. For forced-fetch verification, add an isolated `--raw-dir /tmp/opencode/<dir>` so raw inputs are also untouched.
 
 ---
 
@@ -43,4 +44,15 @@ after each iteration and it's included in prompts for context.
   - Keep the seed-fetch marks tied to the cached seed promise so engine resets rehydrate without re-fetching while the three measures are cleared and recreated; retries after a fetch failure clear the stale seed marks.
   - Passing `undefined` as a measure's start uses `performance.timeOrigin` and works in both browsers and Node without legacy `PerformanceTiming` names.
   - Create measures only after confirming the hydration operation is still active, otherwise a superseded engine-reset operation could log a false success timing.
+---
+
+## [2026-11-19] - OPS-006
+- Expanded the root `README.md` into the complete contributor runbook: pipeline architecture, prerequisites, real/fixture data quick-starts, automated and manual CARD acquisition, ETL and frontend commands, all quality gates, CI, deployment, data fidelity and exact `QueryFilters` semantics, CARD update workflows for both repository phases, budgets, performance, ralph-tui orchestration, and licensing/attribution.
+- Linked Epic 1's Output Schema, the ETL reference, production smoke checklist, and `docs/going-public.md`; retained the live URL placeholder because no `origin` remote exists and clearly marked browser/remote/artifact steps as manual. Confirmed CARD's primary citation and usage terms from its About page.
+- Files changed: `README.md` and `.ralph-tui/progress.md`.
+- Verified dependency setup, `npm ci`, `npm run seed:ensure` (real CARD 4.0.2 seed), both fetch commands, the forced fetch into an isolated temporary raw-data directory, `npm run dev` via an HTTP response check, `python -m py_compile etl/*.py` (through a shell-local `python` → `python3` function because no alias is installed), `pytest etl/ -q` (69 passed), `npm run typecheck`, `npm run lint`, `npm run test` (11 files, 66 passed), `npm run build`, `npm run budgets`, and `npm run smoke:preview`.
+- Built the real seed to `/tmp/opencode/amr_seed.ops006.json`, confirmed it is byte-identical with `cmp`, and passed `python3 etl/verify_seed_fidelity.py --seed /tmp/opencode/amr_seed.ops006.json --check-kpc2` (all counts, 80,108 cells, and KPC-2). `git diff --check` and `git diff --exit-code -- frontend/public/data/amr_seed.json` pass; the committed seed remains unchanged.
+- **Learnings:**
+  - The deterministic builder makes documentation-command verification safe even under the no-seed-rewrite rule: use a temporary `--out` and compare bytes instead of invoking the default output path in the repository.
+  - The CARD About page is both the usage-terms source and the canonical citation source; its primary citation is Alcock et al. 2023, PMID 36263822.
 ---
