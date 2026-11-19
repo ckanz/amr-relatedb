@@ -34,6 +34,21 @@ npm run build
 npm run preview
 ```
 
+## Size budgets
+
+`npm run budgets` checks the production build in `frontend/dist/` and prints the raw and gzipped size of the seed JSON, all JavaScript assets combined, and all WASM assets combined. Run it after `npm run build`; CI runs the same check after every frontend build.
+
+| Measurement | Warning | Failure budget |
+| --- | --- | --- |
+| Raw seed JSON | Over 9 MiB | Over 10 MiB |
+| Gzipped seed JSON | — | Over 1 MiB |
+| Raw WASM assets | — | Over 9 MiB |
+| Gzipped JavaScript assets | — | Over 600 KiB |
+
+The gzip measurements reflect the compressed payload downloaded from hosts such as GitHub Pages. Warnings report approaching seed growth without failing CI; exceeding any failure budget exits non-zero and fails the workflow. All budgets use binary units (1 KiB = 1,024 bytes; 1 MiB = 1,048,576 bytes).
+
+To tune the budgets, edit the documented constants at the top of `frontend/scripts/check-budgets.mjs`. When adjusting the JavaScript budget, measure the gzipped total of `dist/assets/*.js` from a current production build, add approximately 25% headroom, and round up to the nearest 100 KiB. Record the new measurement beside the constant.
+
 ## Deployment
 
 The site is deployed to **GitHub Pages** by `.github/workflows/ci.yml`. As a one-time repository setting, select **Settings → Pages → Source: GitHub Actions**.

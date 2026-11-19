@@ -55,6 +55,8 @@ jobs:
         run: npm run test
       - name: Build frontend
         run: npm run build
+      - name: Check size budgets
+        run: npm run budgets
       - name: Smoke-test production preview
         run: npm run smoke:preview
       - name: Configure GitHub Pages
