@@ -1,5 +1,15 @@
 import { Fragment, useCallback, useEffect, useReducer, useState } from 'react'
-import { Banner, Drawer, FilledButton, ReadOnlyTag } from '@neo4j-ndl/react'
+import {
+  Banner,
+  Box,
+  Divider,
+  Drawer,
+  FilledButton,
+  ReadOnlyTag,
+  Tabs,
+  Typography,
+} from '@neo4j-ndl/react'
+import { ShareOutlineIcon } from '@neo4j-ndl/react/icons'
 import {
   getNodeDetails,
   getPrevalenceBreakdown,
@@ -276,6 +286,7 @@ export function InspectorDrawer({ filters, graphState, expansion }: InspectorDra
 
   const [breakdownLimits, setBreakdownLimits] = useState<Record<string, number>>({})
   const [expandedRowKey, setExpandedRowKey] = useState<string | null>(null)
+  const [activeTab, setActiveTab] = useState<'overview' | 'prevalence'>('overview')
   const [inspectorData, dispatchInspectorData] = useReducer(
     inspectorDataReducer,
     INITIAL_INSPECTOR_DATA,
@@ -384,6 +395,8 @@ export function InspectorDrawer({ filters, graphState, expansion }: InspectorDra
       isExpanded={isOpen}
       onExpandedChange={handleExpandedChange}
       isCloseable
+      isResizeable
+      resizeableProps={{ minWidth: '22rem', maxWidth: '48rem' }}
       ariaLabel="Node inspector"
     >
       <Drawer.Header>
@@ -406,7 +419,9 @@ export function InspectorDrawer({ filters, graphState, expansion }: InspectorDra
                 </ReadOnlyTag>
               )}
             </div>
-            <h2 className="inspector-title">{displayName}</h2>
+            <Typography as="h2" variant="title-3" className="inspector-title">
+              {displayName}
+            </Typography>
           </div>
         )}
       </Drawer.Header>
@@ -425,38 +440,87 @@ export function InspectorDrawer({ filters, graphState, expansion }: InspectorDra
             )}
             {details !== null && (
               <>
-                <section className="inspector-section" aria-label="Connection summary">
-                  <h3>Connections</h3>
-                  {neighborSentences.length === 0 ? (
-                    <p className="inspector-muted">No connections found.</p>
-                  ) : (
-                    <ul className="inspector-neighbor-sentences">
-                      {neighborSentences.map((sentence) => (
-                        <li key={sentence}>{sentence}</li>
-                      ))}
-                    </ul>
-                  )}
-                  <p>
-                    Matching current filters: {harbors?.matching ?? 0} of {harbors?.total ?? 0}
-                  </p>
-                  {isGene === true && harbors !== undefined && harbors.plasmidBorne > 0 && (
-                    <p>
-                      Plasmid-borne in {harbors.plasmidBorne} of {harbors.matching} matching
-                      pathogens
-                    </p>
-                  )}
-                </section>
-                <section className="inspector-section" aria-label="Node properties">
-                  <h3>Properties</h3>
-                  <PropertiesTable node={details.node} />
-                </section>
-                {(isGene === true || isPathogen === true) && breakdown !== null && (
-                  <section className="inspector-section" aria-label="Prevalence breakdown">
-                    <h3>Prevalence breakdown</h3>
-                    {breakdown.rows.length === 0 ? (
-                      <p className="inspector-muted">
+                <Tabs
+                  value={activeTab}
+                  onChange={(value) => {
+                    if (value === 'overview' || value === 'prevalence') {
+                      setActiveTab(value)
+                    }
+                  }}
+                  size="small"
+                  onBackground="default"
+                >
+                  <Tabs.Tab id="overview">Overview</Tabs.Tab>
+                  <Tabs.Tab
+                    id="prevalence"
+                    isDisabled={isGene !== true && isPathogen !== true}
+                    trailingContent={
+                      (isGene === true || isPathogen === true) && breakdown !== null ? (
+                        <Tabs.Badge>{breakdown.totalMatching}</Tabs.Badge>
+                      ) : undefined
+                    }
+                  >
+                    Prevalence
+                  </Tabs.Tab>
+                </Tabs>
+                <Tabs.TabPanel value={activeTab} tabId="overview">
+                  <div className="inspector-tab-content">
+                    <section className="inspector-section" aria-label="Connection summary">
+                      <Typography as="h3" variant="subheading-medium">
+                        Connections
+                      </Typography>
+                      <div className="inspector-stat-grid">
+                        <Box className="inspector-stat" padding="12" borderRadius="lg">
+                          <Typography variant="title-2">{harbors?.matching ?? 0}</Typography>
+                          <Typography variant="body-small" className="inspector-muted">
+                            Matching
+                          </Typography>
+                        </Box>
+                        <Box className="inspector-stat" padding="12" borderRadius="lg">
+                          <Typography variant="title-2">{harbors?.total ?? 0}</Typography>
+                          <Typography variant="body-small" className="inspector-muted">
+                            Total HARBORS
+                          </Typography>
+                        </Box>
+                        {isGene === true && (
+                          <Box className="inspector-stat" padding="12" borderRadius="lg">
+                            <Typography variant="title-2">{harbors?.plasmidBorne ?? 0}</Typography>
+                            <Typography variant="body-small" className="inspector-muted">
+                              Plasmid-borne
+                            </Typography>
+                          </Box>
+                        )}
+                      </div>
+                      {neighborSentences.length === 0 ? (
+                        <Typography variant="body-small" className="inspector-muted">
+                          No connections found.
+                        </Typography>
+                      ) : (
+                        <ul className="inspector-neighbor-sentences">
+                          {neighborSentences.map((sentence) => (
+                            <li key={sentence}>{sentence}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
+                    <Divider />
+                    <section className="inspector-section" aria-label="Node properties">
+                      <Typography as="h3" variant="subheading-medium">
+                        Properties
+                      </Typography>
+                      <PropertiesTable node={details.node} />
+                    </section>
+                  </div>
+                </Tabs.TabPanel>
+                <Tabs.TabPanel value={activeTab} tabId="prevalence">
+                  <section className="inspector-section inspector-tab-content" aria-label="Prevalence breakdown">
+                    <Typography as="h3" variant="subheading-medium">
+                      Prevalence breakdown
+                    </Typography>
+                    {breakdown === null || breakdown.rows.length === 0 ? (
+                      <Typography variant="body-small" className="inspector-muted">
                         No HARBORS relationships match the current filters.
-                      </p>
+                      </Typography>
                     ) : (
                       <>
                         <BreakdownTable
@@ -476,7 +540,7 @@ export function InspectorDrawer({ filters, graphState, expansion }: InspectorDra
                       </>
                     )}
                   </section>
-                )}
+                </Tabs.TabPanel>
               </>
             )}
           </div>
@@ -485,6 +549,8 @@ export function InspectorDrawer({ filters, graphState, expansion }: InspectorDra
       <Drawer.Actions>
         <FilledButton
           size="small"
+          isFluid
+          leadingVisual={<ShareOutlineIcon />}
           onClick={handleExpandNeighbors}
           isDisabled={!canExpand || isExpanding}
           isLoading={isExpanding}

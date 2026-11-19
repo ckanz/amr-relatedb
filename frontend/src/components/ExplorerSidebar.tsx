@@ -1,0 +1,197 @@
+import {
+  Box,
+  Divider,
+  FilledButton,
+  Flex,
+  OutlinedButton,
+  Select,
+  StatusLabel,
+  Switch,
+  Typography,
+} from '@neo4j-ndl/react'
+import {
+  AdjustmentsHorizontalOutlineIcon,
+  BeakerOutlineIcon,
+  CommandLineOutlineIcon,
+  ShareOutlineIcon,
+  Squares2X2OutlineIcon,
+} from '@neo4j-ndl/react/icons'
+import { PRESET_QUERIES, type ActiveQuery, type PresetId } from '../queryPresets'
+import { MIN_PREVALENCE_OPTIONS, type QueryFilters } from '../types/amr'
+
+const PREVALENCE_OPTIONS = MIN_PREVALENCE_OPTIONS.map((value) => ({
+  value,
+  label: value === 0 ? 'All relationships' : `At least ${value}%`,
+}))
+
+type PrevalenceOption = (typeof PREVALENCE_OPTIONS)[number]
+
+const PRESET_DETAILS: Record<
+  PresetId,
+  { description: string; icon: typeof Squares2X2OutlineIcon }
+> = {
+  'superbug-hubs': {
+    description: 'High-impact pathogens and their resistance networks',
+    icon: Squares2X2OutlineIcon,
+  },
+  'carbapenem-resistance': {
+    description: 'Trace genes and organisms linked to carbapenems',
+    icon: BeakerOutlineIcon,
+  },
+  'efflux-pumps': {
+    description: 'Explore efflux mechanisms across pathogens',
+    icon: ShareOutlineIcon,
+  },
+}
+
+interface ExplorerSidebarProps {
+  filters: QueryFilters
+  disabled: boolean
+  activeQuery: ActiveQuery
+  onQueryChange: (query: ActiveQuery) => void
+  onFiltersChange: (filters: QueryFilters) => void
+}
+
+export function ExplorerSidebar({
+  filters,
+  disabled,
+  activeQuery,
+  onQueryChange,
+  onFiltersChange,
+}: ExplorerSidebarProps) {
+  const selectedPrevalence =
+    PREVALENCE_OPTIONS.find((option) => option.value === filters.minPrevalence) ??
+    PREVALENCE_OPTIONS[0]
+
+  return (
+    <aside className="explorer-sidebar" aria-label="Graph exploration controls">
+      <Flex className="sidebar-content" gap="24">
+        <Flex gap="12">
+          <Flex flexDirection="row" alignItems="center" gap="8">
+            <Squares2X2OutlineIcon aria-hidden="true" />
+            <Typography as="h2" variant="subheading-medium">
+              Explore
+            </Typography>
+          </Flex>
+          <Typography variant="body-small" className="sidebar-description">
+            Start with a curated view, then follow the connections that matter.
+          </Typography>
+          <Flex gap="8" className="preset-list">
+            {PRESET_QUERIES.map((preset) => {
+              const isSelected = activeQuery.type === 'preset' && activeQuery.presetId === preset.id
+              const details = PRESET_DETAILS[preset.id]
+              const PresetIcon = details.icon
+              const content = (
+                <span className="preset-button-content">
+                  <span>{preset.label}</span>
+                  <span className="preset-description">{details.description}</span>
+                </span>
+              )
+
+              return isSelected ? (
+                <FilledButton
+                  key={preset.id}
+                  size="small"
+                  isFluid
+                  isDisabled={disabled}
+                  leadingVisual={<PresetIcon />}
+                  onClick={() => onQueryChange({ type: 'preset', presetId: preset.id })}
+                >
+                  {content}
+                </FilledButton>
+              ) : (
+                <OutlinedButton
+                  key={preset.id}
+                  size="small"
+                  variant="neutral"
+                  isFluid
+                  isDisabled={disabled}
+                  leadingVisual={<PresetIcon />}
+                  onClick={() => onQueryChange({ type: 'preset', presetId: preset.id })}
+                >
+                  {content}
+                </OutlinedButton>
+              )
+            })}
+          </Flex>
+          {activeQuery.type === 'search' && (
+            <StatusLabel variant="discovery" fill="semi-filled" size="small">
+              Custom search · {activeQuery.term}
+            </StatusLabel>
+          )}
+        </Flex>
+        <Divider />
+        <Flex gap="16">
+          <Flex flexDirection="row" alignItems="center" gap="8">
+            <AdjustmentsHorizontalOutlineIcon aria-hidden="true" />
+            <Typography as="h2" variant="subheading-medium">
+              Refine
+            </Typography>
+          </Flex>
+          <Flex gap="4">
+            <Switch
+              label="Priority pathogens only"
+              isChecked={filters.priorityOnly}
+              isDisabled={disabled}
+              isFluid
+              hasLeadingLabel
+              onChange={(event) =>
+                onFiltersChange({ ...filters, priorityOnly: event.target.checked })
+              }
+            />
+            <Typography variant="body-small" className="filter-help-text">
+              Focus on pathogens with the greatest clinical impact.
+            </Typography>
+          </Flex>
+          <Select<PrevalenceOption>
+            type="select"
+            label="Minimum prevalence"
+            helpText="Filter HARBORS relationships by prevalence."
+            size="small"
+            isDisabled={disabled}
+            isFluid
+            selectProps={{
+              options: PREVALENCE_OPTIONS,
+              value: selectedPrevalence,
+              isSearchable: false,
+              onChange: (option) => {
+                if (option !== null) {
+                  onFiltersChange({ ...filters, minPrevalence: option.value })
+                }
+              },
+            }}
+          />
+          <Flex gap="4">
+            <Switch
+              label="Include strict variants"
+              isChecked={filters.includeStrictVariants}
+              isDisabled={disabled}
+              isFluid
+              hasLeadingLabel
+              onChange={(event) =>
+                onFiltersChange({ ...filters, includeStrictVariants: event.target.checked })
+              }
+            />
+            <Typography variant="body-small" className="filter-help-text">
+              Include close matches in addition to perfect hits.
+            </Typography>
+          </Flex>
+        </Flex>
+      </Flex>
+      <Box className="sidebar-data-note" padding="12" borderRadius="lg">
+        <Flex flexDirection="row" alignItems="center" gap="8">
+          <CommandLineOutlineIcon aria-hidden="true" />
+          <Typography variant="subheading-small">Browser-native graph</Typography>
+        </Flex>
+        <Typography variant="body-small" className="sidebar-description">
+          CARD knowledge, queried locally with Cypher. No data leaves your device.
+        </Typography>
+        <StatusLabel variant="success" fill="clean" size="small" hasIcon>
+          Private by design
+        </StatusLabel>
+      </Box>
+    </aside>
+  )
+}
+
+export default ExplorerSidebar

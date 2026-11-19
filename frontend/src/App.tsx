@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
-import { Banner, FilledButton } from '@neo4j-ndl/react'
+import { Banner, FilledButton, Flex, ReadOnlyTag, Typography } from '@neo4j-ndl/react'
 import init from '@relate/relate-wasm'
 import wasmUrl from '@relate/relate-wasm/relate_bg.wasm?url'
 import './App.css'
+import ExplorerSidebar from './components/ExplorerSidebar'
 import GraphCanvas from './components/GraphCanvas'
 import InspectorDrawer from './components/InspectorDrawer'
 import LoadingOverlay from './components/LoadingOverlay'
@@ -20,6 +21,7 @@ import { useNodeExpansion } from './hooks/useNodeExpansion'
 import {
   DEFAULT_ACTIVE_QUERY,
   executeActiveQuery,
+  PRESET_QUERIES,
   type ActiveQuery,
 } from './queryPresets'
 import { DEFAULT_QUERY_FILTERS, type AmrSeed, type QueryFilters } from './types/amr'
@@ -87,6 +89,14 @@ function getStoredTheme(): AppTheme {
   } catch {
     return 'light'
   }
+}
+
+function getActiveViewTitle(query: ActiveQuery): string {
+  if (query.type === 'search') {
+    return `Search: ${query.term}`
+  }
+
+  return PRESET_QUERIES.find((preset) => preset.id === query.presetId)?.label ?? 'Graph view'
 }
 
 function App() {
@@ -236,39 +246,70 @@ function App() {
 
   return (
     <div className={`app-shell ndl-theme-${theme}`}>
-      <header className="app-top-bar">
-        <TopNavBar
+      <TopNavBar
+        disabled={status !== 'ready'}
+        elapsedMs={queryUi.elapsedMs}
+        isQuerying={queryUi.isQuerying}
+        queryError={queryUi.error}
+        noResults={queryUi.noResults}
+        theme={theme}
+        onQueryChange={setActiveQuery}
+        onThemeChange={handleThemeChange}
+        onDismissQueryError={() => dispatchQueryUi({ type: 'dismissError' })}
+      />
+      <div className="app-workspace">
+        <ExplorerSidebar
           filters={filters}
           disabled={status !== 'ready'}
           activeQuery={activeQuery}
-          elapsedMs={queryUi.elapsedMs}
-          isQuerying={queryUi.isQuerying}
-          queryError={queryUi.error}
-          noResults={queryUi.noResults}
-          theme={theme}
           onQueryChange={setActiveQuery}
           onFiltersChange={setFilters}
-          onThemeChange={handleThemeChange}
-          onDismissQueryError={() => dispatchQueryUi({ type: 'dismissError' })}
         />
-      </header>
-      <section className="app-canvas-region">
-        <GraphCanvas
-          filters={filters}
-          isReady={status === 'ready'}
-          graphState={graphState}
-          expansion={expansion}
-        />
-        <InspectorDrawer filters={filters} graphState={graphState} expansion={expansion} />
-      </section>
+        <main className="app-main">
+          <Flex
+            flexDirection="row"
+            alignItems="center"
+            justifyContent="space-between"
+            flexWrap="wrap"
+            gap="16"
+            className="workspace-heading"
+          >
+            <Flex gap="4">
+              <Typography variant="label" className="workspace-eyebrow">
+                CURRENT VIEW
+              </Typography>
+              <Typography as="h2" variant="title-3">
+                {getActiveViewTitle(activeQuery)}
+              </Typography>
+              <Typography variant="body-small" className="workspace-description">
+                Select a node to inspect it. Double-click to reveal its neighborhood.
+              </Typography>
+            </Flex>
+            <Flex flexDirection="row" alignItems="center" gap="8" className="workspace-summary">
+              <ReadOnlyTag size="small">{graphState.nodes.size} nodes</ReadOnlyTag>
+              <ReadOnlyTag size="small">{graphState.relationships.size} relationships</ReadOnlyTag>
+            </Flex>
+          </Flex>
+          <section className="app-canvas-region">
+            <GraphCanvas
+              filters={filters}
+              isReady={status === 'ready'}
+              graphState={graphState}
+              expansion={expansion}
+            />
+            <InspectorDrawer filters={filters} graphState={graphState} expansion={expansion} />
+          </section>
+        </main>
+      </div>
       {status === 'loading' && <LoadingOverlay stage={progress.stage} pct={progress.pct} />}
       {status === 'error' && error !== null && (
         <div className="hydration-error-overlay" role="alert">
           <div className="hydration-error-panel">
-            <Banner variant="danger" isAlert>
-              Database hydration failed: {error.message}
+            <Banner variant="danger" isAlert hasIcon>
+              <Banner.Header>Unable to prepare the graph</Banner.Header>
+              <Banner.Description>{error.message}</Banner.Description>
             </Banner>
-            <FilledButton onClick={() => startHydration()}>Retry</FilledButton>
+            <FilledButton onClick={() => startHydration()}>Retry database setup</FilledButton>
           </div>
         </div>
       )}

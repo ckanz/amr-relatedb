@@ -1,18 +1,36 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import NVL, { type Node, type NvlOptions, type Relationship } from '@neo4j-nvl/base'
 import { InteractiveNvlWrapper, type MouseEventCallbacks } from '@neo4j-nvl/react'
-import { Banner, FilledButton } from '@neo4j-ndl/react'
+import { Banner, Box, Divider, GraphLabel, IconButton, Typography } from '@neo4j-ndl/react'
+import {
+  ArrowsPointingOutOutlineIcon,
+  MagnifyingGlassMinusOutlineIcon,
+  MagnifyingGlassPlusOutlineIcon,
+  ShareOutlineIcon,
+  TrashOutlineIcon,
+} from '@neo4j-ndl/react/icons'
 import { isPlasmidBorne } from '../db/filters'
 import type { HarborsPrevalence } from '../db/filters'
 import type { GraphStateApi } from '../hooks/useGraphState'
 import type { NodeExpansionApi } from '../hooks/useNodeExpansion'
-import { LABEL_COLORS, type GraphNode, type GraphRel, type NodeLabel, type QueryFilters } from '../types/amr'
+import {
+  LABEL_COLORS,
+  type GraphNode,
+  type GraphRel,
+  type NodeLabel,
+  type QueryFilters,
+} from '../types/amr'
 
 const NON_PRIORITY_PATHOGEN_COLOR = '#EF9A9A'
 const DEFAULT_RELATIONSHIP_COLOR = '#90A4AE'
 const HARBORS_COLOR = '#607D8B'
 const PLASMID_HARBORS_COLOR = '#8E24AA'
-const NODE_LABELS: NodeLabel[] = ['Pathogen', 'ResistanceGene', 'DrugClass', 'Mechanism']
+const NODE_LABELS: Array<{ label: NodeLabel; name: string }> = [
+  { label: 'Pathogen', name: 'Pathogen' },
+  { label: 'ResistanceGene', name: 'Resistance gene' },
+  { label: 'DrugClass', name: 'Drug class' },
+  { label: 'Mechanism', name: 'Mechanism' },
+]
 
 interface GraphCanvasProps {
   filters: QueryFilters
@@ -78,36 +96,41 @@ function toNvlRelationship(rel: GraphRel, filters: QueryFilters): Relationship {
   }
 }
 
-function GraphLegend() {
+function GraphLegend({ filters }: { filters: QueryFilters }) {
   return (
     <aside className="graph-legend" aria-label="Graph legend">
-      <h3>Legend</h3>
-      <ul>
-        {NODE_LABELS.map((label) => (
-          <li key={label}>
-            <span className="legend-node-swatch" style={{ backgroundColor: LABEL_COLORS[label] }} />
-            <span>{label}</span>
-          </li>
+      <Typography as="h3" variant="subheading-small">
+        Graph key
+      </Typography>
+      <div className="legend-node-types">
+        {NODE_LABELS.map(({ label, name }) => (
+          <GraphLabel key={label} as="span" type="node" size="small" color={LABEL_COLORS[label]}>
+            {name}
+          </GraphLabel>
         ))}
-        <li>
-          <span
-            className="legend-node-swatch legend-node-swatch-small"
-            style={{ backgroundColor: NON_PRIORITY_PATHOGEN_COLOR }}
-          />
-          <span>Non-priority pathogen (lighter, smaller)</span>
-        </li>
-        <li>
+      </div>
+      <div className="legend-relationships">
+        {!filters.priorityOnly && (
+          <span className="legend-relationship-item">
+            <span
+              className="legend-node-swatch legend-node-swatch-small"
+              style={{ backgroundColor: NON_PRIORITY_PATHOGEN_COLOR }}
+            />
+            Non-priority pathogen
+          </span>
+        )}
+        <span className="legend-relationship-item">
           <span className="legend-relationship-swatch" style={{ backgroundColor: HARBORS_COLOR }} />
-          <span>HARBORS</span>
-        </li>
-        <li>
+          HARBORS
+        </span>
+        <span className="legend-relationship-item">
           <span
             className="legend-relationship-swatch legend-relationship-swatch-plasmid"
             style={{ backgroundColor: PLASMID_HARBORS_COLOR }}
           />
-          <span>HARBORS (plasmid-borne in active mode)</span>
-        </li>
-      </ul>
+          Plasmid-borne
+        </span>
+      </div>
     </aside>
   )
 }
@@ -172,21 +195,53 @@ export function GraphCanvas({ filters, isReady, graphState, expansion }: GraphCa
           className="graph-nvl"
         />
       </div>
+      {isReady && nodes.size === 0 && (
+        <Box className="graph-empty-state" padding="32" borderRadius="xl">
+          <Box className="empty-state-icon" padding="16" borderRadius="full">
+            <ShareOutlineIcon aria-hidden="true" />
+          </Box>
+          <Typography as="h3" variant="title-3">
+            A world of resistance to explore
+          </Typography>
+          <Typography variant="body-medium" className="empty-state-description">
+            Choose a curated view or search the graph to start tracing relationships between
+            pathogens, genes, and drug classes.
+          </Typography>
+        </Box>
+      )}
       <div className="graph-controls" role="group" aria-label="Graph controls">
-        <FilledButton onClick={handleFit} isDisabled={!isReady || nodes.size === 0}>
-          Fit
-        </FilledButton>
-        <FilledButton onClick={() => handleZoom(1.2)} isDisabled={!isReady}>
-          Zoom in
-        </FilledButton>
-        <FilledButton onClick={() => handleZoom(1 / 1.2)} isDisabled={!isReady}>
-          Zoom out
-        </FilledButton>
-        <FilledButton onClick={handleClear} isDisabled={!isReady || nodes.size === 0}>
-          Clear canvas
-        </FilledButton>
+        <IconButton
+          description="Fit graph to view"
+          isDisabled={!isReady || nodes.size === 0}
+          onClick={handleFit}
+        >
+          <ArrowsPointingOutOutlineIcon />
+        </IconButton>
+        <Divider orientation="vertical" />
+        <IconButton
+          description="Zoom in"
+          isDisabled={!isReady || nodes.size === 0}
+          onClick={() => handleZoom(1.2)}
+        >
+          <MagnifyingGlassPlusOutlineIcon />
+        </IconButton>
+        <IconButton
+          description="Zoom out"
+          isDisabled={!isReady || nodes.size === 0}
+          onClick={() => handleZoom(1 / 1.2)}
+        >
+          <MagnifyingGlassMinusOutlineIcon />
+        </IconButton>
+        <Divider orientation="vertical" />
+        <IconButton
+          description="Clear canvas"
+          isDisabled={!isReady || nodes.size === 0}
+          onClick={handleClear}
+        >
+          <TrashOutlineIcon />
+        </IconButton>
       </div>
-      <GraphLegend />
+      <GraphLegend filters={filters} />
       {(initializationError !== null ||
         expansion.error !== null ||
         expansion.truncationNotice !== null) && (
@@ -196,18 +251,19 @@ export function GraphCanvas({ filters, isReady, graphState, expansion }: GraphCa
               variant="danger"
               isAlert
               isCloseable
+              hasIcon
               onClose={() => setInitializationError(null)}
             >
               Graph rendering failed: {initializationError.message}
             </Banner>
           )}
           {expansion.error !== null && (
-            <Banner variant="danger" isAlert isCloseable onClose={expansion.dismissError}>
+            <Banner variant="danger" isAlert isCloseable hasIcon onClose={expansion.dismissError}>
               Expanding neighbors failed: {expansion.error}
             </Banner>
           )}
           {expansion.truncationNotice !== null && (
-            <Banner variant="info" isCloseable onClose={expansion.dismissTruncationNotice}>
+            <Banner variant="info" isCloseable hasIcon onClose={expansion.dismissTruncationNotice}>
               {expansion.truncationNotice}
             </Banner>
           )}
