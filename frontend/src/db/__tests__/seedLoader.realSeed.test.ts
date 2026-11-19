@@ -14,7 +14,7 @@ async function count(query: string): Promise<number> {
   return result.rows[0]?.count ?? -1
 }
 
-describe('hydrateDatabase with the real seed', () => {
+describe('hydrateDatabase with the configured seed', () => {
   beforeEach(() => {
     resetRelateForTests()
     configureRelateInit(initRelateNode)
@@ -52,6 +52,6 @@ describe('hydrateDatabase with the real seed', () => {
       expect(await count(query)).toBe(expected)
     }
 
-    console.info(`Real seed hydration completed in ${durationMs.toFixed(1)} ms`)
+    console.info(`Configured seed hydration completed in ${durationMs.toFixed(1)} ms`)
   }, 30_000)
 })
