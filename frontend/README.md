@@ -39,13 +39,14 @@ It checks that `index.html` returns 200, finds the JavaScript entry and the hash
 Run `npm run build && npm run preview` (or `npm run dev`) and open the app in a desktop browser with the developer console visible.
 
 - [ ] The loading overlay appears, advances through the hydration stages to 100%, and disappears when the database is ready. Record the hydration time: ______ seconds.
-- [ ] The ESKAPE hub graph renders automatically on first load, with colored nodes for pathogens, resistance genes, drug classes, and mechanisms.
+- [ ] The superbug hub graph renders automatically on first load and shows five hub pathogens, each with its resistance genes and drug classes.
 - [ ] Type a term such as `KPC` into the search box and confirm results replace the canvas; press Enter and confirm the search runs immediately.
-- [ ] Try each preset (ESKAPE Hubs, Carbapenem Resistance, Efflux Pumps) and confirm it replaces the canvas with matching results.
-- [ ] Double-click a node and confirm its permitted neighbors merge into the existing graph without moving the current nodes.
+- [ ] Try each preset (Superbug Hubs, Carbapenem Resistance, Efflux Pumps) and confirm it replaces the canvas with matching results.
+- [ ] Double-click a node and confirm its neighbors merge into the existing graph without moving the current nodes. Expanding a busy node (e.g. *Klebsiella pneumoniae*) shows an info banner that more neighbors exist; the same happens with the drawer's **Expand Neighbors** button.
 - [ ] Toggle **Priority pathogens only** off and confirm non-priority species can appear in results.
-- [ ] Set **Min prevalence** to `0% (all)` and enable **Include strict variants**; confirm this produces the largest edge count of the filter combinations.
-- [ ] Change **Min prevalence** through `0.25%`, `1%`, and `5%` and confirm the results narrow as the threshold increases.
+- [ ] Select a resistance gene such as KPC-2 and note the drawer's "Matching current filters: M of N". Set **Min prevalence** to `0% (all)` and enable **Include strict variants**; confirm M reaches its maximum here (strict-variant hits are a superset of perfect hits). Canvas results are capped (40/50/80 rows, ranked by prevalence), so total edge counts on the canvas do not necessarily grow.
+- [ ] Change **Min prevalence** through `0.25%`, `1%`, and `5%` and confirm the matching counts and canvas results narrow as the threshold increases.
+- [ ] Run the Efflux Pumps preset, then toggle **Priority pathogens only** off; confirm the set of efflux genes changes (only genes found in a pathogen that passes the filters are shown).
 - [ ] Click a node and confirm the inspector drawer opens with its label badge, name, properties, neighbor counts, matching count, and (for genes and pathogens) the prevalence breakdown table.
 - [ ] Confirm missing prevalence values render as `—` and that a resistance gene's ARO accession opens its CARD page in a new tab.
 - [ ] With the drawer open, change a filter and confirm the drawer stays open when the node remains and its counts and breakdown refresh.

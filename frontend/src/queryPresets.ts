@@ -7,7 +7,7 @@ import {
 import type { QueryFilters } from './types/amr'
 
 export const PRESET_QUERIES = [
-  { id: 'eskape-hubs', label: 'ESKAPE Hubs' },
+  { id: 'superbug-hubs', label: 'Superbug Hubs' },
   { id: 'carbapenem-resistance', label: 'Carbapenem Resistance', term: 'carbapenem' },
   {
     id: 'efflux-pumps',
@@ -25,7 +25,7 @@ export type ActiveQuery =
 
 export const DEFAULT_ACTIVE_QUERY: ActiveQuery = {
   type: 'preset',
-  presetId: 'eskape-hubs',
+  presetId: 'superbug-hubs',
 }
 
 export function executeActiveQuery(
@@ -37,7 +37,7 @@ export function executeActiveQuery(
   }
 
   switch (query.presetId) {
-    case 'eskape-hubs':
+    case 'superbug-hubs':
       return getSuperbugHubs(filters)
     case 'carbapenem-resistance':
       return searchSubgraph('carbapenem', filters)

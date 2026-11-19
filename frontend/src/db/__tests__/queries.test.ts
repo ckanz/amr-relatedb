@@ -101,6 +101,17 @@ describe('searchSubgraph', () => {
     expect(relIds(strict.data)).toContain(STRICT_ONLY_EDGE)
   })
 
+  it('ranks capped results by active prevalence rather than insertion order', async () => {
+    const result = await searchSubgraph(
+      'OXA',
+      filters({ priorityOnly: false, minPrevalence: 0 }),
+      1,
+    )
+
+    expect(relIds(result.data)).toContain(`${CITROBACTER}|HARBORS|gene_aro3000002`)
+    expect(relIds(result.data)).not.toContain(LOW_PREVALENCE_EDGE)
+  })
+
   it('reports truncation when the row count reaches the limit', async () => {
     const result = await searchSubgraph('KPC', DEFAULT_QUERY_FILTERS, 1)
 
@@ -127,6 +138,64 @@ describe('expandNodeNeighborhood', () => {
     expectUniqueIds(perfect.data)
     expectUniqueIds(strict.data)
   })
+
+  it('returns gene links before HARBORS neighbors ranked by active prevalence', async () => {
+    const strictAll = filters({ priorityOnly: false, minPrevalence: 0, includeStrictVariants: true })
+    const linksOnly = await expandNodeNeighborhood(KPC_GENE, 'ResistanceGene', strictAll, 4)
+    const topPathogen = await expandNodeNeighborhood(KPC_GENE, 'ResistanceGene', strictAll, 5)
+
+    expect(linksOnly.data.rels.map((rel) => rel.type).sort()).toEqual([
+      'CONFERS_RESISTANCE_TO',
+      'CONFERS_RESISTANCE_TO',
+      'CONFERS_RESISTANCE_TO',
+      'USES_MECHANISM',
+    ])
+    expect(relIds(topPathogen.data)).toContain(`${KLEBSIELLA}|HARBORS|${KPC_GENE}`)
+    expect(relIds(topPathogen.data)).not.toContain(STRICT_ONLY_EDGE)
+  })
+
+  it('ranks a pathogen neighborhood by active prevalence', async () => {
+    const result = await expandNodeNeighborhood(
+      ECOLI,
+      'Pathogen',
+      filters({ minPrevalence: 0, includeStrictVariants: true }),
+      1,
+    )
+
+    expect(relIds(result.data)).toEqual([STRICT_ONLY_EDGE])
+    expect(result.truncated).toBe(true)
+  })
+
+  it('shows only drug-class genes found in pathogens that pass the filters', async () => {
+    const defaults = await expandNodeNeighborhood('drug_carbapenem', 'DrugClass')
+    const allPathogens = await expandNodeNeighborhood(
+      'drug_carbapenem',
+      'DrugClass',
+      filters({ priorityOnly: false }),
+    )
+
+    expect(nodeIds(defaults.data).sort()).toEqual([KPC_GENE, 'drug_carbapenem'].sort())
+    expect(relIds(allPathogens.data)).toEqual([
+      `${KPC_GENE}|CONFERS_RESISTANCE_TO|drug_carbapenem`,
+      'gene_aro3000002|CONFERS_RESISTANCE_TO|drug_carbapenem',
+    ])
+    expect(nodeIds(allPathogens.data)).not.toContain('gene_aro3000003')
+    expectUniqueIds(allPathogens.data)
+  })
+
+  it('makes mechanism expansions respond to the filters', async () => {
+    const defaults = await expandNodeNeighborhood('mech_antibiotic_efflux', 'Mechanism')
+    const allPathogens = await expandNodeNeighborhood(
+      'mech_antibiotic_efflux',
+      'Mechanism',
+      filters({ priorityOnly: false }),
+    )
+
+    expect(defaults.data.nodes).toEqual([])
+    expect(nodeIds(allPathogens.data).sort()).toEqual(
+      ['gene_aro3000002', 'mech_antibiotic_efflux'].sort(),
+    )
+  })
 })
 
 describe('getSuperbugHubs', () => {
@@ -149,6 +218,20 @@ describe('getSuperbugHubs', () => {
       expect.arrayContaining([KLEBSIELLA, ECOLI, CITROBACTER]),
     )
     expect(result.truncated).toBe(false)
+    expectUniqueIds(result.data)
+  })
+
+  it('splits the pathway budget so every ranked hub appears', async () => {
+    const result = await getSuperbugHubs(
+      filters({ priorityOnly: false, minPrevalence: 0, includeStrictVariants: true }),
+      3,
+    )
+
+    expect(nodeIds(result.data)).toEqual(
+      expect.arrayContaining([KLEBSIELLA, ECOLI, CITROBACTER]),
+    )
+    expect(result.data.rels.filter((rel) => rel.type === 'HARBORS')).toHaveLength(3)
+    expect(result.truncated).toBe(true)
     expectUniqueIds(result.data)
   })
 })

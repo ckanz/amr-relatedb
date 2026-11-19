@@ -19,13 +19,13 @@ describe('active explorer queries', () => {
     vi.clearAllMocks()
   })
 
-  it('defaults to the ESKAPE hubs preset', async () => {
-    expect(DEFAULT_ACTIVE_QUERY).toEqual({ type: 'preset', presetId: 'eskape-hubs' })
+  it('defaults to the superbug hubs preset', async () => {
+    expect(DEFAULT_ACTIVE_QUERY).toEqual({ type: 'preset', presetId: 'superbug-hubs' })
     await executeActiveQuery(DEFAULT_ACTIVE_QUERY, DEFAULT_QUERY_FILTERS)
 
     expect(queryMocks.getSuperbugHubs).toHaveBeenCalledWith(DEFAULT_QUERY_FILTERS)
     expect(PRESET_QUERIES.map((preset) => preset.label)).toEqual([
-      'ESKAPE Hubs',
+      'Superbug Hubs',
       'Carbapenem Resistance',
       'Efflux Pumps',
     ])

@@ -65,15 +65,32 @@ const LABELED_NODE_MATCH: Record<NodeLabel, string> = {
   Mechanism: 'MATCH (n:Mechanism {id: $id})',
 }
 
-const ACTIVE_PREVALENCE =
-  'CASE WHEN $includeStrictVariants THEN r.strictVariantPct ELSE r.perfectPct END'
+function activePrevalence(rel: string): string {
+  return `CASE WHEN $includeStrictVariants THEN ${rel}.strictVariantPct ELSE ${rel}.perfectPct END`
+}
+
+function harborsFilter(rel: string, pathogen: string): string {
+  return `
+    ($priorityOnly = false OR ${pathogen}.isPriority = true)
+    AND (${activePrevalence(rel)}) >= $minPrevalence
+  `
+}
+
+const ACTIVE_PREVALENCE = activePrevalence('r')
 const ACTIVE_PLASMID_PREVALENCE =
   'CASE WHEN $includeStrictVariants THEN r.strictVariantPlasmidPct ELSE r.perfectPlasmidPct END'
 const HARBORS_PATHOGEN = 'CASE WHEN n:Pathogen THEN n ELSE m END'
-const HARBORS_FILTER = `
-  ($priorityOnly = false OR p.isPriority = true)
-  AND (${ACTIVE_PREVALENCE}) >= $minPrevalence
-`
+const HARBORS_FILTER = harborsFilter('r', 'p')
+const PATHWAY_MATCH =
+  'MATCH (p:Pathogen)-[r1:HARBORS]->(g:ResistanceGene)-[r2:CONFERS_RESISTANCE_TO]->(d:DrugClass)'
+const PATHWAY_ORDER = `ORDER BY (${activePrevalence('r1')}) DESC, p.name ASC, g.name ASC, d.name ASC`
+// Search ranks at most this many matching pathways. Exact ranking needs a full scan of the
+// pathway product, which costs ~250 ms on the full seed (and ~650 ms for one-letter terms
+// because of the sort). The pool keeps the worst case at the cost of the full scan, while
+// ranking stays exact for any term with up to this many matches.
+const SEARCH_RANKING_POOL = 2000
+const HUB_COUNT = 5
+const HUB_PATHWAY_LIMIT = 80
 
 function queryFilters(filters: QueryFilters): Record<string, unknown> {
   return {
@@ -102,19 +119,50 @@ export async function searchSubgraph(
 ): Promise<GraphQueryResult> {
   const result = await runCypher<Record<string, unknown>>(
     `
-      MATCH (p:Pathogen)-[r1:HARBORS]->(g:ResistanceGene)-[r2:CONFERS_RESISTANCE_TO]->(d:DrugClass)
-      WHERE ($priorityOnly = false OR p.isPriority = true)
-        AND (CASE WHEN $includeStrictVariants THEN r1.strictVariantPct ELSE r1.perfectPct END) >= $minPrevalence
+      ${PATHWAY_MATCH}
+      WHERE ${harborsFilter('r1', 'p')}
         AND (toLower(p.name) CONTAINS toLower($term)
              OR toLower(g.name) CONTAINS toLower($term)
              OR toLower(d.name) CONTAINS toLower($term))
+      WITH p, r1, g, r2, d
+      LIMIT $rankingPool
       RETURN p, r1, g, r2, d
+      ${PATHWAY_ORDER}
       LIMIT $limit
     `,
-    { ...queryFilters(filters), term, limit },
+    { ...queryFilters(filters), term, limit, rankingPool: SEARCH_RANKING_POOL },
   )
 
   return graphResult(result.rows, result.elapsed_ms, limit)
+}
+
+// Pathogens and genes carry HARBORS edges directly: drug-class/mechanism links come first,
+// then HARBORS neighbors ranked by active prevalence.
+function directNeighborhoodQuery(label: 'Pathogen' | 'ResistanceGene'): string {
+  return `
+    ${LABELED_NODE_MATCH[label]}-[r]-(m)
+    WITH n, r, m, ${HARBORS_PATHOGEN} AS p
+    WHERE type(r) <> 'HARBORS' OR (${HARBORS_FILTER})
+    RETURN n, r, m
+    ORDER BY CASE WHEN type(r) = 'HARBORS' THEN 1 ELSE 0 END ASC,
+             (${ACTIVE_PREVALENCE}) DESC,
+             m.name ASC
+    LIMIT $limit
+  `
+}
+
+// Drug classes and mechanisms have thousands of genes and no HARBORS edges of their own.
+// Show only genes found in at least one pathogen under the current filters, ranked by how
+// many such pathogens carry them and by their highest active prevalence.
+function geneHubNeighborhoodQuery(label: 'DrugClass' | 'Mechanism'): string {
+  return `
+    ${LABELED_NODE_MATCH[label]}<-[r]-(m:ResistanceGene)<-[h:HARBORS]-(p:Pathogen)
+    WHERE ${harborsFilter('h', 'p')}
+    WITH n, r, m, count(DISTINCT p) AS pathogenCount, max(${activePrevalence('h')}) AS topPrevalence
+    ORDER BY pathogenCount DESC, topPrevalence DESC, m.name ASC
+    LIMIT $limit
+    RETURN n, r, m
+  `
 }
 
 export async function expandNodeNeighborhood(
@@ -123,32 +171,31 @@ export async function expandNodeNeighborhood(
   filters: QueryFilters = DEFAULT_QUERY_FILTERS,
   limit = 50,
 ): Promise<GraphQueryResult> {
-  const result = await runCypher<Record<string, unknown>>(
-    `
-      ${LABELED_NODE_MATCH[label]}-[r]-(m)
-      WITH n, r, m, ${HARBORS_PATHOGEN} AS p
-      WHERE type(r) <> 'HARBORS' OR (${HARBORS_FILTER})
-      RETURN n, r, m
-      LIMIT $limit
-    `,
-    { id: nodeId, ...queryFilters(filters), limit },
-  )
+  const cypher =
+    label === 'Pathogen' || label === 'ResistanceGene'
+      ? directNeighborhoodQuery(label)
+      : geneHubNeighborhoodQuery(label)
+  const result = await runCypher<Record<string, unknown>>(cypher, {
+    id: nodeId,
+    ...queryFilters(filters),
+    limit,
+  })
 
   return graphResult(result.rows, result.elapsed_ms, limit)
 }
 
 export async function getSuperbugHubs(
   filters: QueryFilters = DEFAULT_QUERY_FILTERS,
+  limit = HUB_PATHWAY_LIMIT,
 ): Promise<GraphQueryResult> {
   const params = queryFilters(filters)
   const ranking = await runCypher<PathogenIdRow>(
     `
-      MATCH (p:Pathogen)-[r1:HARBORS]->(g:ResistanceGene)-[r2:CONFERS_RESISTANCE_TO]->(d:DrugClass)
-      WHERE ($priorityOnly = false OR p.isPriority = true)
-        AND (CASE WHEN $includeStrictVariants THEN r1.strictVariantPct ELSE r1.perfectPct END) >= $minPrevalence
+      ${PATHWAY_MATCH}
+      WHERE ${harborsFilter('r1', 'p')}
       WITH p, count(DISTINCT d) AS drugClassCount
       ORDER BY drugClassCount DESC, p.name ASC
-      LIMIT 5
+      LIMIT ${HUB_COUNT}
       RETURN p.id AS pathogenId
     `,
     params,
@@ -156,39 +203,63 @@ export async function getSuperbugHubs(
   const pathogenIds = ranking.rows.map((row) => row.pathogenId)
 
   if (pathogenIds.length === 0) {
-    return graphResult([], ranking.elapsed_ms, 80)
+    return graphResult([], ranking.elapsed_ms, limit)
   }
 
-  const pathways = await runCypher<Record<string, unknown>>(
-    `
-      MATCH (p:Pathogen)-[r1:HARBORS]->(g:ResistanceGene)-[r2:CONFERS_RESISTANCE_TO]->(d:DrugClass)
-      WHERE p.id IN $pathogenIds
-        AND ($priorityOnly = false OR p.isPriority = true)
-        AND (CASE WHEN $includeStrictVariants THEN r1.strictVariantPct ELSE r1.perfectPct END) >= $minPrevalence
-      RETURN p, r1, g, r2, d
-      LIMIT 80
-    `,
-    { ...params, pathogenIds },
-  )
+  // Split the pathway budget evenly so every ranked hub is visible, not just the first one.
+  const perPathogenLimit = Math.max(1, Math.floor(limit / pathogenIds.length))
+  const rows: Array<Record<string, unknown>> = []
+  let elapsedMs = ranking.elapsed_ms
+  let truncated = false
 
-  return graphResult(pathways.rows, ranking.elapsed_ms + pathways.elapsed_ms, 80)
+  for (const pathogenId of pathogenIds) {
+    const pathways = await runCypher<Record<string, unknown>>(
+      `
+        MATCH (p:Pathogen {id: $pathogenId})-[r1:HARBORS]->(g:ResistanceGene)-[r2:CONFERS_RESISTANCE_TO]->(d:DrugClass)
+        WHERE ${harborsFilter('r1', 'p')}
+        RETURN p, r1, g, r2, d
+        ${PATHWAY_ORDER}
+        LIMIT $limit
+      `,
+      { ...params, pathogenId, limit: perPathogenLimit },
+    )
+    rows.push(...pathways.rows)
+    elapsedMs += pathways.elapsed_ms
+    truncated ||= pathways.rows.length === perPathogenLimit
+  }
+
+  return { data: toGraphData(rows), truncated, elapsedMs }
 }
+
+type HarborsCountScope =
+  | { kind: 'all' }
+  | { kind: 'matching'; filters: QueryFilters }
+  | { kind: 'plasmidBorne'; filters: QueryFilters }
 
 async function harborsCount(
   nodeId: string,
   label: NodeLabel,
-  filters?: QueryFilters,
-  plasmidOnly = false,
+  scope: HarborsCountScope,
 ): Promise<number> {
-  const hasFilters = filters !== undefined
+  const conditions: string[] = []
+  if (scope.kind !== 'all') {
+    conditions.push(`(${HARBORS_FILTER})`)
+  }
+  if (scope.kind === 'plasmidBorne') {
+    conditions.push(`(${ACTIVE_PLASMID_PREVALENCE}) > 0`)
+  }
+  const where = conditions.length === 0 ? '' : `WHERE ${conditions.join(' AND ')}`
+  const params =
+    scope.kind === 'all' ? { id: nodeId } : { id: nodeId, ...queryFilters(scope.filters) }
+
   const result = await runCypher<CountRow>(
     `
       ${LABELED_NODE_MATCH[label]}-[r:HARBORS]-(m)
-      ${hasFilters ? `WITH r, ${HARBORS_PATHOGEN} AS p WHERE ${HARBORS_FILTER}` : ''}
-      ${plasmidOnly ? `AND (${ACTIVE_PLASMID_PREVALENCE}) > 0` : ''}
+      WITH r, ${HARBORS_PATHOGEN} AS p
+      ${where}
       RETURN count(r) AS count
     `,
-    { id: nodeId, ...queryFilters(filters ?? DEFAULT_QUERY_FILTERS) },
+    params,
   )
 
   return result.rows[0]?.count ?? 0
@@ -209,16 +280,16 @@ export async function getNodeDetails(
 
   const [outgoing, incoming, total, matching, plasmidBorne] = await Promise.all([
     runCypher<NeighborCountRow>(
-      `${LABELED_NODE_MATCH[label]}-[r]->(m) RETURN type(r) AS type, count(r) AS count GROUP BY type`,
+      `${LABELED_NODE_MATCH[label]}-[r]->(m) RETURN type(r) AS type, count(r) AS count`,
       { id: nodeId },
     ),
     runCypher<NeighborCountRow>(
-      `${LABELED_NODE_MATCH[label]}<-[r]-(m) RETURN type(r) AS type, count(r) AS count GROUP BY type`,
+      `${LABELED_NODE_MATCH[label]}<-[r]-(m) RETURN type(r) AS type, count(r) AS count`,
       { id: nodeId },
     ),
-    harborsCount(nodeId, label),
-    harborsCount(nodeId, label, filters),
-    harborsCount(nodeId, label, filters, true),
+    harborsCount(nodeId, label, { kind: 'all' }),
+    harborsCount(nodeId, label, { kind: 'matching', filters }),
+    harborsCount(nodeId, label, { kind: 'plasmidBorne', filters }),
   ])
 
   const neighborCounts: Record<string, number> = {}

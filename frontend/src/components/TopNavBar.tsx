@@ -93,7 +93,7 @@ export function TopNavBar({
       <div className="top-nav-bar">
         <div className="top-nav-heading">
           <p className="top-nav-eyebrow">AMR Graph Explorer</p>
-          <h2>{filters.priorityOnly ? 'ESKAPE Explorer' : 'Full Pathogen Explorer'}</h2>
+          <h2>{filters.priorityOnly ? 'Priority Pathogen Explorer' : 'Full Pathogen Explorer'}</h2>
           <span className={`top-nav-state ${disabled ? 'is-loading' : 'is-ready'}`}>
             {disabled ? 'Hydrating database…' : 'Database ready'}
           </span>

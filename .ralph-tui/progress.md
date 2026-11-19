@@ -216,3 +216,14 @@ after each iteration and it's included in prompts for context.
   - With Vite's relative base, the hashed WASM filename is embedded as a bare file name in the entry chunk; resolving it against the entry script URL naturally yields `<base>/assets/<wasm>` for both root and sub-path deployments.
   - The preview orchestrator should check `server.exitCode` while polling so a failed port bind or early exit reports the server output instead of waiting for a timeout.
 ---
+
+## [2026-11-19] - Epic 2 review follow-ups (manual, not a Ralph story)
+- Superbug hubs: the 80-row pathway budget is now split across the 5 ranked pathogens (one query per hub, ranked by active prevalence). Previously the first hub filled all 80 rows, so only 1–2 pathogens were shown.
+- Capped results are now ranked instead of arbitrary: search orders pathways by active prevalence (within a 2,000-match ranking pool); pathogen/gene expansions return drug-class/mechanism links first, then HARBORS neighbors by active prevalence.
+- DrugClass/Mechanism expansions (including the Efflux Pumps preset) now show only genes that have at least one HARBORS edge passing the filters, ranked by matching-pathogen count and top prevalence. This deliberately extends the PRD rule "CONFERS_RESISTANCE_TO/USES_MECHANISM are never filtered": the links themselves are not filtered, but genes with no qualifying pathogen are hidden, so filter changes now affect these views.
+- Expansion logic is shared via `src/hooks/useNodeExpansion.ts`, so the drawer's "Expand Neighbors" shows the truncation banner and respects the clear-canvas guard like double-click. The drawer keeps showing the previous details while it refreshes on filter changes.
+- Removed non-standard `GROUP BY` from the neighbor counts; `harborsCount` takes an explicit scope (fixes latent invalid Cypher). Renamed "ESKAPE" wording to "Superbug Hubs"/"Priority Pathogen Explorer" (the 9 priority pathogens are not all ESKAPE). Updated the README smoke checklist.
+- **Learnings:**
+  - In Relate, an `ORDER BY` before `LIMIT` disables early termination: the full pathway scan costs ~250 ms with `priorityOnly = false` and sorting 25k rows adds ~400 ms. Bound ranking with `WITH ... LIMIT <pool>` before `ORDER BY`.
+  - Strict-variant hits are a strict superset of perfect hits in the real seed (every edge has `strictVariantPct`, never lower than `perfectPct`), so "0% + strict" maximizes matching counts. Capped canvas results do not necessarily grow, though.
+---

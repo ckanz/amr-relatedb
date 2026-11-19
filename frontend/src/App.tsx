@@ -10,6 +10,7 @@ import TopNavBar, { type AppTheme } from './components/TopNavBar'
 import { hydrateDatabase, loadSeed } from './db/seedLoader'
 import { configureRelateInit, onEngineReset } from './db/relateClient'
 import { useGraphState } from './hooks/useGraphState'
+import { useNodeExpansion } from './hooks/useNodeExpansion'
 import {
   DEFAULT_ACTIVE_QUERY,
   executeActiveQuery,
@@ -218,6 +219,7 @@ function App() {
   const recordQueryElapsed = useCallback((queryElapsedMs: number) => {
     dispatchQueryUi({ type: 'recordElapsed', elapsedMs: queryElapsedMs })
   }, [])
+  const expansion = useNodeExpansion(graphState, filters, recordQueryElapsed)
 
   return (
     <div className={`app-shell ndl-theme-${theme}`}>
@@ -242,13 +244,9 @@ function App() {
           filters={filters}
           isReady={status === 'ready'}
           graphState={graphState}
-          onQueryElapsed={recordQueryElapsed}
+          expansion={expansion}
         />
-        <InspectorDrawer
-          filters={filters}
-          graphState={graphState}
-          onQueryElapsed={recordQueryElapsed}
-        />
+        <InspectorDrawer filters={filters} graphState={graphState} expansion={expansion} />
       </section>
       {status === 'loading' && <LoadingOverlay stage={progress.stage} pct={progress.pct} />}
       {status === 'error' && error !== null && (

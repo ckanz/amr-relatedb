@@ -4,8 +4,8 @@ import { InteractiveNvlWrapper, type MouseEventCallbacks } from '@neo4j-nvl/reac
 import { Banner, FilledButton } from '@neo4j-ndl/react'
 import { isPlasmidBorne } from '../db/filters'
 import type { HarborsPrevalence } from '../db/filters'
-import { expandNodeNeighborhood } from '../db/queries'
 import type { GraphStateApi } from '../hooks/useGraphState'
+import type { NodeExpansionApi } from '../hooks/useNodeExpansion'
 import { LABEL_COLORS, type GraphNode, type GraphRel, type NodeLabel, type QueryFilters } from '../types/amr'
 
 const NON_PRIORITY_PATHOGEN_COLOR = '#EF9A9A'
@@ -18,7 +18,7 @@ interface GraphCanvasProps {
   filters: QueryFilters
   isReady: boolean
   graphState: GraphStateApi
-  onQueryElapsed: (elapsedMs: number) => void
+  expansion: NodeExpansionApi
 }
 
 function nullableNumber(value: unknown): number | null {
@@ -112,57 +112,19 @@ function GraphLegend() {
   )
 }
 
-export function GraphCanvas({ filters, isReady, graphState, onQueryElapsed }: GraphCanvasProps) {
-  const { nodes, relationships, merge, clear, setSelectedNodeId } = graphState
-  const [queryError, setQueryError] = useState<Error | null>(null)
-  const [truncationNotice, setTruncationNotice] = useState<string | null>(null)
+export function GraphCanvas({ filters, isReady, graphState, expansion }: GraphCanvasProps) {
+  const { nodes, relationships, clear, setSelectedNodeId } = graphState
+  const { expand, invalidate } = expansion
+  const [initializationError, setInitializationError] = useState<Error | null>(null)
   const nvlRef = useRef<NVL>(null)
-  const canvasGenerationRef = useRef(0)
-
-  const handleNodeDoubleClick = useCallback(
-    (node: Node) => {
-      const graphNode = nodes.get(node.id)
-      if (graphNode === undefined) {
-        setQueryError(new Error(`Cannot expand unknown node: ${node.id}`))
-        return
-      }
-
-      const generation = canvasGenerationRef.current
-      setQueryError(null)
-      setTruncationNotice(null)
-
-      void expandNodeNeighborhood(graphNode.id, graphNode.label, filters)
-        .then((result) => {
-          if (canvasGenerationRef.current !== generation) {
-            return
-          }
-
-          merge(result.data)
-          onQueryElapsed(result.elapsedMs)
-          if (result.truncated) {
-            const name = graphNode.properties.name
-            const displayName = typeof name === 'string' ? name : graphNode.id
-            setTruncationNotice(
-              `More neighbors exist for ${displayName}. Only the first 50 relationships were added.`,
-            )
-          }
-        })
-        .catch((error: unknown) => {
-          if (canvasGenerationRef.current === generation) {
-            setQueryError(error instanceof Error ? error : new Error(String(error)))
-          }
-        })
-    },
-    [filters, merge, nodes, onQueryElapsed],
-  )
 
   const mouseEventCallbacks = useMemo<MouseEventCallbacks>(
     () => ({
       onNodeClick: (node) => setSelectedNodeId(node.id),
       onCanvasClick: () => setSelectedNodeId(null),
-      onNodeDoubleClick: handleNodeDoubleClick,
+      onNodeDoubleClick: (node: Node) => expand(node.id),
     }),
-    [handleNodeDoubleClick, setSelectedNodeId],
+    [expand, setSelectedNodeId],
   )
 
   const handleFit = useCallback(() => {
@@ -177,11 +139,10 @@ export function GraphCanvas({ filters, isReady, graphState, onQueryElapsed }: Gr
   }, [])
 
   const handleClear = useCallback(() => {
-    canvasGenerationRef.current += 1
+    invalidate()
     clear()
-    setQueryError(null)
-    setTruncationNotice(null)
-  }, [clear])
+    setInitializationError(null)
+  }, [clear, invalidate])
 
   const nvlNodes = useMemo<Node[]>(() => Array.from(nodes.values(), toNvlNode), [nodes])
   const nvlRelationships = useMemo<Relationship[]>(
@@ -206,7 +167,7 @@ export function GraphCanvas({ filters, isReady, graphState, onQueryElapsed }: Gr
           nvlOptions={nvlOptions}
           mouseEventCallbacks={mouseEventCallbacks}
           onInitializationError={(error: unknown) => {
-            setQueryError(error instanceof Error ? error : new Error(String(error)))
+            setInitializationError(error instanceof Error ? error : new Error(String(error)))
           }}
           className="graph-nvl"
         />
@@ -226,16 +187,28 @@ export function GraphCanvas({ filters, isReady, graphState, onQueryElapsed }: Gr
         </FilledButton>
       </div>
       <GraphLegend />
-      {(queryError !== null || truncationNotice !== null) && (
+      {(initializationError !== null ||
+        expansion.error !== null ||
+        expansion.truncationNotice !== null) && (
         <div className="graph-notices">
-          {queryError !== null && (
-            <Banner variant="danger" isAlert isCloseable onClose={() => setQueryError(null)}>
-              Graph query failed: {queryError.message}
+          {initializationError !== null && (
+            <Banner
+              variant="danger"
+              isAlert
+              isCloseable
+              onClose={() => setInitializationError(null)}
+            >
+              Graph rendering failed: {initializationError.message}
             </Banner>
           )}
-          {truncationNotice !== null && (
-            <Banner variant="info" isCloseable onClose={() => setTruncationNotice(null)}>
-              {truncationNotice}
+          {expansion.error !== null && (
+            <Banner variant="danger" isAlert isCloseable onClose={expansion.dismissError}>
+              Expanding neighbors failed: {expansion.error}
+            </Banner>
+          )}
+          {expansion.truncationNotice !== null && (
+            <Banner variant="info" isCloseable onClose={expansion.dismissTruncationNotice}>
+              {expansion.truncationNotice}
             </Banner>
           )}
         </div>

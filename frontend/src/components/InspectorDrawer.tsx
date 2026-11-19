@@ -1,7 +1,6 @@
 import { Fragment, useCallback, useEffect, useReducer, useState } from 'react'
 import { Banner, Drawer, FilledButton, ReadOnlyTag } from '@neo4j-ndl/react'
 import {
-  expandNodeNeighborhood,
   getNodeDetails,
   getPrevalenceBreakdown,
   type NodeDetails,
@@ -9,6 +8,7 @@ import {
   type PrevalenceBreakdownRow,
 } from '../db/queries'
 import type { GraphStateApi } from '../hooks/useGraphState'
+import type { NodeExpansionApi } from '../hooks/useNodeExpansion'
 import { LABEL_COLORS, type GraphNode, type NodeLabel, type QueryFilters } from '../types/amr'
 import {
   aroUrl,
@@ -27,7 +27,7 @@ const BREAKDOWN_COLUMN_COUNT = 10
 interface InspectorDrawerProps {
   filters: QueryFilters
   graphState: GraphStateApi
-  onQueryElapsed: (elapsedMs: number) => void
+  expansion: NodeExpansionApi
 }
 
 interface InspectorDataState {
@@ -57,13 +57,11 @@ function inspectorDataReducer(
 ): InspectorDataState {
   switch (action.type) {
     case 'start':
-      return {
-        nodeId: action.nodeId,
-        loading: true,
-        details: null,
-        breakdown: null,
-        error: null,
-      }
+      // Keep the previous details while refreshing the same node (e.g. on a filter change)
+      // so the drawer does not flash empty.
+      return state.nodeId === action.nodeId
+        ? { ...state, loading: true, error: null }
+        : { nodeId: action.nodeId, loading: true, details: null, breakdown: null, error: null }
     case 'success':
       return {
         nodeId: action.nodeId,
@@ -270,18 +268,14 @@ function BreakdownTable({
   )
 }
 
-export function InspectorDrawer({ filters, graphState, onQueryElapsed }: InspectorDrawerProps) {
-  const { nodes, selectedNodeId, setSelectedNodeId, merge } = graphState
+export function InspectorDrawer({ filters, graphState, expansion }: InspectorDrawerProps) {
+  const { nodes, selectedNodeId, setSelectedNodeId } = graphState
   const selectedNode = selectedNodeId === null ? undefined : nodes.get(selectedNodeId)
   const nodeId = selectedNode?.id
   const nodeLabel = selectedNode?.label
 
   const [breakdownLimits, setBreakdownLimits] = useState<Record<string, number>>({})
   const [expandedRowKey, setExpandedRowKey] = useState<string | null>(null)
-  const [isExpanding, setIsExpanding] = useState(false)
-  const [expandFailure, setExpandFailure] = useState<{ nodeId: string; message: string } | null>(
-    null,
-  )
   const [inspectorData, dispatchInspectorData] = useReducer(
     inspectorDataReducer,
     INITIAL_INSPECTOR_DATA,
@@ -351,29 +345,13 @@ export function InspectorDrawer({ filters, graphState, onQueryElapsed }: Inspect
     [nodeId],
   )
 
+  const isExpanding = nodeId !== undefined && expansion.expandingIds.has(nodeId)
+  const { expand } = expansion
   const handleExpandNeighbors = useCallback(() => {
-    if (selectedNode === undefined || isExpanding) {
-      return
+    if (nodeId !== undefined && !isExpanding) {
+      expand(nodeId)
     }
-
-    setIsExpanding(true)
-    setExpandFailure(null)
-
-    void expandNodeNeighborhood(selectedNode.id, selectedNode.label, filters)
-      .then((result) => {
-        merge(result.data)
-        onQueryElapsed(result.elapsedMs)
-      })
-      .catch((error: unknown) => {
-        setExpandFailure({
-          nodeId: selectedNode.id,
-          message: error instanceof Error ? error.message : String(error),
-        })
-      })
-      .finally(() => {
-        setIsExpanding(false)
-      })
-  }, [filters, isExpanding, merge, onQueryElapsed, selectedNode])
+  }, [expand, isExpanding, nodeId])
 
   const inspectorDataMatchesNode =
     nodeId !== undefined && inspectorData.nodeId === nodeId
@@ -397,8 +375,6 @@ export function InspectorDrawer({ filters, graphState, onQueryElapsed }: Inspect
   const neighborSentences =
     details === null ? [] : neighborCountSentences(details.neighborCounts)
   const canExpand = displayNode !== undefined
-  const expandError =
-    expandFailure !== null && expandFailure.nodeId === nodeId ? expandFailure.message : null
 
   return (
     <Drawer
@@ -444,7 +420,7 @@ export function InspectorDrawer({ filters, graphState, onQueryElapsed }: Inspect
             )}
             {isLoadingDetails && (
               <p className="inspector-muted" role="status">
-                Loading node details…
+                {details === null ? 'Loading node details…' : 'Refreshing for current filters…'}
               </p>
             )}
             {details !== null && (
@@ -502,18 +478,6 @@ export function InspectorDrawer({ filters, graphState, onQueryElapsed }: Inspect
                   </section>
                 )}
               </>
-            )}
-            {expandError !== null && (
-              <div className="inspector-section">
-                <Banner
-                  variant="danger"
-                  isAlert
-                  isCloseable
-                  onClose={() => setExpandFailure(null)}
-                >
-                  Failed to expand neighbors: {expandError}
-                </Banner>
-              </div>
             )}
           </div>
         )}
