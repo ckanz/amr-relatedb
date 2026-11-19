@@ -35,13 +35,27 @@ function populatedState(): GraphState {
 }
 
 describe('useGraphState reducer', () => {
-  it('replace swaps both maps and clears selection', () => {
-    const data: GraphData = { nodes: [gene], rels: [relationship] }
+  it('replace swaps both maps and keeps a selection that still exists', () => {
+    const data: GraphData = { nodes: [pathogen, gene], rels: [relationship] }
+
+    const result = graphStateReducer(populatedState(), { type: 'replace', data })
+
+    expect(result.nodes).toEqual(
+      new Map([
+        [pathogen.id, pathogen],
+        [gene.id, gene],
+      ]),
+    )
+    expect(result.relationships).toEqual(new Map([[relationship.id, relationship]]))
+    expect(result.selectedNodeId).toBe(pathogen.id)
+  })
+
+  it('replace clears a selection that is no longer in the data', () => {
+    const data: GraphData = { nodes: [gene], rels: [] }
 
     const result = graphStateReducer(populatedState(), { type: 'replace', data })
 
     expect(result.nodes).toEqual(new Map([[gene.id, gene]]))
-    expect(result.relationships).toEqual(new Map([[relationship.id, relationship]]))
     expect(result.selectedNodeId).toBeNull()
   })
 

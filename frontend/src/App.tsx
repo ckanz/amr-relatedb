@@ -244,7 +244,11 @@ function App() {
           graphState={graphState}
           onQueryElapsed={recordQueryElapsed}
         />
-        <InspectorDrawer filters={filters} />
+        <InspectorDrawer
+          filters={filters}
+          graphState={graphState}
+          onQueryElapsed={recordQueryElapsed}
+        />
       </section>
       {status === 'loading' && <LoadingOverlay stage={progress.stage} pct={progress.pct} />}
       {status === 'error' && error !== null && (

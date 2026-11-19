@@ -16,6 +16,8 @@ after each iteration and it's included in prompts for context.
 - NVL's `InteractiveNvlWrapper` ref exposes `fit(nodeIds)`, `getScale()`, and `setZoom(value)`; use `getScale()` with a multiplier for zoom controls. Resolve double-clicked NVL nodes back through the domain-keyed node map to recover their `NodeLabel` for labeled expansion queries.
 - Drive searches, presets, initial hubs, and filter re-runs through one app-level `ActiveQuery` effect that always replaces graph state; use an effect cleanup token to suppress stale results and a reducer for start/success/failure state so the React hooks lint rule accepts the asynchronous query lifecycle.
 - Needle v5 `TextInput` accepts native keyboard handlers through `htmlAttributes`, not a top-level `onKeyDown`. Controlled `Select` values and `onChange` belong under `selectProps`; `ReadOnlyTag` only accepts categorical colors (`'1'`–`'8'`), so omit `color` for the default telemetry badge.
+- For an inspector side panel, use a Needle `Drawer type="push"` as a flex sibling of the canvas; it avoids the overlay focus trap/portal, and its close button reports through `onExpandedChange(false)`. `ReadOnlyTag` accepts inline `style`, so use `backgroundColor`/`color` for domain label colors instead of the categorical `color` prop.
+- Preserve a selected node through graph `replace` only when it still exists in the incoming data; this lets a drawer refresh on filter changes while dropping stale selections. Keep per-node UI limits (e.g., breakdown row limits) in a map keyed by node ID and derive the active value during render to avoid reset effects.
 
 ---
 
@@ -173,3 +175,29 @@ after each iteration and it's included in prompts for context.
   - An effect-local active flag prevents late search/filter results from replacing newer canvas state; moving the initial hubs into this lifecycle also makes engine-reset readiness automatically restore the active view.
   - React hooks lint accepts reducer dispatches for the effect's query lifecycle where direct synchronous `setState` calls are rejected; the reducer also makes stale cleanup independent of `isQuerying` finalization.
 ---
+
+## [2026-11-19] - FE-012
+- Replaced the drawer placeholder with a complete Needle push drawer that opens from the selected canvas node, closes from its close button or a canvas click, and survives filter changes while the selected node remains in the active result.
+- Added a colored label badge, display name, priority-pathogen badge, and plasmid-borne resistance badge; a properties table with one row per gene model and CARD ARO links; readable unfiltered neighbor sentences; filtered "matching" counts; and a plasmid-borne sentence.
+- Added the prevalence breakdown table for resistance genes and pathogens with the active-mode distribution columns, hover/expand access to the other mode, missing values as em dashes, per-node row limits, and a "Show all (N)" reload.
+- Added an Expand Neighbors action that merges the same neighborhood query as canvas double-click and updates telemetry, plus node-scoped expansion error feedback.
+- Added pure inspector helper functions and Node unit tests for percent formatting, ARO links, model-list conversion, neighbor sentences, distribution mode selection, and property labels.
+- Updated the graph-state reducer so a replace keeps the selection only when the selected node is still present, which lets the inspector refresh on filter changes instead of closing immediately.
+- Files changed: `frontend/src/components/InspectorDrawer.tsx`, `frontend/src/components/inspectorHelpers.ts`, `frontend/src/components/__tests__/inspectorHelpers.test.ts`, `frontend/src/hooks/useGraphState.ts`, `frontend/src/hooks/__tests__/useGraphState.test.ts`, `frontend/src/App.tsx`, `frontend/src/App.css`, and `.ralph-tui/progress.md`.
+- Verified `npm run typecheck`, `npm run lint`, `npm run test` (10 files, 58 tests), and `npm run build` all pass. Production output still includes the hashed Relate WASM asset, seed JSON, and application bundles.
+- Manual verification steps recorded for this UI story (no automated browser check; full smoke happens in FE-013):
+  - Run `npm run dev`, wait for hydration, and click a resistance gene. Confirm the right-side inspector drawer opens with an orange "ResistanceGene" badge, the gene name, and the properties table.
+  - Confirm the properties table lists every stored property, each model appears as its own ID/name/type row, and the ARO accession opens `https://card.mcmaster.ca/aro/<digits>` in a new tab.
+  - Confirm the connections section says "Confers resistance to N drug classes", "Uses N mechanisms", and "Found in N pathogens", plus "Matching current filters: M of N".
+  - Select KPC-2 with the default perfect-mode filters and confirm the "Mobile resistance (plasmid-borne)" badge and "Plasmid-borne in P of M matching pathogens" sentence appear; use a gene with no plasmid hits and confirm the badge disappears.
+  - Confirm the prevalence table shows Perfect/Strict percentages and sources, active-mode Chromosome/Plasmid/WGS/Genomic Island values, em dashes for missing values, and a priority marker. Hover a distribution cell and expand a row to see the other mode's four values.
+  - Select a pathogen and confirm the priorities badge, neighbor sentences, and breakdown table use resistance-gene counterparts. Select a drug class or mechanism and confirm no breakdown table is shown.
+  - With a node selected, toggle Priority pathogens only, Min prevalence, and Include strict variants. Confirm the drawer stays open when the node remains in the new result, the counts and breakdown refresh, and the drawer closes if the node is no longer present.
+  - Find a node with more than 25 matching HARBORS rows, confirm only the first 25 appear with "Show all (N)", click it, and confirm all rows load. Toggle the mode and confirm the rows re-sort and the distribution columns switch mode.
+  - Click "Expand Neighbors" and confirm new neighbors merge into the existing graph without moving existing nodes and the telemetry badge updates. Confirm a forced expansion error shows a dismissible banner and no unhandled promise rejection.
+  - Close the drawer with its X button and by clicking the empty canvas; confirm both clear the selection and hide the drawer. Confirm no console errors.
+- **Learnings:**
+  - Needle v5 `Drawer` with `type="push"` is a normal flex sibling with no focus trap or portal, so it overlays no canvas interactions and still closes through `onExpandedChange(false)` from its close button.
+  - `ReadOnlyTag` accepts arbitrary inline style; set `backgroundColor`/`color` directly for domain label colors because the `color` prop only accepts categorical `'1'`–`'8'` tokens.
+  - Preserve a selection through `replace` only when the selected node remains in the incoming data, which supports live inspector refreshes on filter changes without keeping stale selections.
+  - Keep the breakdown limit in a map keyed by node ID and derive the active limit during render; this avoids a reset effect and lets "Show all" refetch without an extra request for each new selection.

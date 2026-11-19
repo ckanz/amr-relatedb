@@ -23,12 +23,16 @@ export function createInitialGraphState(): GraphState {
 
 export function graphStateReducer(state: GraphState, action: GraphStateAction): GraphState {
   switch (action.type) {
-    case 'replace':
-      return {
-        nodes: new Map(action.data.nodes.map((node) => [node.id, node])),
-        relationships: new Map(action.data.rels.map((rel) => [rel.id, rel])),
-        selectedNodeId: null,
-      }
+    case 'replace': {
+      const nodes = new Map(action.data.nodes.map((node) => [node.id, node]))
+      const relationships = new Map(action.data.rels.map((rel) => [rel.id, rel]))
+      const selectedNodeId =
+        state.selectedNodeId !== null && nodes.has(state.selectedNodeId)
+          ? state.selectedNodeId
+          : null
+
+      return { nodes, relationships, selectedNodeId }
+    }
     case 'merge': {
       const nodes = new Map(state.nodes)
       const relationships = new Map(state.relationships)

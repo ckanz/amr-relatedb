@@ -1,5 +1,5 @@
 configVersion = "2.1"
-maxIterations = 20
+maxIterations = 10
 agent = "opencode"
 tracker = "json"
 autoCommit = true
