@@ -103,7 +103,7 @@ For stories that add or change files under `.github/workflows/`, also:
   - live URL loads and the hydration overlay completes
   - hubs render
   - search returns results
-  - each filter control changes results: turning "Priority pathogens only" off shows non-priority species; min prevalence 0% plus "Include strict variants" shows the most edges
+  - each filter control changes results: turning "Priority pathogens only" off shows non-priority species; min prevalence 0% plus "Include strict variants" gives the highest "Matching current filters: M of N" count in a gene's drawer (strict-variant hits are a superset of perfect hits). Canvas results are capped and ranked by prevalence, so the number of edges on the canvas does not necessarily grow
   - double-click expands
   - drawer opens with an ARO link and the prevalence breakdown table, with missing values shown as "—"
   - KPC-2's drawer shows the "Mobile resistance (plasmid-borne)" badge

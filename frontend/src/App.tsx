@@ -19,7 +19,7 @@ import {
 import { DEFAULT_QUERY_FILTERS, type AmrSeed, type QueryFilters } from './types/amr'
 
 configureRelateInit(async () => {
-  await init(wasmUrl)
+  await init({ module_or_path: wasmUrl })
 })
 
 type HydrationStatus = 'loading' | 'ready' | 'error'
