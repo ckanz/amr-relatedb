@@ -227,3 +227,13 @@ after each iteration and it's included in prompts for context.
   - In Relate, an `ORDER BY` before `LIMIT` disables early termination: the full pathway scan costs ~250 ms with `priorityOnly = false` and sorting 25k rows adds ~400 ms. Bound ranking with `WITH ... LIMIT <pool>` before `ORDER BY`.
   - Strict-variant hits are a strict superset of perfect hits in the real seed (every edge has `strictVariantPct`, never lower than `perfectPct`), so "0% + strict" maximizes matching counts. Capped canvas results do not necessarily grow, though.
 ---
+
+## [2026-11-19] - OPS-001
+- Added `.github/workflows/ci.yml` with independent ETL and frontend jobs for pushes to `main`, all pull requests, and manual dispatch. Both jobs use least-privilege read permissions, major-version action pins, and dependency caching; the frontend job runs from `frontend/` and needs no CARD or raw-data access.
+- Files changed: `.github/workflows/ci.yml` and `.ralph-tui/progress.md`.
+- Verified `pip install -r etl/requirements-dev.txt`, `python -m py_compile etl/*.py`, `pytest etl/ -q` (69 passed), and `npm ci`; verified `npm run typecheck`, `npm run lint`, `npm run test` (10 files, 64 tests), `npm run build`, and `npm run smoke:preview` from `frontend/`.
+- Workflow validator: `go run github.com/rhysd/actionlint/cmd/actionlint@latest .github/workflows/ci.yml` passed (actionlint v1.7.12).
+- **Learnings:**
+  - The local host exposes Python as `python3` only; a temporary shell `python()` alias to `python3` was used to execute the workflow's exact `python -m py_compile etl/*.py` command. `actions/setup-python` provides `python` in CI.
+  - `npm run smoke:preview` passed against the production build; an existing Vite preview already occupied port 4173, so Vite logged a port-in-use message before the orchestrator successfully checked that server.
+---
