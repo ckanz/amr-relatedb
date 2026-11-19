@@ -9,6 +9,12 @@ import LoadingOverlay from './components/LoadingOverlay'
 import TopNavBar, { type AppTheme } from './components/TopNavBar'
 import { hydrateDatabase, loadSeed } from './db/seedLoader'
 import { configureRelateInit, onEngineReset } from './db/relateClient'
+import {
+  beginHydration,
+  completeHydration,
+  markSeedFetchEnd,
+  markSeedFetchStart,
+} from './hydrationTiming'
 import { useGraphState } from './hooks/useGraphState'
 import { useNodeExpansion } from './hooks/useNodeExpansion'
 import {
@@ -100,7 +106,12 @@ function App() {
 
   const getSeed = useCallback(() => {
     if (seedPromiseRef.current === null) {
-      const seedPromise = loadSeed()
+      const seedPromise = (async () => {
+        markSeedFetchStart()
+        const seed = await loadSeed()
+        markSeedFetchEnd()
+        return seed
+      })()
       seedPromiseRef.current = seedPromise
       void seedPromise.catch(() => {
         seedPromiseRef.current = null
@@ -124,6 +135,7 @@ function App() {
 
     const operation = (async () => {
       const seed = await getSeed()
+      beginHydration()
       await hydrateDatabase(seed, (stage, pct) => {
         if (mountedRef.current && activeHydrationRef.current === activeHydration) {
           setProgress({ stage, pct })
@@ -136,6 +148,7 @@ function App() {
     void operation
       .then(() => {
         if (mountedRef.current && activeHydrationRef.current === activeHydration) {
+          completeHydration()
           setError(null)
           setStatus('ready')
         }

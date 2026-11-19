@@ -49,6 +49,24 @@ The gzip measurements reflect the compressed payload downloaded from hosts such 
 
 To tune the budgets, edit the documented constants at the top of `frontend/scripts/check-budgets.mjs`. When adjusting the JavaScript budget, measure the gzipped total of `dist/assets/*.js` from a current production build, add approximately 25% headroom, and round up to the nearest 100 KiB. Record the new measurement beside the constant.
 
+## Performance
+
+The app records User Timing marks and measures for seed fetching, hydration, and time-to-interactive. After hydration completes, the browser console prints one summary line:
+
+```text
+[amr] seed fetch 85 ms, hydration 640 ms, interactive 910 ms
+```
+
+Results from the live deployment (record these after the first deploy):
+
+| Measurement | Result | Target |
+| --- | --- | --- |
+| Full-dataset load (cold) | TBD | Recorded for trend tracking |
+| Full-dataset hydration | TBD | Under 4 s |
+| Time-to-interactive | TBD | Under 5 s |
+
+The targets apply on a standard laptop. Node measured approximately 2.6 s for full-dataset hydration during development, and browsers are typically somewhat slower. Queries should remain under 300 ms in every filter combination.
+
 ## Deployment
 
 The site is deployed to **GitHub Pages** by `.github/workflows/ci.yml`. As a one-time repository setting, select **Settings → Pages → Source: GitHub Actions**.

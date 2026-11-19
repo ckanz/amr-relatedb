@@ -110,12 +110,13 @@
         "`npm run smoke:preview` passes (from frontend/)"
       ],
       "priority": 4,
-      "passes": false,
+      "passes": true,
       "labels": [],
       "dependsOn": [
         "OPS-002"
       ],
-      "notes": ""
+      "notes": "",
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "OPS-005",
@@ -183,6 +184,6 @@
     "createdAt": "2026-11-18T00:15:02.555Z",
     "version": "1.0.0",
     "sourcePrd": "prd-amr-graph-explorer-epic-3-hardening-ci-static-deployment.md",
-    "updatedAt": "2026-11-19T03:48:46.074Z"
+    "updatedAt": "2026-11-19T03:56:27.892Z"
   }
 }

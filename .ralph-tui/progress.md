@@ -32,3 +32,15 @@ after each iteration and it's included in prompts for context.
   - Gzip each JavaScript asset independently before summing; compressing their concatenation would not represent the transferred assets.
   - Local default zlib gzip output for the seed is 456,240 bytes, differing from the PRD's 418,949-byte reference measurement, so the constant records both values while the table reports the actual local measurement.
 ---
+
+## [2026-11-19] - OPS-004
+- Added `frontend/src/hydrationTiming.ts` with the exact User Timing marks and measures (`amr:seed-fetch`, `amr:hydration`, `amr:time-to-interactive`), a pure `formatHydrationSummary` helper, and one `[amr] seed fetch … ms, hydration … ms, interactive … ms` console line. `App.tsx` marks the seed fetch around `loadSeed`, marks hydration around `hydrateDatabase`, and completes timing only for the active successful hydration.
+- Added `frontend/src/__tests__/hydrationTiming.test.ts` covering the pure formatter independently of the DOM.
+- Reworked the frontend README's manual checklist into a production smoke checklist with all required UI checks, the KPC-2 mobile-resistance badge, distinct plasmid `HARBORS` styling, and the Network/Console developer-tools checks. Added a root README Performance section with a TBD results table, hydration/time-to-interactive/query targets, and the Node ≈2.6 s hydration note.
+- Files changed: `frontend/src/hydrationTiming.ts`, `frontend/src/__tests__/hydrationTiming.test.ts`, `frontend/src/App.tsx`, `frontend/README.md`, `README.md`, and `.ralph-tui/progress.md`.
+- Verified `python3 -m py_compile etl/*.py` (the environment has no `python` alias), `pytest etl/ -q` (69 passed), `npm run typecheck`, `npm run lint`, `npm run test` (11 files, 66 passed), `npm run build`, and `npm run smoke:preview`. Also ran `npm run budgets` (seed 8,032,745 raw/456,240 gzip; JavaScript 440,578 gzip; WASM 7,131,140 raw; all pass). The committed seed has no diff.
+- **Learnings:**
+  - Keep the seed-fetch marks tied to the cached seed promise so engine resets rehydrate without re-fetching while the three measures are cleared and recreated; retries after a fetch failure clear the stale seed marks.
+  - Passing `undefined` as a measure's start uses `performance.timeOrigin` and works in both browsers and Node without legacy `PerformanceTiming` names.
+  - Create measures only after confirming the hydration operation is still active, otherwise a superseded engine-reset operation could log a false success timing.
+---
