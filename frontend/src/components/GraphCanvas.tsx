@@ -14,22 +14,17 @@ import {
   ShareOutlineIcon,
   TrashOutlineIcon,
 } from '@neo4j-ndl/react/icons'
-import { isPlasmidBorne } from '../db/filters'
-import type { HarborsPrevalence } from '../db/filters'
+import {
+  HARBORS_COLOR,
+  NON_PRIORITY_PATHOGEN_COLOR,
+  PLASMID_HARBORS_COLOR,
+  toNvlNode,
+  toNvlRelationship,
+} from '../graph/nvlStyling'
 import type { GraphStateApi } from '../hooks/useGraphState'
 import type { NodeExpansionApi } from '../hooks/useNodeExpansion'
-import {
-  LABEL_COLORS,
-  type GraphNode,
-  type GraphRel,
-  type NodeLabel,
-  type QueryFilters,
-} from '../types/amr'
+import { LABEL_COLORS, type NodeLabel, type QueryFilters } from '../types/amr'
 
-const NON_PRIORITY_PATHOGEN_COLOR = '#EF9A9A'
-const DEFAULT_RELATIONSHIP_COLOR = '#90A4AE'
-const HARBORS_COLOR = '#607D8B'
-const PLASMID_HARBORS_COLOR = '#8E24AA'
 const CANVAS_NODE_LIMIT = 1000
 const NODE_LABELS: Array<{ label: NodeLabel; name: string }> = [
   { label: 'Pathogen', name: 'Pathogen' },
@@ -43,64 +38,6 @@ interface GraphCanvasProps {
   isReady: boolean
   graphState: GraphStateApi
   expansion: NodeExpansionApi
-}
-
-function nullableNumber(value: unknown): number | null {
-  return typeof value === 'number' ? value : null
-}
-
-function nullableString(value: unknown): string | null {
-  return typeof value === 'string' ? value : null
-}
-
-function toHarborsPrevalence(rel: GraphRel): HarborsPrevalence {
-  const { properties } = rel
-
-  return {
-    perfectPct: nullableNumber(properties.perfectPct),
-    perfectSource: nullableString(properties.perfectSource),
-    perfectChromosomePct: nullableNumber(properties.perfectChromosomePct),
-    perfectPlasmidPct: nullableNumber(properties.perfectPlasmidPct),
-    perfectWgsPct: nullableNumber(properties.perfectWgsPct),
-    perfectGenomicIslandPct: nullableNumber(properties.perfectGenomicIslandPct),
-    strictVariantPct: nullableNumber(properties.strictVariantPct),
-    strictVariantSource: nullableString(properties.strictVariantSource),
-    strictVariantChromosomePct: nullableNumber(properties.strictVariantChromosomePct),
-    strictVariantPlasmidPct: nullableNumber(properties.strictVariantPlasmidPct),
-    strictVariantWgsPct: nullableNumber(properties.strictVariantWgsPct),
-    strictVariantGenomicIslandPct: nullableNumber(properties.strictVariantGenomicIslandPct),
-  }
-}
-
-function toNvlNode(node: GraphNode, selectedNodeId: string | null): Node {
-  const name = node.properties.name
-  const isNonPriorityPathogen = node.label === 'Pathogen' && node.properties.isPriority === false
-
-  return {
-    id: node.id,
-    color: isNonPriorityPathogen ? NON_PRIORITY_PATHOGEN_COLOR : LABEL_COLORS[node.label],
-    caption: typeof name === 'string' ? name : node.id,
-    size: isNonPriorityPathogen ? 18 : 26,
-    selected: node.id === selectedNodeId,
-  }
-}
-
-function toNvlRelationship(rel: GraphRel, filters: QueryFilters): Relationship {
-  const plasmidBorne = rel.type === 'HARBORS' && isPlasmidBorne(toHarborsPrevalence(rel), filters)
-
-  return {
-    id: rel.id,
-    from: rel.from,
-    to: rel.to,
-    type: rel.type,
-    caption: plasmidBorne ? `${rel.type} (plasmid)` : rel.type,
-    color: plasmidBorne
-      ? PLASMID_HARBORS_COLOR
-      : rel.type === 'HARBORS'
-        ? HARBORS_COLOR
-        : DEFAULT_RELATIONSHIP_COLOR,
-    width: plasmidBorne ? 3 : rel.type === 'HARBORS' ? 2 : 1,
-  }
 }
 
 function GraphLegend({ filters }: { filters: QueryFilters }) {
@@ -179,7 +116,7 @@ export function GraphCanvas({ filters, isReady, graphState, expansion }: GraphCa
   }, [clear, invalidate])
 
   const nvlNodes = useMemo<Node[]>(
-    () => Array.from(nodes.values(), (node) => toNvlNode(node, selectedNodeId)),
+    () => Array.from(nodes.values(), (node) => toNvlNode(node, { selectedNodeId })),
     [nodes, selectedNodeId],
   )
   const nvlRelationships = useMemo<Relationship[]>(
