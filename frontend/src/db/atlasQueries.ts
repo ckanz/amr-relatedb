@@ -126,7 +126,7 @@ function compareHubs(a: AtlasHubSummary, b: AtlasHubSummary, sortBy: AtlasSortKe
   return compareNames(a.name, b.name) || compareIds(a.id, b.id)
 }
 
-async function getAtlasHubSummaries(
+export async function getAtlasHubSummaries(
   dimension: AtlasDimension,
   filters: QueryFilters,
 ): Promise<AtlasHubSummary[]> {

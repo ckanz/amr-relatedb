@@ -77,7 +77,7 @@
         "`npm test` passes (from frontend/)"
       ],
       "priority": 2,
-      "passes": false,
+      "passes": true,
       "labels": [
         "data",
         "queries"
@@ -85,7 +85,8 @@
       "dependsOn": [
         "US-001"
       ],
-      "notes": ""
+      "notes": "",
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-003",
@@ -318,6 +319,6 @@
     }
   ],
   "metadata": {
-    "updatedAt": "2026-11-25T10:49:32.850Z"
+    "updatedAt": "2026-11-25T10:53:45.938Z"
   }
 }
