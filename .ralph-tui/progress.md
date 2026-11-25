@@ -9,6 +9,7 @@ after each iteration and it's included in prompts for context.
 - Cypher parameter mappers explicitly allowlist filter fields; UI-only options such as `maxNodes` and graph display options must not be added to query parameters.
 - Reuse exported aggregate helpers across views, then apply view-specific zero-row exclusion and ordering in memory so the underlying Cypher cannot drift.
 - Component tests opt into jsdom per file with a `// @vitest-environment jsdom` docblock and a side-effect import of `../../test/setupDom`; the global Vitest environment stays `node` for the WASM/Relate suites.
+- Reset dismissible graph notices by keying a local-state notice component on the inputs that should re-arm it (for example requested layout and node count); inactive states unmount the notice, avoiding effect-driven state resets.
 
 ---
 
@@ -45,4 +46,17 @@ after each iteration and it's included in prompts for context.
   - Needle `SegmentedControl.Item` uses `aria-label` from `description` when present; otherwise its accessible name comes from its text children, so role queries can target segment text directly.
   - The `SegmentedControl` parent has no disabled prop in the installed Needle API; disabled state belongs on each `SegmentedControl.Item`.
   - jsdom lacks `scrollIntoView`, so components that focus or reveal elements need the prototype stub in addition to the existing scroll stubs.
+---
+
+## 2026-11-25 - US-004
+- Added App-owned layout, layout-pinned, and graph-display state and passed them through required `GraphCanvas` props without adding layout state to the query effect.
+- Added force-directed, hierarchical, and circular controls; memoized NVL layout options; stable ResistanceGene family clustering; and the 250-node hierarchical fallback with a dismissible circular-layout action.
+- Added a ref-forwarding NVL component test suite covering all layouts, clustering, option identity, guardrail limits and reset behavior, fitting, selection, and disabled controls.
+- Files changed: `frontend/src/App.tsx`, `frontend/src/components/GraphCanvas.tsx`, `frontend/src/components/__tests__/GraphCanvas.layout.test.tsx`, `.ralph-tui/progress.md`.
+- **Learnings:**
+  - A shared frozen empty `LayoutOptions` object plus memoized hierarchical options keeps NVL props stable while ensuring the force-directed fallback never inherits hierarchical options.
+  - Keying the guardrail notice by requested layout and node count resets dismissal without an effect; switching away from hierarchical also unmounts and re-arms it.
+  - Needle `SegmentedControl` accepts its accessible group label through `htmlAttributes`, while item `description` supplies each icon-only button's accessible name.
+  - NVL's `LayoutOptions` union requires narrowing with `'clusterBy' in options` in tests, and a partial forwarded NVL ref mock needs an `unknown` intermediate cast.
+  - Verified `npm run typecheck`, `npm run lint`, and `npm test` (21 files, 161 tests) from `frontend/`.
 ---

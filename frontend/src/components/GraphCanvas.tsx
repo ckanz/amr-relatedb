@@ -1,14 +1,27 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import NVL, {
   type ExternalCallbacks,
+  type LayoutOptions,
   type Node,
   type NvlOptions,
   type Relationship,
 } from '@neo4j-nvl/base'
 import { InteractiveNvlWrapper, type MouseEventCallbacks } from '@neo4j-nvl/react'
-import { Banner, Box, Divider, GraphLabel, IconButton, Typography } from '@neo4j-ndl/react'
+import {
+  Banner,
+  Box,
+  Divider,
+  GraphLabel,
+  IconButton,
+  SegmentedControl,
+  TextButton,
+  Typography,
+} from '@neo4j-ndl/react'
 import {
   ArrowsPointingOutOutlineIcon,
+  CircleIcon,
+  ConnectedNodesOutlineIcon,
+  HierarchyOutlineIcon,
   MagnifyingGlassMinusOutlineIcon,
   MagnifyingGlassPlusOutlineIcon,
   ShareOutlineIcon,
@@ -23,9 +36,17 @@ import {
 } from '../graph/nvlStyling'
 import type { GraphStateApi } from '../hooks/useGraphState'
 import type { NodeExpansionApi } from '../hooks/useNodeExpansion'
-import { LABEL_COLORS, type NodeLabel, type QueryFilters } from '../types/amr'
+import {
+  LABEL_COLORS,
+  type GraphDisplayOptions,
+  type LayoutMode,
+  type NodeLabel,
+  type QueryFilters,
+} from '../types/amr'
 
 const CANVAS_NODE_LIMIT = 1000
+export const HIERARCHICAL_NODE_LIMIT = 250
+const EMPTY_LAYOUT_OPTIONS: LayoutOptions = Object.freeze({})
 const NODE_LABELS: Array<{ label: NodeLabel; name: string }> = [
   { label: 'Pathogen', name: 'Pathogen' },
   { label: 'ResistanceGene', name: 'Resistance gene' },
@@ -33,11 +54,41 @@ const NODE_LABELS: Array<{ label: NodeLabel; name: string }> = [
   { label: 'Mechanism', name: 'Mechanism' },
 ]
 
-interface GraphCanvasProps {
+export interface GraphCanvasProps {
   filters: QueryFilters
   isReady: boolean
   graphState: GraphStateApi
   expansion: NodeExpansionApi
+  layout: LayoutMode
+  onLayoutChange: (layout: LayoutMode) => void
+  displayOptions: GraphDisplayOptions
+}
+
+interface HierarchicalLimitNoticeProps {
+  nodeCount: number
+  onLayoutChange: (layout: LayoutMode) => void
+}
+
+function HierarchicalLimitNotice({ nodeCount, onLayoutChange }: HierarchicalLimitNoticeProps) {
+  const [isDismissed, setIsDismissed] = useState(false)
+
+  if (isDismissed) {
+    return null
+  }
+
+  return (
+    <Banner variant="info" hasIcon isCloseable onClose={() => setIsDismissed(true)}>
+      <Banner.Description>
+        Hierarchical layout is paused above {HIERARCHICAL_NODE_LIMIT} nodes. This graph has{' '}
+        {nodeCount} nodes, so force-directed layout is being used.
+      </Banner.Description>
+      <Banner.Actions>
+        <TextButton size="small" onClick={() => onLayoutChange('circular')}>
+          Switch to circular
+        </TextButton>
+      </Banner.Actions>
+    </Banner>
+  )
 }
 
 function GraphLegend({ filters }: { filters: QueryFilters }) {
@@ -79,7 +130,15 @@ function GraphLegend({ filters }: { filters: QueryFilters }) {
   )
 }
 
-export function GraphCanvas({ filters, isReady, graphState, expansion }: GraphCanvasProps) {
+export function GraphCanvas({
+  filters,
+  isReady,
+  graphState,
+  expansion,
+  layout,
+  onLayoutChange,
+  displayOptions,
+}: GraphCanvasProps) {
   const { nodes, relationships, selectedNodeId, clear, setSelectedNodeId } = graphState
   const { expand, invalidate } = expansion
   const [initializationError, setInitializationError] = useState<Error | null>(null)
@@ -124,13 +183,47 @@ export function GraphCanvas({ filters, isReady, graphState, expansion }: GraphCa
     [filters, relationships],
   )
   const useWebGL = nodes.size > CANVAS_NODE_LIMIT
+  const effectiveLayout =
+    layout === 'hierarchical' && nodes.size > HIERARCHICAL_NODE_LIMIT ? 'forceDirected' : layout
+  const geneFamilyByNodeId = useMemo(() => {
+    const families = new Map<string, string>()
+
+    for (const node of nodes.values()) {
+      const geneFamily = node.properties.geneFamily
+      if (
+        node.label === 'ResistanceGene' &&
+        typeof geneFamily === 'string' &&
+        geneFamily.trim().length > 0
+      ) {
+        families.set(node.id, geneFamily)
+      }
+    }
+
+    return families
+  }, [nodes])
+  const clusterBy = useCallback(
+    (nodeId: string) => geneFamilyByNodeId.get(nodeId),
+    [geneFamilyByNodeId],
+  )
+  const layoutOptions = useMemo<LayoutOptions>(() => {
+    if (effectiveLayout !== 'hierarchical') {
+      return EMPTY_LAYOUT_OPTIONS
+    }
+
+    return {
+      direction: 'right',
+      packing: 'bin',
+      ...(displayOptions.groupByGeneFamily ? { clusterBy } : {}),
+    }
+  }, [clusterBy, displayOptions.groupByGeneFamily, effectiveLayout])
   const nvlOptions = useMemo<NvlOptions>(
     () => ({
-      layout: 'forceDirected',
+      layout: effectiveLayout,
+      layoutOptions,
       renderer: useWebGL ? 'webgl' : 'canvas',
       disableTelemetry: true,
     }),
-    [useWebGL],
+    [effectiveLayout, useWebGL, layoutOptions],
   )
   const nvlCallbacks = useMemo<ExternalCallbacks>(
     () => ({
@@ -188,6 +281,36 @@ export function GraphCanvas({ filters, isReady, graphState, expansion }: GraphCa
         </Box>
       )}
       <div className="graph-controls" role="group" aria-label="Graph controls">
+        <SegmentedControl<LayoutMode>
+          size="small"
+          hasOnlyIcons
+          selected={effectiveLayout}
+          onChange={onLayoutChange}
+          htmlAttributes={{ 'aria-label': 'Graph layout' }}
+        >
+          <SegmentedControl.Item
+            value="forceDirected"
+            description="Force-directed"
+            isDisabled={!isReady || nodes.size === 0}
+          >
+            <ConnectedNodesOutlineIcon />
+          </SegmentedControl.Item>
+          <SegmentedControl.Item
+            value="hierarchical"
+            description="Hierarchical"
+            isDisabled={!isReady || nodes.size === 0}
+          >
+            <HierarchyOutlineIcon />
+          </SegmentedControl.Item>
+          <SegmentedControl.Item
+            value="circular"
+            description="Circular"
+            isDisabled={!isReady || nodes.size === 0}
+          >
+            <CircleIcon />
+          </SegmentedControl.Item>
+        </SegmentedControl>
+        <Divider orientation="vertical" />
         <IconButton
           description="Fit graph to view"
           isDisabled={!isReady || nodes.size === 0}
@@ -221,10 +344,18 @@ export function GraphCanvas({ filters, isReady, graphState, expansion }: GraphCa
       </div>
       <GraphLegend filters={filters} />
       {(useWebGL ||
+        (layout === 'hierarchical' && nodes.size > HIERARCHICAL_NODE_LIMIT) ||
         initializationError !== null ||
         expansion.error !== null ||
         expansion.truncationNotice !== null) && (
         <div className="graph-notices">
+          {layout === 'hierarchical' && nodes.size > HIERARCHICAL_NODE_LIMIT && (
+            <HierarchicalLimitNotice
+              key={`${layout}:${nodes.size}`}
+              nodeCount={nodes.size}
+              onLayoutChange={onLayoutChange}
+            />
+          )}
           {useWebGL && (
             <Banner variant="info" hasIcon>
               Large-graph mode hides labels to keep navigation smooth. Select a node to inspect it.

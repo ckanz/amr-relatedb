@@ -26,7 +26,13 @@ import {
   getActiveViewTitle,
   type ActiveQuery,
 } from './queryPresets'
-import { DEFAULT_QUERY_FILTERS, type AmrSeed, type QueryFilters } from './types/amr'
+import {
+  DEFAULT_GRAPH_DISPLAY_OPTIONS,
+  DEFAULT_QUERY_FILTERS,
+  type AmrSeed,
+  type LayoutMode,
+  type QueryFilters,
+} from './types/amr'
 
 configureRelateInit(async () => {
   await init({ module_or_path: wasmUrl })
@@ -102,6 +108,9 @@ function App() {
   const [queryUi, dispatchQueryUi] = useReducer(queryUiReducer, INITIAL_QUERY_UI)
   const [theme, setTheme] = useState<AppTheme>(getStoredTheme)
   const [viewMode, setViewMode] = useState<ViewMode>('canvas')
+  const [layoutMode, setLayoutMode] = useState<LayoutMode>('forceDirected')
+  const [, setLayoutPinned] = useState(false)
+  const [displayOptions] = useState(DEFAULT_GRAPH_DISPLAY_OPTIONS)
   const graphState = useGraphState()
 
   const mountedRef = useRef(false)
@@ -243,6 +252,11 @@ function App() {
     setViewMode('canvas')
   }, [])
 
+  const handleLayoutChange = useCallback((nextLayout: LayoutMode) => {
+    setLayoutMode(nextLayout)
+    setLayoutPinned(true)
+  }, [])
+
   const handleSelectHub = useCallback(
     (summary: AtlasHubSummary) => {
       handleQueryChange({
@@ -325,6 +339,9 @@ function App() {
                 isReady={status === 'ready'}
                 graphState={graphState}
                 expansion={expansion}
+                layout={layoutMode}
+                onLayoutChange={handleLayoutChange}
+                displayOptions={displayOptions}
               />
               <InspectorDrawer filters={filters} graphState={graphState} expansion={expansion} />
             </section>
