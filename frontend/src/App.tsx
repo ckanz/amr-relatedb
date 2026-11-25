@@ -110,7 +110,7 @@ function App() {
   const [viewMode, setViewMode] = useState<ViewMode>('canvas')
   const [layoutMode, setLayoutMode] = useState<LayoutMode>('forceDirected')
   const [, setLayoutPinned] = useState(false)
-  const [displayOptions] = useState(DEFAULT_GRAPH_DISPLAY_OPTIONS)
+  const [displayOptions, setDisplayOptions] = useState(DEFAULT_GRAPH_DISPLAY_OPTIONS)
   const graphState = useGraphState()
 
   const mountedRef = useRef(false)
@@ -294,8 +294,10 @@ function App() {
           filters={filters}
           disabled={status !== 'ready'}
           activeQuery={activeQuery}
+          displayOptions={displayOptions}
           onQueryChange={handleQueryChange}
           onFiltersChange={setFilters}
+          onDisplayOptionsChange={setDisplayOptions}
         />
         <main className="app-main">
           <Flex

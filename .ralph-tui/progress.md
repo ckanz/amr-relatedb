@@ -60,3 +60,14 @@ after each iteration and it's included in prompts for context.
   - NVL's `LayoutOptions` union requires narrowing with `'clusterBy' in options` in tests, and a partial forwarded NVL ref mock needs an `unknown` intermediate cast.
   - Verified `npm run typecheck`, `npm run lint`, and `npm test` (21 files, 161 tests) from `frontend/`.
 ---
+
+## 2026-11-25 - US-005
+- Added the four-option Maximum nodes select and gene-family grouping switch to the Refine section, with separate filter and display-option callbacks and complete disabled-state wiring.
+- Connected the existing App-owned display-options setter to the sidebar while preserving the same display-options object passed to GraphCanvas; existing filter dependencies continue to re-run queries and update expansion budgets.
+- Added jsdom sidebar tests for preset descriptions, maximum-node options and merged filter updates, display-only family toggling, and all disabled controls.
+- Files changed: `frontend/src/components/ExplorerSidebar.tsx`, `frontend/src/App.tsx`, `frontend/src/components/__tests__/ExplorerSidebar.test.tsx`, `.ralph-tui/progress.md`.
+- **Learnings:**
+  - Needle switches expose the ARIA `switch` role (not `checkbox`), while their native `disabled` and `checked` properties remain directly assertable.
+  - Deriving select labels with a fixed `en-US` locale keeps the `1,000` option deterministic across environments.
+  - Verified `npm run typecheck`, `npm run lint`, and `npm test` (22 files, 165 tests) from `frontend/`.
+---
