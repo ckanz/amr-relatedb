@@ -120,10 +120,10 @@ export function AtlasView({ filters, isReady, onSelectHub }: AtlasViewProps) {
     key: '',
   })
 
-  const { priorityOnly, minPrevalence, includeStrictVariants } = filters
+  const { priorityOnly, minPrevalence, includeStrictVariants, maxNodes } = filters
   const queryFilters = useMemo<QueryFilters>(
-    () => ({ priorityOnly, minPrevalence, includeStrictVariants }),
-    [priorityOnly, minPrevalence, includeStrictVariants],
+    () => ({ priorityOnly, minPrevalence, includeStrictVariants, maxNodes }),
+    [priorityOnly, minPrevalence, includeStrictVariants, maxNodes],
   )
   const filtersKey = JSON.stringify([priorityOnly, minPrevalence, includeStrictVariants])
   const directoryKey = JSON.stringify([

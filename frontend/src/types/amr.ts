@@ -88,16 +88,34 @@ export interface AmrSeed {
   usesMechanism: UsesMechanismEdge[]
 }
 
+export type LayoutMode = 'forceDirected' | 'hierarchical' | 'circular'
+
+export type MaxNodesOption = 100 | 250 | 500 | 1000
+
+export const MAX_NODES_OPTIONS = [100, 250, 500, 1000] as const
+
+export const DEFAULT_MAX_NODES: MaxNodesOption = 100
+
+export interface GraphDisplayOptions {
+  groupByGeneFamily: boolean
+}
+
+export const DEFAULT_GRAPH_DISPLAY_OPTIONS: GraphDisplayOptions = {
+  groupByGeneFamily: false,
+}
+
 export interface QueryFilters {
   priorityOnly: boolean
   minPrevalence: number
   includeStrictVariants: boolean
+  maxNodes: MaxNodesOption
 }
 
 export const DEFAULT_QUERY_FILTERS: QueryFilters = {
   priorityOnly: true,
   minPrevalence: 0.25,
   includeStrictVariants: false,
+  maxNodes: DEFAULT_MAX_NODES,
 }
 
 export const MIN_PREVALENCE_OPTIONS = [0, 0.25, 1, 5] as const

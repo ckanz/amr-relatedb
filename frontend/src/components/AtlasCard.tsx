@@ -41,10 +41,10 @@ function atlasCardReducer(_state: AtlasCardState, action: AtlasCardAction): Atla
 
 export function AtlasCard({ summary, filters, onSelectHub }: AtlasCardProps) {
   const [state, dispatch] = useReducer(atlasCardReducer, { status: 'loading' })
-  const { priorityOnly, minPrevalence, includeStrictVariants } = filters
+  const { priorityOnly, minPrevalence, includeStrictVariants, maxNodes } = filters
   const queryFilters = useMemo<QueryFilters>(
-    () => ({ priorityOnly, minPrevalence, includeStrictVariants }),
-    [priorityOnly, minPrevalence, includeStrictVariants],
+    () => ({ priorityOnly, minPrevalence, includeStrictVariants, maxNodes }),
+    [priorityOnly, minPrevalence, includeStrictVariants, maxNodes],
   )
 
   useEffect(() => {

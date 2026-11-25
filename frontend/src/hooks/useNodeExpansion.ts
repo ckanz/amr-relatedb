@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { expandNodeNeighborhood } from '../db/queries'
+import { queryLimits } from '../db/queryLimits'
 import type { QueryFilters } from '../types/amr'
 import type { GraphStateApi } from './useGraphState'
 
@@ -34,11 +35,12 @@ export function useNodeExpansion(
       }
 
       const generation = generationRef.current
+      const expansionLimit = queryLimits(filters.maxNodes).expansion
       setError(null)
       setTruncationNotice(null)
       setExpandingIds((current) => new Set(current).add(nodeId))
 
-      void expandNodeNeighborhood(node.id, node.label, filters, EXPANSION_LIMIT)
+      void expandNodeNeighborhood(node.id, node.label, filters, expansionLimit)
         .then((result) => {
           if (generationRef.current !== generation) {
             return
@@ -48,7 +50,9 @@ export function useNodeExpansion(
           onQueryElapsed(result.elapsedMs)
           if (result.truncated) {
             const name = node.properties.name
-            setTruncationNotice(truncationMessage(typeof name === 'string' ? name : node.id))
+            setTruncationNotice(
+              truncationMessage(typeof name === 'string' ? name : node.id, expansionLimit),
+            )
           }
         })
         .catch((expansionError: unknown) => {

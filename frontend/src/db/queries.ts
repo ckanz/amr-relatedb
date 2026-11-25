@@ -7,6 +7,7 @@ import type {
   RelateWireNode,
 } from '../types/amr'
 import { DEFAULT_QUERY_FILTERS } from '../types/amr'
+import { queryLimits } from './queryLimits'
 import { runCypher } from './relateClient'
 import { toGraphData } from './transform'
 
@@ -90,7 +91,6 @@ const PATHWAY_ORDER = `ORDER BY (${activePrevalence('r1')}) DESC, p.name ASC, g.
 // ranking stays exact for any term with up to this many matches.
 const SEARCH_RANKING_POOL = 2000
 const HUB_COUNT = 5
-const HUB_PATHWAY_LIMIT = 80
 
 function queryFilters(filters: QueryFilters): Record<string, unknown> {
   return {
@@ -115,7 +115,7 @@ function graphResult(
 export async function searchSubgraph(
   term: string,
   filters: QueryFilters = DEFAULT_QUERY_FILTERS,
-  limit = 40,
+  limit = queryLimits(filters.maxNodes).search,
 ): Promise<GraphQueryResult> {
   const result = await runCypher<Record<string, unknown>>(
     `
@@ -169,7 +169,7 @@ export async function expandNodeNeighborhood(
   nodeId: string,
   label: NodeLabel,
   filters: QueryFilters = DEFAULT_QUERY_FILTERS,
-  limit = 50,
+  limit = queryLimits(filters.maxNodes).expansion,
 ): Promise<GraphQueryResult> {
   const cypher =
     label === 'Pathogen' || label === 'ResistanceGene'
@@ -186,7 +186,7 @@ export async function expandNodeNeighborhood(
 
 export async function getSuperbugHubs(
   filters: QueryFilters = DEFAULT_QUERY_FILTERS,
-  limit = HUB_PATHWAY_LIMIT,
+  limit = queryLimits(filters.maxNodes).hubs,
 ): Promise<GraphQueryResult> {
   const params = queryFilters(filters)
   const ranking = await runCypher<PathogenIdRow>(
