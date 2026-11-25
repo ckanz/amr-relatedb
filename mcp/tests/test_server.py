@@ -115,6 +115,10 @@ async def test_visualize_pathway_returns_citations_and_widget_graph(db_path):
             "truncated",
         }
         assert_graph_contract(structured["graph"])
+        assert structured["nodeDetails"][KPC]["node"]["id"] == KPC
+        assert structured["nodeDetails"][KPC]["harbors"]["total"] > 0
+        assert structured["prevalence"][KPC]["totalMatching"] > 0
+        assert structured["prevalence"][KPC]["rows"][0]["perfectPct"] == 12.38
         assert structured["filters"] == {
             "priorityOnly": True,
             "minPrevalence": 0.25,
@@ -142,6 +146,9 @@ async def test_expand_node_honors_explicit_widget_arguments(db_path):
         assert_graph_contract(structured["graph"])
         assert KPC in {node["id"] for node in structured["graph"]["nodes"]}
         assert len(structured["graph"]["nodes"]) > 1
+        assert structured["nodeDetails"][KPC]["node"]["id"] == KPC
+        assert structured["nodeDetails"][KPC]["harbors"]["matching"] > 0
+        assert structured["prevalence"][KPC]["totalMatching"] > 0
         assert structured["filters"] == {
             "priorityOnly": False,
             "minPrevalence": 0,
@@ -149,6 +156,28 @@ async def test_expand_node_honors_explicit_widget_arguments(db_path):
             "limit": 2,
         }
         assert "https://card.mcmaster.ca/aro/3002312" in text_of(result)
+
+
+@pytest.mark.anyio
+async def test_expand_empty_neighborhood_retains_hub_and_inspector(db_path):
+    async with connected_session(db_path) as session:
+        result = await session.call_tool(
+            "expand_node", {"nodeId": "path_escherichia_coli"}
+        )
+        assert result.is_error is False
+        structured = result.structured_content
+        assert [node["id"] for node in structured["graph"]["nodes"]] == [
+            "path_escherichia_coli"
+        ]
+        assert structured["graph"]["rels"] == []
+        details = structured["nodeDetails"]["path_escherichia_coli"]
+        assert details["node"]["id"] == "path_escherichia_coli"
+        assert details["harbors"]["total"] > 0
+        assert details["harbors"]["matching"] == 0
+        assert structured["prevalence"]["path_escherichia_coli"] == {
+            "rows": [],
+            "totalMatching": 0,
+        }
 
 
 @pytest.mark.anyio

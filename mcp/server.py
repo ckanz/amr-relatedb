@@ -112,15 +112,41 @@ def _text_result(markdown: str, structured: dict[str, Any] | None = None):
     )
 
 
+def _inspector_snapshots(
+    connection: Any,
+    graph: dict[str, list[dict[str, Any]]],
+    filters: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Build real Inspector payloads for every node in a widget graph."""
+    query_filters = {
+        key: filters[key] for key in queries.DEFAULT_QUERY_FILTERS
+    }
+    node_details: dict[str, Any] = {}
+    prevalence: dict[str, Any] = {}
+    for node in graph["nodes"]:
+        node_id = node["id"]
+        label = node["label"]
+        node_details[node_id] = queries.get_node_details(
+            connection, node_id, label, query_filters
+        )
+        if label in ("Pathogen", "ResistanceGene"):
+            prevalence[node_id] = queries.get_prevalence_breakdown(
+                connection, node_id, label, query_filters
+            )
+    return node_details, prevalence
+
+
 def _graph_result(
+    connection: Any,
     result: queries.QueryResult,
     filters: dict[str, Any],
 ) -> CallToolResult:
+    node_details, prevalence = _inspector_snapshots(connection, result.graph, filters)
     # Keep all widget keys present even when inspector snapshots do not apply.
     structured = {
         "graph": result.graph,
-        "nodeDetails": result.node_details,
-        "prevalence": result.prevalence,
+        "nodeDetails": node_details,
+        "prevalence": prevalence,
         "filters": filters,
         "truncated": result.truncated,
         "elapsedMs": result.elapsed_ms,
@@ -314,6 +340,7 @@ def create_server(
                 includeStrictVariants=includeStrictVariants,
             )
             return _graph_result(
+                connection,
                 result,
                 {
                     "priorityOnly": priorityOnly,
@@ -412,7 +439,12 @@ def create_server(
                 minPrevalence=minPrevalence,
                 includeStrictVariants=includeStrictVariants,
             )
+            # Keep the hub available to the widget and Inspector even when every
+            # neighborhood relationship is filtered out.
+            if not any(item["id"] == nodeId for item in result.graph["nodes"]):
+                result.graph["nodes"].insert(0, node)
             return _graph_result(
+                connection,
                 result,
                 {
                     "priorityOnly": priorityOnly,

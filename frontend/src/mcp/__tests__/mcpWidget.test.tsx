@@ -4,9 +4,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { App, UseAppOptions } from '@modelcontextprotocol/ext-apps/react'
 import type { GraphCanvasProps } from '../../components/GraphCanvas'
-import type { InspectorLoaders } from '../../types/inspector'
+import type { InspectorLoaders, NodeDetails, PrevalenceBreakdown } from '../../types/inspector'
 import {
   DEFAULT_GRAPH_DISPLAY_OPTIONS,
+  DEFAULT_QUERY_FILTERS,
   type GraphData,
   type GraphNode,
 } from '../../types/amr'
@@ -70,6 +71,13 @@ const pathogen: GraphNode = {
   label: 'Pathogen',
   properties: { name: 'Klebsiella pneumoniae', isPriority: true },
 }
+const pathogenDetails: NodeDetails = {
+  node: pathogen,
+  neighborCounts: { HARBORS: 1 },
+  harbors: { total: 1, matching: 1, plasmidBorne: 1 },
+}
+const pathogenPrevalence: PrevalenceBreakdown = { rows: [], totalMatching: 0 }
+
 const gene: GraphNode = {
   id: 'gene-1',
   label: 'ResistanceGene',
@@ -123,8 +131,8 @@ function initialToolResult() {
     structuredContent: {
       graph: initialGraph,
       filters: toolFilters,
-      nodeDetails: {},
-      prevalence: {},
+      nodeDetails: { [pathogen.id]: pathogenDetails },
+      prevalence: { [pathogen.id]: pathogenPrevalence },
       truncated: false,
       elapsedMs: 4,
     },
@@ -137,6 +145,14 @@ function latestCanvasProps(): GraphCanvasProps {
     throw new Error('GraphCanvas was not rendered')
   }
   return props
+}
+
+function latestInspectorLoaders(): InspectorLoaders {
+  const props = hostMocks.inspectorProps.mock.calls.at(-1)?.[0]
+  if (props === undefined) {
+    throw new Error('InspectorDrawer was not rendered')
+  }
+  return props.loaders
 }
 
 beforeEach(() => {
@@ -196,6 +212,19 @@ describe('MCP widget', () => {
     expect(update.content[0].text).toContain('Pathogen')
     expect(update.content[0].text).toContain('Klebsiella pneumoniae')
     expect(update.content[0].text).toContain(pathogen.id)
+  })
+
+  it('serves real Inspector snapshots through the injected loaders', async () => {
+    render(<McpWidget />)
+    emitToolResult(initialToolResult())
+    const loaders = latestInspectorLoaders()
+
+    await expect(
+      loaders.loadDetails(pathogen.id, pathogen.label, DEFAULT_QUERY_FILTERS),
+    ).resolves.toEqual(pathogenDetails)
+    await expect(
+      loaders.loadBreakdown(pathogen.id, pathogen.label, DEFAULT_QUERY_FILTERS, 25),
+    ).resolves.toEqual(pathogenPrevalence)
   })
 
   it('expands through expand_node with the injected limit and filters, then merges neighbors', async () => {

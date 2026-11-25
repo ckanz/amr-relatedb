@@ -197,6 +197,42 @@ def test_expand_default_limit_is_independent_of_browser_tiers(readonly_connectio
         queries.expand_node_neighbors(readonly_connection, KPC, "Unknown")
 
 
+def test_node_details_and_prevalence_breakdown_match_standalone_contract(
+    readonly_connection,
+):
+    details = queries.get_node_details(readonly_connection, KPC, "ResistanceGene")
+    assert details["node"]["id"] == KPC
+    assert details["neighborCounts"]["CONFERS_RESISTANCE_TO"] == 3
+    assert details["neighborCounts"]["USES_MECHANISM"] == 1
+    assert details["neighborCounts"]["HARBORS_in"] == 2
+    assert details["harbors"] == {"total": 2, "matching": 1, "plasmidBorne": 1}
+
+    breakdown = queries.get_prevalence_breakdown(
+        readonly_connection, KPC, "ResistanceGene"
+    )
+    assert breakdown["totalMatching"] == 1
+    assert len(breakdown["rows"]) == 1
+    row = breakdown["rows"][0]
+    assert row["counterpartId"] == KLEBSIELLA
+    assert row["counterpartName"] == "Klebsiella pneumoniae"
+    assert row["isPriority"] is True
+    assert row["perfectPct"] == 12.38
+    assert row["strictVariantPct"] == 12.41
+    assert row["perfectPlasmidPct"] == 5.66
+
+    strict = queries.get_prevalence_breakdown(
+        readonly_connection,
+        KPC,
+        "ResistanceGene",
+        {"priorityOnly": False, "minPrevalence": 0, "includeStrictVariants": True},
+    )
+    assert strict["totalMatching"] == 2
+    strict_only = next(row for row in strict["rows"] if row["counterpartId"] == ECOLI)
+    assert strict_only["strictVariantPct"] == 3.2
+    assert strict_only["perfectPct"] is None
+    assert strict_only["perfectPlasmidPct"] is None
+
+
 def test_to_graph_data_normalizes_native_and_mapping_values(readonly_connection):
     native = queries.run_readonly_cypher(
         readonly_connection,
