@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
-import { expandNodeNeighborhood } from '../db/queries'
+import type { GraphQueryResult } from '../db/queries'
 import { queryLimits } from '../db/queryLimits'
-import type { QueryFilters } from '../types/amr'
+import type { NodeLabel, QueryFilters } from '../types/amr'
 import type { GraphStateApi } from './useGraphState'
 
 export const EXPANSION_LIMIT = 50
@@ -19,6 +19,12 @@ export function useNodeExpansion(
   graphState: GraphStateApi,
   filters: QueryFilters,
   onQueryElapsed: (elapsedMs: number) => void,
+  fetchNeighborhood: (
+    nodeId: string,
+    label: NodeLabel,
+    filters: QueryFilters,
+    limit: number,
+  ) => Promise<GraphQueryResult>,
 ) {
   const { nodes, merge } = graphState
   const generationRef = useRef(0)
@@ -40,7 +46,7 @@ export function useNodeExpansion(
       setTruncationNotice(null)
       setExpandingIds((current) => new Set(current).add(nodeId))
 
-      void expandNodeNeighborhood(node.id, node.label, filters, expansionLimit)
+      void fetchNeighborhood(node.id, node.label, filters, expansionLimit)
         .then((result) => {
           if (generationRef.current !== generation) {
             return
@@ -70,7 +76,7 @@ export function useNodeExpansion(
           })
         })
     },
-    [filters, merge, nodes, onQueryElapsed],
+    [fetchNeighborhood, filters, merge, nodes, onQueryElapsed],
   )
 
   const invalidate = useCallback(() => {

@@ -10,16 +10,15 @@ import {
   Typography,
 } from '@neo4j-ndl/react'
 import { ShareOutlineIcon } from '@neo4j-ndl/react/icons'
-import {
-  getNodeDetails,
-  getPrevalenceBreakdown,
-  type NodeDetails,
-  type PrevalenceBreakdown,
-  type PrevalenceBreakdownRow,
-} from '../db/queries'
 import type { GraphStateApi } from '../hooks/useGraphState'
 import type { NodeExpansionApi } from '../hooks/useNodeExpansion'
 import { LABEL_COLORS, type GraphNode, type NodeLabel, type QueryFilters } from '../types/amr'
+import type {
+  InspectorLoaders,
+  NodeDetails,
+  PrevalenceBreakdown,
+  PrevalenceBreakdownRow,
+} from '../types/inspector'
 import {
   aroUrl,
   breakdownDistribution,
@@ -38,6 +37,7 @@ interface InspectorDrawerProps {
   filters: QueryFilters
   graphState: GraphStateApi
   expansion: NodeExpansionApi
+  loaders: InspectorLoaders
 }
 
 interface InspectorDataState {
@@ -278,7 +278,7 @@ function BreakdownTable({
   )
 }
 
-export function InspectorDrawer({ filters, graphState, expansion }: InspectorDrawerProps) {
+export function InspectorDrawer({ filters, graphState, expansion, loaders }: InspectorDrawerProps) {
   const { nodes, selectedNodeId, setSelectedNodeId } = graphState
   const selectedNode = selectedNodeId === null ? undefined : nodes.get(selectedNodeId)
   const nodeId = selectedNode?.id
@@ -305,10 +305,10 @@ export function InspectorDrawer({ filters, graphState, expansion }: InspectorDra
     let active = true
     dispatchInspectorData({ type: 'start', nodeId })
 
-    const detailsPromise = getNodeDetails(nodeId, nodeLabel, filters)
+    const detailsPromise = loaders.loadDetails(nodeId, nodeLabel, filters)
     const breakdownPromise =
       nodeLabel === 'ResistanceGene' || nodeLabel === 'Pathogen'
-        ? getPrevalenceBreakdown(nodeId, nodeLabel, filters, breakdownLimit)
+        ? loaders.loadBreakdown(nodeId, nodeLabel, filters, breakdownLimit)
         : Promise.resolve(null)
 
     void Promise.all([detailsPromise, breakdownPromise])
@@ -330,7 +330,7 @@ export function InspectorDrawer({ filters, graphState, expansion }: InspectorDra
     return () => {
       active = false
     }
-  }, [breakdownLimit, filters, nodeId, nodeLabel])
+  }, [breakdownLimit, filters, loaders, nodeId, nodeLabel])
 
   const handleExpandedChange = useCallback(
     (expanded: boolean) => {

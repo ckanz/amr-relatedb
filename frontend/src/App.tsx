@@ -10,6 +10,8 @@ import InspectorDrawer from './components/InspectorDrawer'
 import LoadingOverlay from './components/LoadingOverlay'
 import TopNavBar, { type AppTheme, type ViewMode } from './components/TopNavBar'
 import type { AtlasHubSummary } from './db/atlasQueries'
+import { relateInspectorLoaders } from './db/inspectorLoaders'
+import { expandNodeNeighborhood } from './db/queries'
 import { hydrateDatabase, loadSeed } from './db/seedLoader'
 import { configureRelateInit, onEngineReset } from './db/relateClient'
 import {
@@ -297,7 +299,12 @@ function App() {
   const recordQueryElapsed = useCallback((queryElapsedMs: number) => {
     dispatchQueryUi({ type: 'recordElapsed', elapsedMs: queryElapsedMs })
   }, [])
-  const expansion = useNodeExpansion(graphState, filters, recordQueryElapsed)
+  const expansion = useNodeExpansion(
+    graphState,
+    filters,
+    recordQueryElapsed,
+    expandNodeNeighborhood,
+  )
   const pathwaySummary =
     queryUi.pathwayFound === true && activeQuery.type === 'pathway'
       ? {
@@ -383,7 +390,12 @@ function App() {
                 onLayoutChange={handleLayoutChange}
                 displayOptions={displayOptions}
               />
-              <InspectorDrawer filters={filters} graphState={graphState} expansion={expansion} />
+              <InspectorDrawer
+                filters={filters}
+                graphState={graphState}
+                expansion={expansion}
+                loaders={relateInspectorLoaders}
+              />
             </section>
           )}
         </main>

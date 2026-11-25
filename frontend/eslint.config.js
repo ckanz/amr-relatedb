@@ -20,4 +20,22 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  {
+    files: ['src/components/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@relate/relate-wasm', '**/db/relateClient', '**/db/queries'],
+              allowTypeImports: true,
+              message:
+                'Shared components must receive Relate-backed behavior through props; use injected loaders or type-only imports.',
+            },
+          ],
+        },
+      ],
+    },
+  },
 ])

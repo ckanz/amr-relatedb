@@ -1,41 +1,16 @@
-import type {
-  GraphData,
-  GraphNode,
-  HarborsEdge,
-  NodeLabel,
-  QueryFilters,
-  RelateWireNode,
-} from '../types/amr'
+import type { GraphData, NodeLabel, QueryFilters, RelateWireNode } from '../types/amr'
 import { DEFAULT_QUERY_FILTERS } from '../types/amr'
+import type { NodeDetails, PrevalenceBreakdown, PrevalenceBreakdownRow } from '../types/inspector'
 import { queryLimits } from './queryLimits'
 import { runCypher } from './relateClient'
 import { toGraphData } from './transform'
+
+export type { NodeDetails, PrevalenceBreakdown, PrevalenceBreakdownRow } from '../types/inspector'
 
 export interface GraphQueryResult {
   data: GraphData
   truncated: boolean
   elapsedMs: number
-}
-
-export interface NodeDetails {
-  node: GraphNode
-  neighborCounts: Record<string, number>
-  harbors: {
-    total: number
-    matching: number
-    plasmidBorne: number
-  }
-}
-
-export type PrevalenceBreakdownRow = Omit<HarborsEdge, 'from' | 'to'> & {
-  counterpartId: string
-  counterpartName: string
-  isPriority: boolean
-}
-
-export interface PrevalenceBreakdown {
-  rows: PrevalenceBreakdownRow[]
-  totalMatching: number
 }
 
 interface CountRow {
