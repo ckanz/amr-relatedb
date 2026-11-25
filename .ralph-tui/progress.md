@@ -11,6 +11,7 @@ after each iteration and it's included in prompts for context.
 - For single-file NVL builds, set `publicDir: false` and transform `workerFactory.mjs` to NVL's synchronous fallback; `disableWebWorkers` alone does not stop Vite from emitting `HierarchicalLayout.worker` or copying public seed assets.
 - Native `relate-db` nodes/relationships expose internal ids, labels, types and endpoints as attributes even though their property mappings omit those fields; normalize attributes before generic mappings. Relate also omits null-valued properties, so restore the known `HARBORS` prevalence keys with `None` at the wire boundary rather than coercing them.
 - With `mcp==2.3.0`, use `MCPServer` (not the removed `FastMCP`) and return `CallToolResult` directly when Markdown and `structuredContent` need different shapes. `mcp.client._memory.InMemoryTransport` plus `ClientSession` exercises the real protocol without stdio subprocesses; register the HTML through `Apps` and tool `_meta.ui` values through `server.tool(meta=...)`.
+- Keep the MCP CI job self-contained: cache and install `mcp/requirements.txt`, explicitly run the Relate builder test beside `mcp/`, and let MCP tests supply synthetic databases and stub widget HTML instead of sharing frontend artifacts.
 
 ---
 
@@ -72,4 +73,14 @@ after each iteration and it's included in prompts for context.
   - Async tool bodies keep use of the single native read-only connection on the MCP event loop instead of the SDK's sync worker threads; the server lifespan closes it for both stdio and in-memory sessions.
   - Raw Cypher paths can expose genes without rendering their properties as ordinary node cells, so the server checks normalized graph genes and appends any missing ARO citations.
   - Validation passed: Python compilation, 70 ETL tests, 23 MCP tests (93 combined), frontend typecheck, lint, 205 tests, standalone build, MCP build, budgets, and default stdio startup on EOF.
+---
+
+## 2026-11-26 - US-006
+- Added an independent Python 3.12 MCP CI job with pip caching, combined ETL/MCP compilation, and explicit Relate builder plus MCP test execution; added the MCP widget build after the standalone frontend build and made deployment wait for the MCP gate.
+- Documented MCP prerequisites and setup, generated-asset rebuild/untracked rules, stdio-only/read-only behavior, optional path overrides, Claude Desktop/VS Code/OpenCode host configurations, quality gates, and the manual host/widget verification checklist.
+- Files changed: `.github/workflows/ci.yml`, `README.md`, `.ralph-tui/progress.md`.
+- **Learnings:**
+  - OpenCode V2 local MCP configuration belongs under `mcp.servers`, using `type: "local"`, a `command` array, and `environment`; Claude Desktop and VS Code instead use their respective `mcpServers`/`servers` and `args`/`env` shapes.
+  - The exact CI selection `python3 -m pytest etl/tests/test_build_relate_db.py mcp/ -q` runs 24 tests without skips and needs no generated database, seed, widget bundle, or cross-job artifact.
+  - Validation passed: Python compilation, 70 ETL tests, 23 MCP tests, the exact 24-test CI selection, frontend typecheck, lint, 205 tests, standalone build, MCP build and artifact assertions, and budgets.
 ---

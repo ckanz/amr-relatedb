@@ -129,6 +129,97 @@ npm run dev
 
 Vite prints the local development URL. The frontend loads the selected seed, Relate engine, and visualization entirely in the browser.
 
+## Using as an MCP Server & Interactive AI Widget
+
+The MCP server exposes read-only AMR graph tools and a self-contained interactive widget to compatible AI hosts. It requires Python 3.11 or newer, Node.js 22 or newer, and a local AMR seed as described in [Getting the data](#getting-the-data). Install the MCP and frontend dependencies from the repository root:
+
+```sh
+python3 -m pip install -r mcp/requirements.txt
+cd frontend && npm ci
+```
+
+If no seed is available, run `cd frontend && npm run seed:ensure` to install the synthetic development fixture before building the database. Then run the two setup commands from the repository root:
+
+```sh
+python3 etl/build_relate_db.py
+cd frontend && npm run build:mcp
+```
+
+The first command creates `etl/output/amr.rl`; the second creates `frontend/dist-mcp/mcp-widget.html`. Run `python3 etl/build_relate_db.py --help` for input, output, batch-size, and overwrite options. The builder refuses to overwrite an existing database unless `--force` is supplied. **`amr.rl` must be rebuilt after seed changes**, for example with `python3 etl/build_relate_db.py --force`.
+
+Both `etl/output/amr.rl` and `frontend/dist-mcp/` stay untracked; do not commit either generated asset. The widget build needs no CARD downloads and does not embed the seed.
+
+Run the server with `python3 mcp/server.py`, or configure a host using one of the examples below. Replace every `<repo>` with the repository's absolute path. The server uses **stdio only**—there is no HTTP/SSE listener, authentication, or remote transport—and opens the database **read-only**, with no write tool or mutation path. It makes no network calls or filesystem writes at runtime.
+
+By default, the server resolves `etl/output/amr.rl` and `frontend/dist-mcp/mcp-widget.html` from the repository root. The `AMR_DB_PATH` and `AMR_WIDGET_PATH` environment entries shown below are optional: omit the entire environment object to use those defaults, or set either entry to an absolute path or a path relative to the repository root. Startup fails with an actionable message if either asset is missing.
+
+### Claude Desktop: `claude_desktop_config.json`
+
+Merge this server into the existing configuration rather than replacing unrelated servers:
+
+```json
+{
+  "mcpServers": {
+    "amr-graph-explorer": {
+      "command": "python3",
+      "args": ["<repo>/mcp/server.py"],
+      "env": {
+        "AMR_DB_PATH": "<repo>/etl/output/amr.rl",
+        "AMR_WIDGET_PATH": "<repo>/frontend/dist-mcp/mcp-widget.html"
+      }
+    }
+  }
+}
+```
+
+### VS Code: `.vscode/mcp.json`
+
+```json
+{
+  "servers": {
+    "amr-graph-explorer": {
+      "type": "stdio",
+      "command": "python3",
+      "args": ["<repo>/mcp/server.py"],
+      "env": {
+        "AMR_DB_PATH": "<repo>/etl/output/amr.rl",
+        "AMR_WIDGET_PATH": "<repo>/frontend/dist-mcp/mcp-widget.html"
+      }
+    }
+  }
+}
+```
+
+### OpenCode: `opencode.json`
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "amr-graph-explorer": {
+        "type": "local",
+        "command": ["python3", "<repo>/mcp/server.py"],
+        "environment": {
+          "AMR_DB_PATH": "<repo>/etl/output/amr.rl",
+          "AMR_WIDGET_PATH": "<repo>/frontend/dist-mcp/mcp-widget.html"
+        }
+      }
+    }
+  }
+}
+```
+
+### Manual verification checklist (outside agent gates)
+
+These host and iframe checks are **manual** and are not part of CI or automated agent gates:
+
+- [ ] Connect MCPJam or Claude Desktop to the server and ask: **“Show plasmid-borne carbapenem resistance in Klebsiella pneumoniae.”** Confirm that the response includes cited Markdown and the interactive graph.
+- [ ] Confirm that resistance genes in the result have ARO citations linking to `https://card.mcmaster.ca/aro/<digits>`.
+- [ ] Switch the host between light and dark themes and confirm that the widget follows the host theme.
+- [ ] Click a node and confirm that the inspector opens and the selection is sent to the model context.
+- [ ] Double-click a node and confirm that the app-only `expand_node` tool adds its one-hop neighborhood to the graph.
+
 ## Quality gates
 
 Run the ETL gates from the repository root:
@@ -138,6 +229,14 @@ python3 -m py_compile etl/*.py
 pytest etl/ -q
 ```
 
+Run the MCP gates from the repository root (the MCP requirements include the Relate builder test dependency):
+
+```sh
+python3 -m py_compile etl/*.py mcp/*.py
+python3 -m pytest etl/ -q
+python3 -m pytest mcp/ -q
+```
+
 Run the frontend gates from `frontend/`:
 
 ```sh
@@ -145,11 +244,12 @@ npm run typecheck
 npm run lint
 npm run test
 npm run build
+npm run build:mcp
 npm run budgets
 npm run smoke:preview
 ```
 
-`npm run budgets` requires a production build. `npm run smoke:preview` performs its own build, starts a local production preview, checks the application entry and seed JSON, and verifies that the Relate `.wasm` response has `Content-Type: application/wasm`. ETL tests and frontend gates require neither CARD network access nor `etl/raw_data/`.
+`npm run budgets` requires a production build. `npm run build:mcp` also runs `frontend/scripts/check-mcp-bundle.mjs`, which asserts that the widget is a single self-contained HTML file within its size limit and has no external worker, seed, or WASM references. `npm run smoke:preview` performs its own build, starts a local production preview, checks the application entry and seed JSON, and verifies that the Relate `.wasm` response has `Content-Type: application/wasm`. ETL, MCP, and frontend gates require neither CARD network access nor `etl/raw_data/`; MCP tests build synthetic databases and use a stub widget rather than `amr_seed.json` or `frontend/dist-mcp/`.
 
 After deployment, use the browser-based [production smoke checklist](frontend/README.md#production-smoke-checklist) and record measurements in [Performance](#performance).
 
@@ -196,8 +296,9 @@ During the **private phase**, commit the reviewed `amr_seed.json` update. During
 `.github/workflows/ci.yml` runs on pushes to `main`, every pull request, and manual workflow dispatches.
 
 - The `etl` job installs Python dependencies, checks Python syntax, and runs pytest.
-- The `frontend` job runs `npm ci`, selects or reports the seed with `npm run seed:ensure`, then runs all frontend quality gates including budgets and the production-preview smoke check.
-- A failure in either job fails the workflow and prevents deployment.
+- The `mcp` job installs `mcp/requirements.txt`, compiles the ETL and MCP Python sources, and runs the Relate-dependent builder test together with the MCP tests. It needs no database, seed, widget build, or artifact from another job.
+- The `frontend` job runs `npm ci`, selects or reports the seed with `npm run seed:ensure`, then runs all frontend quality gates including the standalone build, MCP widget build and artifact assertions, budgets, and the production-preview smoke check.
+- A failure in any job fails the workflow and prevents deployment.
 - Pull requests receive a seven-day `frontend-dist` build artifact for manual preview; they do not deploy to Pages.
 
 No CI job needs CARD network access or the untracked raw inputs. CI uses the real seed when present and otherwise uses the synthetic fixture without requiring workflow changes.

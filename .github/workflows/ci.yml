@@ -30,6 +30,25 @@ jobs:
       - name: Run ETL tests
         run: pytest etl/ -q
 
+  mcp:
+    name: MCP
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: mcp/requirements.txt
+      - name: Install MCP dependencies
+        run: pip install -r mcp/requirements.txt
+      - name: Check ETL and MCP syntax
+        run: python -m py_compile etl/*.py mcp/*.py
+      - name: Run Relate builder and MCP tests
+        run: python -m pytest etl/tests/test_build_relate_db.py mcp/ -q
+
   frontend:
     name: Frontend
     runs-on: ubuntu-latest
@@ -57,6 +76,8 @@ jobs:
         run: npm run test
       - name: Build frontend
         run: npm run build
+      - name: Build MCP widget
+        run: npm run build:mcp
       - name: Check size budgets
         run: npm run budgets
       - name: Smoke-test production preview
@@ -80,7 +101,7 @@ jobs:
   deploy:
     name: Deploy to GitHub Pages
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [etl, frontend]
+    needs: [etl, mcp, frontend]
     runs-on: ubuntu-latest
     permissions:
       contents: read
