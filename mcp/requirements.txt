@@ -1,0 +1,3 @@
+mcp==2.3.0
+relate-db==1.2.0
+pytest>=8,<9

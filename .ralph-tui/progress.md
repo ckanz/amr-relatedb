@@ -9,6 +9,7 @@ after each iteration and it's included in prompts for context.
 - Keep native Relate node/relationship statements and gene-model flattening in `etl/relate_schema.py`; import them from both persistent builders and verification tooling instead of duplicating Cypher.
 - Keep shared UI independent of Relate by declaring loader/fetcher interfaces under `frontend/src/types`, injecting them at the app composition root, and enforcing component boundaries with `no-restricted-imports` plus `allowTypeImports: true`.
 - For single-file NVL builds, set `publicDir: false` and transform `workerFactory.mjs` to NVL's synchronous fallback; `disableWebWorkers` alone does not stop Vite from emitting `HierarchicalLayout.worker` or copying public seed assets.
+- Native `relate-db` nodes/relationships expose internal ids, labels, types and endpoints as attributes even though their property mappings omit those fields; normalize attributes before generic mappings. Relate also omits null-valued properties, so restore the known `HARBORS` prevalence keys with `None` at the wire boundary rather than coercing them.
 
 ---
 
@@ -43,4 +44,18 @@ after each iteration and it's included in prompts for context.
   - Vite copies `public/` into every build by default, so the MCP config needs `publicDir: false` to keep `amr_seed.json` out even when no source module imports it.
   - NVL's `new URL('./HierarchicalLayout.worker.js', import.meta.url)` emits a worker chunk despite `disableWebWorkers: true`; replacing only the MCP worker factory with `hierarchicalLayoutFallbackWorker` removes the asset while retaining synchronous layout behavior.
   - Validation passed: frontend typecheck, lint, 205 tests, build, budgets, and `build:mcp`; ETL compilation and 70 pytest tests. The MCP build also passed with `amr_seed.json` temporarily absent and emitted only a 3,879,577-byte HTML file.
+---
+
+## 2026-11-26 - US-004
+- Implemented the read-only Python AMR query layer with mirrored search, strict-pathway, plasmid, and direct/gene-hub neighborhood Cypher; independent MCP limits and overridable filters; native Relate graph normalization; citation-rich Markdown; and a lexical write/DDL/multi-statement guard with a 1000-row cap.
+- Added the `QueryResult` dataclass, path-or-connection read-only execution, complete null-prevalence preservation, valid ARO-only links, stored-unit percentage formatting, empty-result filter reporting, and truncation metadata.
+- Added pinned MCP dependencies, a session-reused synthetic read-only fixture database, 15 query/guard/serialization tests, and root pytest discovery for both `etl` and `mcp` without creating `mcp/__init__.py`.
+- Files changed: `pyproject.toml`, `mcp/queries.py`, `mcp/requirements.txt`, `mcp/tests/conftest.py`, `mcp/tests/test_queries.py`, `.ralph-tui/progress.md`.
+- **Learnings:**
+  - Native Relate relationship objects omit properties assigned null; `to_graph_data` restores all 12 known `HARBORS` prevalence fields with `None` for both native values and wire mappings.
+  - Native `relate.Path` is neither a mapping nor an iterable; traverse its `.nodes` and `.relationships` explicitly. Native connections also do not expose their mode, so `connect_readonly` marks its connections and unexpected persistent connections are reopened read-only.
+  - Relate supports correlated `EXISTS { MATCH ... }`, which allows case-insensitive mechanism search without the row multiplication and incorrect optional-match filtering that would otherwise affect pathway ranking.
+  - The 1000-row cap belongs only to ad-hoc `run_readonly_cypher`; internal helpers fetch all rows already bounded by their own pathway/neighborhood limits so mechanism fan-out cannot be silently clipped.
+  - The read-only lexer blanks quoted strings, backtick identifiers, line comments and block comments before keyword/semicolon checks; a single trailing semicolon remains valid.
+  - Validation passed: Python compilation, 70 ETL tests, 15 MCP tests (85 combined), frontend typecheck, lint, 205 tests, standalone build, MCP build, and budgets.
 ---
