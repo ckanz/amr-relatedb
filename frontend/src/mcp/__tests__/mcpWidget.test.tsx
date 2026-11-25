@@ -1,0 +1,245 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { App, UseAppOptions } from '@modelcontextprotocol/ext-apps/react'
+import type { GraphCanvasProps } from '../../components/GraphCanvas'
+import type { InspectorLoaders } from '../../types/inspector'
+import {
+  DEFAULT_GRAPH_DISPLAY_OPTIONS,
+  type GraphData,
+  type GraphNode,
+} from '../../types/amr'
+import { McpWidget } from '../../mcp-widget'
+
+const hostMocks = vi.hoisted(() => ({
+  app: {
+    ontoolresult: undefined as ((result: unknown) => void) | undefined,
+    updateModelContext: vi.fn(),
+    callServerTool: vi.fn(),
+  },
+  options: null as UseAppOptions | null,
+  canvasProps: vi.fn(),
+  inspectorProps: vi.fn(),
+  hostStyles: vi.fn(),
+}))
+
+vi.mock('@modelcontextprotocol/ext-apps/react', () => ({
+  useApp: (options: UseAppOptions) => {
+    hostMocks.options = options
+    options.onAppCreated?.(hostMocks.app as unknown as App)
+    return { app: hostMocks.app as unknown as App, isConnected: true, error: null }
+  },
+  useHostStyles: hostMocks.hostStyles,
+  useDocumentTheme: () => 'dark',
+}))
+
+vi.mock('../../components/GraphCanvas', () => ({
+  default: (props: GraphCanvasProps) => {
+    hostMocks.canvasProps(props)
+    return (
+      <div data-testid="graph-canvas">
+        <span data-testid="node-count">{props.graphState.nodes.size}</span>
+        <span data-testid="rel-count">{props.graphState.relationships.size}</span>
+        <button
+          type="button"
+          onClick={() => props.graphState.setSelectedNodeId('pathogen-1')}
+        >
+          Select pathogen
+        </button>
+        <button type="button" onDoubleClick={() => props.expansion.expand('pathogen-1')}>
+          Expand pathogen
+        </button>
+      </div>
+    )
+  },
+}))
+
+vi.mock('../../components/InspectorDrawer', () => ({
+  default: (props: {
+    graphState: GraphCanvasProps['graphState']
+    loaders: InspectorLoaders
+  }) => {
+    hostMocks.inspectorProps(props)
+    return <div data-testid="selected-node">{props.graphState.selectedNodeId ?? 'none'}</div>
+  },
+}))
+
+const pathogen: GraphNode = {
+  id: 'pathogen-1',
+  label: 'Pathogen',
+  properties: { name: 'Klebsiella pneumoniae', isPriority: true },
+}
+const gene: GraphNode = {
+  id: 'gene-1',
+  label: 'ResistanceGene',
+  properties: { name: 'KPC-2' },
+}
+const mechanism: GraphNode = {
+  id: 'mechanism-1',
+  label: 'Mechanism',
+  properties: { name: 'hydrolysis' },
+}
+const initialGraph: GraphData = {
+  nodes: [pathogen, gene],
+  rels: [
+    {
+      id: 'rel-1',
+      from: pathogen.id,
+      to: gene.id,
+      type: 'HARBORS',
+      properties: { perfectPct: 100 },
+    },
+  ],
+}
+const expansionGraph: GraphData = {
+  nodes: [mechanism],
+  rels: [
+    {
+      id: 'rel-2',
+      from: gene.id,
+      to: mechanism.id,
+      type: 'USES_MECHANISM',
+      properties: {},
+    },
+  ],
+}
+const toolFilters = {
+  priorityOnly: false,
+  minPrevalence: 1,
+  includeStrictVariants: true,
+  maxNodes: 1000,
+}
+
+function emitToolResult(result: unknown) {
+  act(() => {
+    hostMocks.app.ontoolresult?.(result)
+  })
+}
+
+function initialToolResult() {
+  return {
+    content: [{ type: 'text', text: 'graph' }],
+    structuredContent: {
+      graph: initialGraph,
+      filters: toolFilters,
+      nodeDetails: {},
+      prevalence: {},
+      truncated: false,
+      elapsedMs: 4,
+    },
+  }
+}
+
+function latestCanvasProps(): GraphCanvasProps {
+  const props = hostMocks.canvasProps.mock.calls.at(-1)?.[0] as GraphCanvasProps | undefined
+  if (props === undefined) {
+    throw new Error('GraphCanvas was not rendered')
+  }
+  return props
+}
+
+beforeEach(() => {
+  hostMocks.app.ontoolresult = undefined
+  hostMocks.app.updateModelContext.mockReset().mockResolvedValue({})
+  hostMocks.app.callServerTool.mockReset()
+  hostMocks.options = null
+  hostMocks.canvasProps.mockClear()
+  hostMocks.inspectorProps.mockClear()
+  hostMocks.hostStyles.mockClear()
+})
+
+afterEach(cleanup)
+
+describe('MCP widget', () => {
+  it('registers before connection and hydrates graph, filters, layout and display props', () => {
+    render(<McpWidget />)
+
+    expect(hostMocks.options).toMatchObject({
+      appInfo: { name: 'amr-graph-explorer', version: '0.0.0' },
+      capabilities: {},
+    })
+    expect(hostMocks.app.ontoolresult).toEqual(expect.any(Function))
+    expect(hostMocks.hostStyles).toHaveBeenCalledWith(hostMocks.app)
+    expect(latestCanvasProps()).toMatchObject({
+      isReady: true,
+      layout: 'hierarchical',
+      displayOptions: DEFAULT_GRAPH_DISPLAY_OPTIONS,
+    })
+
+    emitToolResult(initialToolResult())
+
+    expect(screen.getByTestId('node-count').textContent).toBe('2')
+    expect(screen.getByTestId('rel-count').textContent).toBe('1')
+    expect(latestCanvasProps().filters).toEqual({
+      priorityOnly: false,
+      minPrevalence: 1,
+      includeStrictVariants: true,
+      maxNodes: 100,
+    })
+    expect(latestCanvasProps().layout).toBe('hierarchical')
+    expect(latestCanvasProps().displayOptions).toEqual(DEFAULT_GRAPH_DISPLAY_OPTIONS)
+    expect(document.querySelector('.mcp-widget')?.classList.contains('ndl-theme-dark')).toBe(true)
+  })
+
+  it('opens the inspector and sends the selected node label, name and id to the model', async () => {
+    render(<McpWidget />)
+    emitToolResult(initialToolResult())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select pathogen' }))
+
+    expect(screen.getByTestId('selected-node').textContent).toBe(pathogen.id)
+    await waitFor(() => expect(hostMocks.app.updateModelContext).toHaveBeenCalledOnce())
+    const update = hostMocks.app.updateModelContext.mock.calls[0][0] as {
+      content: Array<{ text: string }>
+    }
+    expect(update.content[0].text).toContain('Pathogen')
+    expect(update.content[0].text).toContain('Klebsiella pneumoniae')
+    expect(update.content[0].text).toContain(pathogen.id)
+  })
+
+  it('expands through expand_node with the injected limit and filters, then merges neighbors', async () => {
+    hostMocks.app.callServerTool.mockResolvedValue({
+      content: [{ type: 'text', text: 'neighbors' }],
+      structuredContent: {
+        graph: expansionGraph,
+        filters: toolFilters,
+        nodeDetails: {},
+        prevalence: {},
+        truncated: true,
+        elapsedMs: 7,
+      },
+    })
+    render(<McpWidget />)
+    emitToolResult(initialToolResult())
+
+    fireEvent.doubleClick(screen.getByRole('button', { name: 'Expand pathogen' }))
+
+    await waitFor(() =>
+      expect(hostMocks.app.callServerTool).toHaveBeenCalledWith({
+        name: 'expand_node',
+        arguments: {
+          nodeId: pathogen.id,
+          limit: 50,
+          priorityOnly: false,
+          minPrevalence: 1,
+          includeStrictVariants: true,
+        },
+      }),
+    )
+    await waitFor(() => expect(screen.getByTestId('node-count').textContent).toBe('3'))
+    expect(screen.getByTestId('rel-count').textContent).toBe('2')
+    expect(latestCanvasProps().expansion.truncationNotice).toContain('first 50 relationships')
+  })
+
+  it('ignores results without structuredContent and preserves the empty state', () => {
+    render(<McpWidget />)
+
+    emitToolResult({ content: [{ type: 'text', text: 'Markdown-only result' }] })
+
+    expect(screen.getByTestId('node-count').textContent).toBe('0')
+    expect(screen.getByTestId('rel-count').textContent).toBe('0')
+    expect(latestCanvasProps().filters.maxNodes).toBe(100)
+    expect(hostMocks.app.callServerTool).not.toHaveBeenCalled()
+  })
+})

@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
-import type { GraphQueryResult } from '../db/queries'
 import { queryLimits } from '../db/queryLimits'
 import type { NodeLabel, QueryFilters } from '../types/amr'
+import type { GraphQueryResult } from '../types/graphQuery'
 import type { GraphStateApi } from './useGraphState'
 
 export const EXPANSION_LIMIT = 50

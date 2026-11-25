@@ -1,17 +1,13 @@
-import type { GraphData, NodeLabel, QueryFilters, RelateWireNode } from '../types/amr'
+import type { NodeLabel, QueryFilters, RelateWireNode } from '../types/amr'
 import { DEFAULT_QUERY_FILTERS } from '../types/amr'
+import type { GraphQueryResult } from '../types/graphQuery'
 import type { NodeDetails, PrevalenceBreakdown, PrevalenceBreakdownRow } from '../types/inspector'
 import { queryLimits } from './queryLimits'
 import { runCypher } from './relateClient'
 import { toGraphData } from './transform'
 
+export type { GraphQueryResult } from '../types/graphQuery'
 export type { NodeDetails, PrevalenceBreakdown, PrevalenceBreakdownRow } from '../types/inspector'
-
-export interface GraphQueryResult {
-  data: GraphData
-  truncated: boolean
-  elapsedMs: number
-}
 
 interface CountRow {
   count: number
