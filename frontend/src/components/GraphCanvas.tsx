@@ -205,6 +205,7 @@ export function GraphCanvas({
     (nodeId: string) => geneFamilyByNodeId.get(nodeId),
     [geneFamilyByNodeId],
   )
+  const activeClusterBy = displayOptions.groupByGeneFamily ? clusterBy : null
   const layoutOptions = useMemo<LayoutOptions>(() => {
     if (effectiveLayout !== 'hierarchical') {
       return EMPTY_LAYOUT_OPTIONS
@@ -213,14 +214,15 @@ export function GraphCanvas({
     return {
       direction: 'right',
       packing: 'bin',
-      ...(displayOptions.groupByGeneFamily ? { clusterBy } : {}),
+      ...(activeClusterBy === null ? {} : { clusterBy: activeClusterBy }),
     }
-  }, [clusterBy, displayOptions.groupByGeneFamily, effectiveLayout])
+  }, [activeClusterBy, effectiveLayout])
   const nvlOptions = useMemo<NvlOptions>(
     () => ({
       layout: effectiveLayout,
       layoutOptions,
       renderer: useWebGL ? 'webgl' : 'canvas',
+      disableWebWorkers: true,
       disableTelemetry: true,
     }),
     [effectiveLayout, useWebGL, layoutOptions],
@@ -284,6 +286,7 @@ export function GraphCanvas({
         <SegmentedControl<LayoutMode>
           size="small"
           hasOnlyIcons
+          className="layout-controls"
           selected={effectiveLayout}
           onChange={onLayoutChange}
           htmlAttributes={{ 'aria-label': 'Graph layout' }}

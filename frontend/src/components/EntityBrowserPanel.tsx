@@ -115,7 +115,7 @@ export function EntityBrowserPanel({
   const dimensionName = DIMENSION_NAMES[dimension]
 
   return (
-    <div className="entity-browser-panel">
+    <div className="entity-browser entity-browser-panel">
       <SegmentedControl<BrowseDimension>
         size="small"
         selected={dimension}
@@ -178,7 +178,7 @@ export function EntityBrowserPanel({
                   )}
                 </span>
                 <span className="entity-browser-item-metadata">
-                  <span className="entity-browser-gene-badge">{entity.geneCount} genes</span>
+                  <span className="entity-browser-badge">{entity.geneCount} genes</span>
                   <Typography as="span" variant="body-small" className="entity-browser-muted">
                     {entity.plasmidBorneCount} plasmid-borne
                   </Typography>

@@ -145,7 +145,10 @@ describe('GraphCanvas layouts', () => {
   it('passes hierarchical direction and bin packing', () => {
     renderCanvas({ layout: 'hierarchical' })
 
-    expect(latestNvlOptions()).toMatchObject({ layout: 'hierarchical' })
+    expect(latestNvlOptions()).toMatchObject({
+      layout: 'hierarchical',
+      disableWebWorkers: true,
+    })
     expect(latestLayoutOptions()).toEqual({ direction: 'right', packing: 'bin' })
   })
 
@@ -183,6 +186,32 @@ describe('GraphCanvas layouts', () => {
 
     expect(latestLayoutOptions()).toEqual({ direction: 'right', packing: 'bin' })
     expect('clusterBy' in latestLayoutOptions()).toBe(false)
+  })
+
+  it('keeps unclustered hierarchical options stable across graph replacements', () => {
+    const props = makeProps({
+      layout: 'hierarchical',
+      graphState: makeGraphState([
+        makeNode('gene-1', 'ResistanceGene', { geneFamily: 'beta-lactamase' }),
+      ]),
+      displayOptions: { groupByGeneFamily: false },
+    })
+    const { rerender } = render(<GraphCanvas {...props} />)
+    const firstOptions = latestNvlOptions()
+    const firstLayoutOptions = latestLayoutOptions()
+
+    rerender(
+      <GraphCanvas
+        {...props}
+        graphState={makeGraphState([
+          makeNode('gene-2', 'ResistanceGene', { geneFamily: 'efflux' }),
+          makeNode('pathogen-1', 'Pathogen'),
+        ])}
+      />,
+    )
+
+    expect(latestNvlOptions()).toBe(firstOptions)
+    expect(latestLayoutOptions()).toBe(firstLayoutOptions)
   })
 
   it('keeps layout options and clusterBy stable when nodes and display options are unchanged', () => {

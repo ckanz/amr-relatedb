@@ -12,7 +12,6 @@ body,
 }
 
 body {
-  min-width: 320px;
   background: var(--theme-color-neutral-bg-weak);
   font-family: Public Sans, Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;

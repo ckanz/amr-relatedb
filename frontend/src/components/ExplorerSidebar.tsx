@@ -116,7 +116,7 @@ export function ExplorerSidebar({
     <aside className="explorer-sidebar" aria-label="Graph exploration controls">
       <Flex className="sidebar-content" gap="24">
         <Flex gap="12">
-          <Flex flexDirection="row" alignItems="center" gap="8">
+          <Flex flexDirection="row" alignItems="center" gap="8" className="sidebar-section-heading">
             <Squares2X2OutlineIcon aria-hidden="true" />
             <Typography as="h2" variant="subheading-medium">
               Explore
@@ -128,6 +128,7 @@ export function ExplorerSidebar({
           <Tabs<SidebarMode>
             value={mode}
             onChange={setMode}
+            className="sidebar-mode-tabs"
             size="small"
             fill="filled"
             onBackground="default"
@@ -209,7 +210,7 @@ export function ExplorerSidebar({
         </Flex>
         <Divider />
         <Flex gap="16">
-          <Flex flexDirection="row" alignItems="center" gap="8">
+          <Flex flexDirection="row" alignItems="center" gap="8" className="sidebar-section-heading">
             <AdjustmentsHorizontalOutlineIcon aria-hidden="true" />
             <Typography as="h2" variant="subheading-medium">
               Refine

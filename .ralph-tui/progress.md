@@ -12,6 +12,8 @@ after each iteration and it's included in prompts for context.
 - Reset dismissible graph notices by keying a local-state notice component on the inputs that should re-arm it (for example requested layout and node count); inactive states unmount the notice, avoiding effect-driven state resets.
 - Async directory components use a request-generation ref invalidated on cleanup and reducer dispatches for loading/success/failure; this ignores stale responses and avoids synchronous `setState`-in-effect lint violations.
 - Needle `Typography` accepts ARIA roles through `htmlAttributes={{ role: 'status' }}` rather than a direct `role` prop.
+- NVL hierarchical layouts use `disableWebWorkers: true` behind the 250-node guardrail so query-driven graph replacements cannot race an in-flight worker message; keep unclustered layout options stable by depending on a nullable active `clusterBy`, not the node-derived callback when clustering is off.
+- Needle `Tabs` can programmatically scroll its outer `overflow: hidden` element via `scrollTabIntoView` even when the inner tab container fits; size the tabs to fit and use `overflow: clip` on the outer element, with an inset focus outline.
 
 ---
 
@@ -98,4 +100,17 @@ after each iteration and it's included in prompts for context.
   - Empty-result notices need both selection identity and submitted-filter identity; clearing on filter changes and re-arming from the null/loading result state prevents stale notices without hiding fresh empty results.
   - Needle `Typography` roles belong in `htmlAttributes`, while Needle `Select` exposes React Select's `isSearchable` and `isLoading` through `selectProps`.
   - Verified `npm run typecheck`, `npm run lint`, and `npm test` (24 files, 193 tests) from `frontend/`.
+---
+
+## 2026-11-25 - US-008
+- Added the required styling hooks and token-based light/dark, hover, focus, selected, and disabled styles; capped the entity list at 18rem with independent scrolling and safe long-name/badge wrapping.
+- Made canvas controls wrap within the viewport, kept the sidebar data note last and non-shrinking, fixed oversized sidebar icons and tab clipping, and removed the fixed body minimum width that caused a 320px horizontal scrollbar.
+- Fixed a browser-only NVL hierarchical race by using the synchronous fallback worker behind the existing 250-node guardrail and keeping unclustered layout options stable across graph replacements; added a regression test.
+- Completed Chromium verification for landing/layouts/selection, node tiers and guardrail, clustering, Browse refresh, found/empty Pathway flows, both themes, long names, Atlas thumbnails/pagination/handoff, keyboard focus, and 320px layout; detailed results are in the US-008 story notes.
+- Files changed: `frontend/src/App.css`, `frontend/src/index.css`, `frontend/src/components/GraphCanvas.tsx`, `frontend/src/components/ExplorerSidebar.tsx`, `frontend/src/components/EntityBrowserPanel.tsx`, `frontend/src/components/PathwayFinderPanel.tsx`, `frontend/src/components/__tests__/GraphCanvas.layout.test.tsx`, `tasks/prd-full-graph-navigation-layouts-clustering-entity-browser.json`, `.ralph-tui/progress.md`.
+- **Learnings:**
+  - NVL 2.1's asynchronous hierarchical worker can leave nodes at `(0,0)` when a query replaces the graph while an earlier layout is computing; the synchronous fallback is deterministic at the guarded maximum of 250 nodes and preserves true left-to-right ranks.
+  - A node-derived `clusterBy` callback must not be a layout-options dependency while clustering is disabled, or every graph replacement changes the options identity and triggers an unnecessary relayout.
+  - A fixed `body` minimum width equal to the viewport still creates horizontal overflow when a non-overlay vertical scrollbar consumes width.
+  - Verified `npm run typecheck`, `npm run lint`, `npm test` (24 files, 194 tests), `npm run build`, and `npm run smoke:preview` from `frontend/`.
 ---

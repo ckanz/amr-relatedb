@@ -194,7 +194,7 @@ export function PathwayFinderPanel({
   }
 
   return (
-    <div className="pathway-finder-panel">
+    <div className="pathway-finder-form pathway-finder-panel">
       <Typography variant="body-small" className="sidebar-description">
         Connect a pathogen to a drug class through the resistance genes it harbors.
       </Typography>
@@ -250,7 +250,7 @@ export function PathwayFinderPanel({
         Trace pathway
       </FilledButton>
       {pathwayFound === false && isCurrentPathway && (
-        <Banner variant="info" hasIcon>
+        <Banner variant="info" hasIcon className="pathway-empty-notice">
           <Banner.Description>
             No resistance gene under the current filters bridges these two entities. Try a lower
             Minimum prevalence or turn off Priority pathogens only.

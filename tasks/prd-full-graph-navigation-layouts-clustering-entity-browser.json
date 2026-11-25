@@ -305,7 +305,7 @@
         "`npm run smoke:preview` passes (from frontend/)"
       ],
       "priority": 8,
-      "passes": false,
+      "passes": true,
       "labels": [
         "ui",
         "styling",
@@ -320,10 +320,11 @@
         "US-006",
         "US-007"
       ],
-      "notes": ""
+      "notes": "Manual verification (Chromium, 2026-11-25): PASS — landing remained Superbug Hubs with 49 nodes/104 relationships, Maximum nodes 100, and force-directed layout; Force/Hierarchical/Circular retained 49/104 and the Klebsiella selection; the 500 tier grew to 165 nodes, and the >250 guardrail plus Switch to circular were verified on a 335-node expanded graph; family clustering changed grouping without changing 174/648; Browse showed Acinetobacter baumannii with 144 genes/54 plasmid-borne, opened its 51-node Circular hub with Inspector, and 1% prevalence refreshed counts to 77/44; Klebsiella pneumoniae → carbapenem rendered 17 nodes/39 relationships left-to-right with 13 genes/2 mechanisms; the empty-pathway banner and two endpoints were verified with Citrobacter freundii → aminocoumarin antibiotic (the suggested cephalosporin pair has bridges in the full seed); light/dark themes and long-name wrapping passed; Atlas showed 413 entries, 12 thumbnails, working pagination, and card-to-Canvas Inspector handoff; 320px single-column layout, no horizontal overflow, and keyboard focus passed. Typecheck, lint, 194 tests, build, and smoke:preview passed.",
+      "completionNotes": "Completed by agent"
     }
   ],
   "metadata": {
-    "updatedAt": "2026-11-25T11:20:05.678Z"
+    "updatedAt": "2026-11-25T12:15:58.439Z"
   }
 }
