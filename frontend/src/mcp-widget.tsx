@@ -31,6 +31,7 @@ import type {
   NodeDetails,
   PrevalenceBreakdown,
 } from './types/inspector'
+import { isRecord } from './utils/typeGuards'
 
 const NODE_LABELS = new Set<NodeLabel>([
   'Pathogen',
@@ -46,10 +47,6 @@ interface WidgetStructuredContent {
   prevalence: Record<string, unknown>
   truncated: boolean
   elapsedMs: number
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function isGraphNode(value: unknown): value is GraphNode {

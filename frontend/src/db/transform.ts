@@ -7,10 +7,7 @@ import type {
   RelateWireRelationship,
 } from '../types/amr'
 import { LABEL_COLORS } from '../types/amr'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isRecord } from '../utils/typeGuards'
 
 function isNodeLabel(value: string): value is NodeLabel {
   return Object.hasOwn(LABEL_COLORS, value)

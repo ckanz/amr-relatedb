@@ -3,6 +3,7 @@ import { DEFAULT_QUERY_FILTERS } from '../types/amr'
 import type { GraphQueryResult } from '../types/graphQuery'
 import type { NodeDetails, PrevalenceBreakdown, PrevalenceBreakdownRow } from '../types/inspector'
 import { queryLimits } from './queryLimits'
+import { toQueryParams } from './queryParams'
 import { runCypher } from './relateClient'
 import { toGraphData } from './transform'
 
@@ -63,14 +64,6 @@ const PATHWAY_ORDER = `ORDER BY (${activePrevalence('r1')}) DESC, p.name ASC, g.
 const SEARCH_RANKING_POOL = 2000
 const HUB_COUNT = 5
 
-function queryFilters(filters: QueryFilters): Record<string, unknown> {
-  return {
-    priorityOnly: filters.priorityOnly,
-    minPrevalence: filters.minPrevalence,
-    includeStrictVariants: filters.includeStrictVariants,
-  }
-}
-
 function graphResult(
   rows: Array<Record<string, unknown>>,
   elapsedMs: number,
@@ -101,7 +94,7 @@ export async function searchSubgraph(
       ${PATHWAY_ORDER}
       LIMIT $limit
     `,
-    { ...queryFilters(filters), term, limit, rankingPool: SEARCH_RANKING_POOL },
+    { ...toQueryParams(filters), term, limit, rankingPool: SEARCH_RANKING_POOL },
   )
 
   return graphResult(result.rows, result.elapsed_ms, limit)
@@ -148,7 +141,7 @@ export async function expandNodeNeighborhood(
       : geneHubNeighborhoodQuery(label)
   const result = await runCypher<Record<string, unknown>>(cypher, {
     id: nodeId,
-    ...queryFilters(filters),
+    ...toQueryParams(filters),
     limit,
   })
 
@@ -159,7 +152,7 @@ export async function getSuperbugHubs(
   filters: QueryFilters = DEFAULT_QUERY_FILTERS,
   limit = queryLimits(filters.maxNodes).hubs,
 ): Promise<GraphQueryResult> {
-  const params = queryFilters(filters)
+  const params = toQueryParams(filters)
   const ranking = await runCypher<PathogenIdRow>(
     `
       ${PATHWAY_MATCH}
@@ -221,7 +214,7 @@ async function harborsCount(
   }
   const where = conditions.length === 0 ? '' : `WHERE ${conditions.join(' AND ')}`
   const params =
-    scope.kind === 'all' ? { id: nodeId } : { id: nodeId, ...queryFilters(scope.filters) }
+    scope.kind === 'all' ? { id: nodeId } : { id: nodeId, ...toQueryParams(scope.filters) }
 
   const result = await runCypher<CountRow>(
     `
@@ -288,7 +281,7 @@ export async function getPrevalenceBreakdown(
     throw new Error('Prevalence breakdown is only available for pathogens and resistance genes')
   }
 
-  const params = { id: nodeId, ...queryFilters(filters) }
+  const params = { id: nodeId, ...toQueryParams(filters) }
   const matchAndFilter = `
     ${LABELED_NODE_MATCH[label]}-[r:HARBORS]-(m)
     WITH n, r, m, ${HARBORS_PATHOGEN} AS p

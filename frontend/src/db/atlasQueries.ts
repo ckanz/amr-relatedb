@@ -1,7 +1,9 @@
 import type { GraphData, QueryFilters, RelateWireNode } from '../types/amr'
 import { DEFAULT_QUERY_FILTERS } from '../types/amr'
+import { toQueryParams } from './queryParams'
 import { expandNodeNeighborhood } from './queries'
 import { runCypher } from './relateClient'
+import { compareIds, compareNames } from './sorting'
 import { mergeGraphData, toGraphData } from './transform'
 
 export type AtlasDimension = 'Pathogen' | 'DrugClass' | 'Mechanism'
@@ -93,28 +95,6 @@ const DIRECTORY_QUERIES: Record<AtlasDimension, string> = {
   `,
 }
 
-function queryFilters(filters: QueryFilters): Record<string, unknown> {
-  return {
-    priorityOnly: filters.priorityOnly,
-    minPrevalence: filters.minPrevalence,
-    includeStrictVariants: filters.includeStrictVariants,
-  }
-}
-
-function compareNames(a: string, b: string): number {
-  const lowerA = a.toLowerCase()
-  const lowerB = b.toLowerCase()
-  if (lowerA < lowerB) return -1
-  if (lowerA > lowerB) return 1
-  return 0
-}
-
-function compareIds(a: string, b: string): number {
-  if (a < b) return -1
-  if (a > b) return 1
-  return 0
-}
-
 function compareHubs(a: AtlasHubSummary, b: AtlasHubSummary, sortBy: AtlasSortKey): number {
   if (sortBy === 'geneCount' && a.geneCount !== b.geneCount) {
     return b.geneCount - a.geneCount
@@ -130,7 +110,7 @@ export async function getAtlasHubSummaries(
   dimension: AtlasDimension,
   filters: QueryFilters,
 ): Promise<AtlasHubSummary[]> {
-  const result = await runCypher<AtlasHubRow>(DIRECTORY_QUERIES[dimension], queryFilters(filters))
+  const result = await runCypher<AtlasHubRow>(DIRECTORY_QUERIES[dimension], toQueryParams(filters))
 
   return result.rows.map((row) => ({
     id: row.id,
@@ -187,7 +167,7 @@ export async function getAtlasDimensionCounts(
       MATCH (m:Mechanism)
       RETURN pathogenCount, drugClassCount, count(m) AS mechanismCount
     `,
-    queryFilters(filters),
+    toQueryParams(filters),
   )
   const counts = result.rows[0]
 

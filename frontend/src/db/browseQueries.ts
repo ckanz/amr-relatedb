@@ -3,9 +3,11 @@ import { DEFAULT_QUERY_FILTERS } from '../types/amr'
 import type { AtlasDimension } from './atlasQueries'
 import { getAtlasHubSummaries } from './atlasQueries'
 import { queryLimits } from './queryLimits'
+import { toQueryParams } from './queryParams'
 import type { GraphQueryResult } from './queries'
 import { expandNodeNeighborhood } from './queries'
 import { runCypher } from './relateClient'
+import { compareIds, compareNames } from './sorting'
 import { mergeGraphData, toGraphData } from './transform'
 
 export type BrowseDimension = AtlasDimension
@@ -29,20 +31,6 @@ interface HubNodeRow {
 
 type PathwayRow = Record<string, unknown> & {
   pathwayGeneId: string
-}
-
-function compareNames(a: string, b: string): number {
-  const lowerA = a.toLowerCase()
-  const lowerB = b.toLowerCase()
-  if (lowerA < lowerB) return -1
-  if (lowerA > lowerB) return 1
-  return 0
-}
-
-function compareIds(a: string, b: string): number {
-  if (a < b) return -1
-  if (a > b) return 1
-  return 0
 }
 
 export async function listBrowseEntities(
@@ -121,9 +109,7 @@ export async function getResistancePathway(
     {
       pathogenId,
       drugClassId,
-      priorityOnly: filters.priorityOnly,
-      minPrevalence: filters.minPrevalence,
-      includeStrictVariants: filters.includeStrictVariants,
+      ...toQueryParams(filters),
       limit,
     },
   )
