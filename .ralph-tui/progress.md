@@ -14,6 +14,7 @@ after each iteration and it's included in prompts for context.
 - **Value-keyed card queries:** When a component receives a filters object, memoize a new query-filter object from its primitive fields and depend on that memoized object plus primitive entity IDs. Equal filter objects then reuse the query effect, while actual value changes re-query. Guard every async completion with an effect-local `active` flag to prevent stale or post-unmount reducer updates.
 - **Keyed pagination resets:** Associate requested page state with a key built from primitive directory controls/filter values, deriving page 1 on a key mismatch. Render the query-returned clamped page without writing it back to requested state, so clamping does not trigger a redundant directory request.
 - **Mode-preserving view switches:** Keep filters, theme, and active query in the parent while conditionally rendering only the mode-specific workspace. Route sidebar presets and navbar searches through one query callback that also selects Canvas, so every query activation follows the same handoff path.
+- **Query-driven inspector focus:** When a resolved query must select a node, dispatch `replaceGraph(result.data)` and then `setSelectedNodeId(...)` once in the existing active-flag-guarded success handler. Depend on the stable setter, not `selectedNodeId`, so selection does not retrigger the query or create a render loop.
 
 ---
 
@@ -87,4 +88,16 @@ after each iteration and it's included in prompts for context.
 - **Learnings:**
   - Needle Tabs provide the required segmented-control semantics without a tab panel for this navigation-only use; `aria-selected` and `aria-disabled` are reliable plain-matcher test targets.
   - A single mode-aware query callback keeps preset/search behavior consistent while leaving filters and theme untouched by workspace switching.
+---
+
+## 2026-11-25 - US-007
+- Added the `hub` `ActiveQuery` variant and routed it through `getFullHubSubgraph(hubId, dimension, filters, 100)`, wrapping its `GraphData` in the standard `{ data, truncated, elapsedMs }` result with wall-clock elapsed timing.
+- Moved/exported `getActiveViewTitle` from `queryPresets.ts` and added the `Hub: {hubName}` title while preserving search/preset behavior and the default query.
+- Wired Atlas card selection through the common query callback to set the hub query and return to Canvas. The existing guarded query effect now selects the hub immediately after replacing the graph, including for node-only results, without depending on selection or view mode.
+- Added offline hub execution/title coverage using a node-only graph fixture, verifying arguments, result shape, truncation, and elapsed time.
+- Files changed: `frontend/src/queryPresets.ts`, `frontend/src/App.tsx`, `frontend/src/__tests__/queryPresets.test.ts`, `.ralph-tui/progress.md`.
+- Verified from `frontend/`: `npm run typecheck`, `npm run lint`, `npm test` (17 files / 126 tests), and `npm run build` all pass.
+- **Learnings:**
+  - Selecting the hub in the existing query promise success handler preserves reducer ordering (`replace` then `select`) and avoids a selection-driven effect loop; filter changes naturally re-run the same hub query.
+  - View mode is deliberately absent from the query effect dependencies, so Atlas/Canvas switches alone do not re-query or alter graph selection.
 ---

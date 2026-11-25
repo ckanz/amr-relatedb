@@ -1,3 +1,4 @@
+import { getFullHubSubgraph, type AtlasDimension } from './db/atlasQueries'
 import {
   expandNodeNeighborhood,
   getSuperbugHubs,
@@ -22,18 +23,29 @@ export type PresetId = (typeof PRESET_QUERIES)[number]['id']
 export type ActiveQuery =
   | { type: 'search'; term: string }
   | { type: 'preset'; presetId: PresetId }
+  | { type: 'hub'; hubId: string; hubName: string; dimension: AtlasDimension }
 
 export const DEFAULT_ACTIVE_QUERY: ActiveQuery = {
   type: 'preset',
   presetId: 'superbug-hubs',
 }
 
-export function executeActiveQuery(
+export async function executeActiveQuery(
   query: ActiveQuery,
   filters: QueryFilters,
 ): Promise<GraphQueryResult> {
   if (query.type === 'search') {
     return searchSubgraph(query.term, filters)
+  }
+
+  if (query.type === 'hub') {
+    const startedAt = performance.now()
+    const data = await getFullHubSubgraph(query.hubId, query.dimension, filters, 100)
+    return {
+      data,
+      truncated: data.rels.length === 100,
+      elapsedMs: performance.now() - startedAt,
+    }
   }
 
   switch (query.presetId) {
@@ -44,4 +56,15 @@ export function executeActiveQuery(
     case 'efflux-pumps':
       return expandNodeNeighborhood('mech_antibiotic_efflux', 'Mechanism', filters)
   }
+}
+
+export function getActiveViewTitle(query: ActiveQuery): string {
+  if (query.type === 'search') {
+    return `Search: ${query.term}`
+  }
+  if (query.type === 'hub') {
+    return `Hub: ${query.hubName}`
+  }
+
+  return PRESET_QUERIES.find((preset) => preset.id === query.presetId)?.label ?? 'Graph view'
 }

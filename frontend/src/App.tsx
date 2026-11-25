@@ -9,6 +9,7 @@ import GraphCanvas from './components/GraphCanvas'
 import InspectorDrawer from './components/InspectorDrawer'
 import LoadingOverlay from './components/LoadingOverlay'
 import TopNavBar, { type AppTheme, type ViewMode } from './components/TopNavBar'
+import type { AtlasHubSummary } from './db/atlasQueries'
 import { hydrateDatabase, loadSeed } from './db/seedLoader'
 import { configureRelateInit, onEngineReset } from './db/relateClient'
 import {
@@ -22,7 +23,7 @@ import { useNodeExpansion } from './hooks/useNodeExpansion'
 import {
   DEFAULT_ACTIVE_QUERY,
   executeActiveQuery,
-  PRESET_QUERIES,
+  getActiveViewTitle,
   type ActiveQuery,
 } from './queryPresets'
 import { DEFAULT_QUERY_FILTERS, type AmrSeed, type QueryFilters } from './types/amr'
@@ -90,14 +91,6 @@ function getStoredTheme(): AppTheme {
   } catch {
     return 'light'
   }
-}
-
-function getActiveViewTitle(query: ActiveQuery): string {
-  if (query.type === 'search') {
-    return `Search: ${query.term}`
-  }
-
-  return PRESET_QUERIES.find((preset) => preset.id === query.presetId)?.label ?? 'Graph view'
 }
 
 function App() {
@@ -198,6 +191,7 @@ function App() {
   }, [handleEngineReset, startHydration])
 
   const replaceGraph = graphState.replace
+  const setSelectedNodeId = graphState.setSelectedNodeId
 
   useEffect(() => {
     if (status !== 'ready') {
@@ -211,6 +205,9 @@ function App() {
       .then((result) => {
         if (active) {
           replaceGraph(result.data)
+          if (activeQuery.type === 'hub') {
+            setSelectedNodeId(activeQuery.hubId)
+          }
           dispatchQueryUi({
             type: 'success',
             elapsedMs: result.elapsedMs,
@@ -230,7 +227,7 @@ function App() {
     return () => {
       active = false
     }
-  }, [activeQuery, filters, replaceGraph, status])
+  }, [activeQuery, filters, replaceGraph, setSelectedNodeId, status])
 
   const handleThemeChange = useCallback((nextTheme: AppTheme) => {
     setTheme(nextTheme)
@@ -246,9 +243,17 @@ function App() {
     setViewMode('canvas')
   }, [])
 
-  const handleSelectHub = useCallback(() => {
-    setViewMode('canvas')
-  }, [])
+  const handleSelectHub = useCallback(
+    (summary: AtlasHubSummary) => {
+      handleQueryChange({
+        type: 'hub',
+        hubId: summary.id,
+        hubName: summary.name,
+        dimension: summary.label,
+      })
+    },
+    [handleQueryChange],
+  )
 
   const recordQueryElapsed = useCallback((queryElapsedMs: number) => {
     dispatchQueryUi({ type: 'recordElapsed', elapsedMs: queryElapsedMs })

@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_ACTIVE_QUERY,
   executeActiveQuery,
+  getActiveViewTitle,
   PRESET_QUERIES,
 } from '../queryPresets'
-import { DEFAULT_QUERY_FILTERS } from '../types/amr'
+import { DEFAULT_QUERY_FILTERS, type GraphData } from '../types/amr'
 
 const queryMocks = vi.hoisted(() => ({
   searchSubgraph: vi.fn(),
@@ -13,6 +14,12 @@ const queryMocks = vi.hoisted(() => ({
 }))
 
 vi.mock('../db/queries', () => queryMocks)
+
+const atlasQueryMocks = vi.hoisted(() => ({
+  getFullHubSubgraph: vi.fn(),
+}))
+
+vi.mock('../db/atlasQueries', () => atlasQueryMocks)
 
 describe('active explorer queries', () => {
   beforeEach(() => {
@@ -59,5 +66,41 @@ describe('active explorer queries', () => {
       'Mechanism',
       filters,
     )
+  })
+
+  it('executes a hub query with the standard result shape and hub title', async () => {
+    const data: GraphData = {
+      nodes: [
+        {
+          id: 'path_klebsiella_pneumoniae',
+          label: 'Pathogen',
+          properties: { name: 'Klebsiella pneumoniae' },
+        },
+      ],
+      rels: [],
+    }
+    atlasQueryMocks.getFullHubSubgraph.mockResolvedValue(data)
+    const query = {
+      type: 'hub',
+      hubId: 'path_klebsiella_pneumoniae',
+      hubName: 'Klebsiella pneumoniae',
+      dimension: 'Pathogen',
+    } as const
+
+    const result = await executeActiveQuery(query, DEFAULT_QUERY_FILTERS)
+
+    expect(atlasQueryMocks.getFullHubSubgraph).toHaveBeenCalledWith(
+      query.hubId,
+      query.dimension,
+      DEFAULT_QUERY_FILTERS,
+      100,
+    )
+    expect(result).toEqual({
+      data,
+      truncated: false,
+      elapsedMs: expect.any(Number),
+    })
+    expect(result.elapsedMs).toBeGreaterThanOrEqual(0)
+    expect(getActiveViewTitle(query)).toBe('Hub: Klebsiella pneumoniae')
   })
 })
