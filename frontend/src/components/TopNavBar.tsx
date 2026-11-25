@@ -6,6 +6,7 @@ import {
   IconButton,
   ReadOnlyTag,
   StatusIndicator,
+  Tabs,
   TextInput,
   Typography,
 } from '@neo4j-ndl/react'
@@ -20,16 +21,19 @@ import { type ActiveQuery } from '../queryPresets'
 const SEARCH_DEBOUNCE_MS = 350
 
 export type AppTheme = 'light' | 'dark'
+export type ViewMode = 'canvas' | 'atlas'
 
-interface TopNavBarProps {
+export interface TopNavBarProps {
   disabled: boolean
   elapsedMs: number | null
   isQuerying: boolean
   queryError: string | null
   noResults: boolean
   theme: AppTheme
+  viewMode: ViewMode
   onQueryChange: (query: ActiveQuery) => void
   onThemeChange: (theme: AppTheme) => void
+  onViewModeChange: (viewMode: ViewMode) => void
   onDismissQueryError: () => void
 }
 
@@ -40,8 +44,10 @@ export function TopNavBar({
   queryError,
   noResults,
   theme,
+  viewMode,
   onQueryChange,
   onThemeChange,
+  onViewModeChange,
   onDismissQueryError,
 }: TopNavBarProps) {
   const [searchInput, setSearchInput] = useState('')
@@ -103,6 +109,21 @@ export function TopNavBar({
               </Typography>
             </Flex>
           </Flex>
+          <Tabs<ViewMode>
+            value={viewMode}
+            onChange={onViewModeChange}
+            size="small"
+            onBackground="default"
+            className="top-nav-view-switcher"
+            htmlAttributes={{ 'aria-label': 'Explorer view' }}
+          >
+            <Tabs.Tab id="canvas" isDisabled={disabled}>
+              Canvas
+            </Tabs.Tab>
+            <Tabs.Tab id="atlas" isDisabled={disabled}>
+              Atlas
+            </Tabs.Tab>
+          </Tabs>
           <div className="top-nav-search">
             <TextInput
               placeholder="Search pathogens, resistance genes, or drug classes…"

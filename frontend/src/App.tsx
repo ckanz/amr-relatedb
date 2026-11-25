@@ -3,11 +3,12 @@ import { Banner, FilledButton, Flex, ReadOnlyTag, Typography } from '@neo4j-ndl/
 import init from '@relate/relate-wasm'
 import wasmUrl from '@relate/relate-wasm/relate_bg.wasm?url'
 import './App.css'
+import AtlasView from './components/AtlasView'
 import ExplorerSidebar from './components/ExplorerSidebar'
 import GraphCanvas from './components/GraphCanvas'
 import InspectorDrawer from './components/InspectorDrawer'
 import LoadingOverlay from './components/LoadingOverlay'
-import TopNavBar, { type AppTheme } from './components/TopNavBar'
+import TopNavBar, { type AppTheme, type ViewMode } from './components/TopNavBar'
 import { hydrateDatabase, loadSeed } from './db/seedLoader'
 import { configureRelateInit, onEngineReset } from './db/relateClient'
 import {
@@ -107,6 +108,7 @@ function App() {
   const [activeQuery, setActiveQuery] = useState<ActiveQuery>(DEFAULT_ACTIVE_QUERY)
   const [queryUi, dispatchQueryUi] = useReducer(queryUiReducer, INITIAL_QUERY_UI)
   const [theme, setTheme] = useState<AppTheme>(getStoredTheme)
+  const [viewMode, setViewMode] = useState<ViewMode>('canvas')
   const graphState = useGraphState()
 
   const mountedRef = useRef(false)
@@ -239,6 +241,15 @@ function App() {
     }
   }, [])
 
+  const handleQueryChange = useCallback((query: ActiveQuery) => {
+    setActiveQuery(query)
+    setViewMode('canvas')
+  }, [])
+
+  const handleSelectHub = useCallback(() => {
+    setViewMode('canvas')
+  }, [])
+
   const recordQueryElapsed = useCallback((queryElapsedMs: number) => {
     dispatchQueryUi({ type: 'recordElapsed', elapsedMs: queryElapsedMs })
   }, [])
@@ -253,8 +264,10 @@ function App() {
         queryError={queryUi.error}
         noResults={queryUi.noResults}
         theme={theme}
-        onQueryChange={setActiveQuery}
+        viewMode={viewMode}
+        onQueryChange={handleQueryChange}
         onThemeChange={handleThemeChange}
+        onViewModeChange={setViewMode}
         onDismissQueryError={() => dispatchQueryUi({ type: 'dismissError' })}
       />
       <div className="app-workspace">
@@ -262,7 +275,7 @@ function App() {
           filters={filters}
           disabled={status !== 'ready'}
           activeQuery={activeQuery}
-          onQueryChange={setActiveQuery}
+          onQueryChange={handleQueryChange}
           onFiltersChange={setFilters}
         />
         <main className="app-main">
@@ -279,26 +292,38 @@ function App() {
                 CURRENT VIEW
               </Typography>
               <Typography as="h2" variant="title-3">
-                {getActiveViewTitle(activeQuery)}
+                {viewMode === 'atlas' ? 'Atlas' : getActiveViewTitle(activeQuery)}
               </Typography>
               <Typography variant="body-small" className="workspace-description">
-                Select a node to inspect it. Double-click to reveal its neighborhood.
+                {viewMode === 'atlas'
+                  ? 'Browse and compare resistance hubs across the CARD knowledge graph.'
+                  : 'Select a node to inspect it. Double-click to reveal its neighborhood.'}
               </Typography>
             </Flex>
-            <Flex flexDirection="row" alignItems="center" gap="8" className="workspace-summary">
-              <ReadOnlyTag size="small">{graphState.nodes.size} nodes</ReadOnlyTag>
-              <ReadOnlyTag size="small">{graphState.relationships.size} relationships</ReadOnlyTag>
-            </Flex>
+            {viewMode === 'canvas' && (
+              <Flex flexDirection="row" alignItems="center" gap="8" className="workspace-summary">
+                <ReadOnlyTag size="small">{graphState.nodes.size} nodes</ReadOnlyTag>
+                <ReadOnlyTag size="small">{graphState.relationships.size} relationships</ReadOnlyTag>
+              </Flex>
+            )}
           </Flex>
-          <section className="app-canvas-region">
-            <GraphCanvas
+          {viewMode === 'atlas' ? (
+            <AtlasView
               filters={filters}
               isReady={status === 'ready'}
-              graphState={graphState}
-              expansion={expansion}
+              onSelectHub={handleSelectHub}
             />
-            <InspectorDrawer filters={filters} graphState={graphState} expansion={expansion} />
-          </section>
+          ) : (
+            <section className="app-canvas-region">
+              <GraphCanvas
+                filters={filters}
+                isReady={status === 'ready'}
+                graphState={graphState}
+                expansion={expansion}
+              />
+              <InspectorDrawer filters={filters} graphState={graphState} expansion={expansion} />
+            </section>
+          )}
         </main>
       </div>
       {status === 'loading' && <LoadingOverlay stage={progress.stage} pct={progress.pct} />}

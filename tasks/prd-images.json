@@ -190,7 +190,7 @@
         "`npm run build` passes (from frontend/)"
       ],
       "priority": 6,
-      "passes": false,
+      "passes": true,
       "labels": [
         "ui",
         "integration"
@@ -199,7 +199,8 @@
       "dependsOn": [
         "US-002",
         "US-005"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-007",
@@ -278,6 +279,6 @@
     }
   ],
   "metadata": {
-    "updatedAt": "2026-11-25T08:29:55.304Z"
+    "updatedAt": "2026-11-25T08:33:56.164Z"
   }
 }

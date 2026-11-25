@@ -48,6 +48,10 @@
   color: var(--theme-color-neutral-text-weak);
 }
 
+.top-nav-view-switcher {
+  flex: 0 0 auto;
+}
+
 .top-nav-search {
   flex: 1 1 24rem;
   width: 100%;

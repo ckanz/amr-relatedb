@@ -13,6 +13,7 @@ after each iteration and it's included in prompts for context.
 - **Zero-preserving hub aggregates:** In Relate Cypher, use `OPTIONAL MATCH ... WHERE ...` followed by `WITH hub, count(DISTINCT g)` and `count(DISTINCT CASE WHEN ... THEN g END)` to retain hubs with no matching edges while counting filtered genes and subsets. For hub-centered graphs, fetch the hub separately and use `mergeGraphData(hub, neighborhood.data)` so node-only results work and entities stay deduplicated.
 - **Value-keyed card queries:** When a component receives a filters object, memoize a new query-filter object from its primitive fields and depend on that memoized object plus primitive entity IDs. Equal filter objects then reuse the query effect, while actual value changes re-query. Guard every async completion with an effect-local `active` flag to prevent stale or post-unmount reducer updates.
 - **Keyed pagination resets:** Associate requested page state with a key built from primitive directory controls/filter values, deriving page 1 on a key mismatch. Render the query-returned clamped page without writing it back to requested state, so clamping does not trigger a redundant directory request.
+- **Mode-preserving view switches:** Keep filters, theme, and active query in the parent while conditionally rendering only the mode-specific workspace. Route sidebar presets and navbar searches through one query callback that also selects Canvas, so every query activation follows the same handoff path.
 
 ---
 
@@ -74,4 +75,16 @@ after each iteration and it's included in prompts for context.
   - NDL Tabs call `Element.prototype.scrollTo` when a tab is selected; jsdom needs an element-level stub in addition to `window.scrollTo` to avoid asynchronous uncaught errors.
   - Keeping the requested page separate from the response's clamped page lets footer controls use the clamped value without feeding it back into the query effect and causing a second request.
   - Needle `Select` options are practical to exercise with real `user-event` interactions via their combobox and option roles; only the debounce test needs fake timers and `fireEvent`.
+---
+
+## 2026-11-25 - US-006
+- Added a controlled Canvas/Atlas Needle Tabs switcher to `TopNavBar`, with accessible labels, active/disabled states, and view-mode callbacks.
+- Added App-owned `viewMode` state defaulting to Canvas. Atlas mode renders `AtlasView` with shared filters/readiness and a Canvas handoff callback, an Atlas heading/description, and no Canvas counts, graph, or inspector; the sidebar and theme wrapper remain shared.
+- Routed sidebar preset and navbar search activation through a common callback that applies the query and returns to Canvas.
+- Added four offline jsdom tests covering switcher labels, both active states, both callback values, and disabled behavior.
+- Files changed: `frontend/src/App.tsx`, `frontend/src/components/TopNavBar.tsx`, `frontend/src/components/__tests__/TopNavBar.test.tsx`, `frontend/src/App.css`, `.ralph-tui/progress.md`.
+- Verified from `frontend/`: `npm run typecheck`, `npm run lint`, `npm test` (17 files / 125 tests), and `npm run build` all pass.
+- **Learnings:**
+  - Needle Tabs provide the required segmented-control semantics without a tab panel for this navigation-only use; `aria-selected` and `aria-disabled` are reliable plain-matcher test targets.
+  - A single mode-aware query callback keeps preset/search behavior consistent while leaving filters and theme untouched by workspace switching.
 ---
