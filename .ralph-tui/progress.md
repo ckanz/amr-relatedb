@@ -8,6 +8,7 @@ after each iteration and it's included in prompts for context.
 - Query budget defaults belong in optional trailing `limit` parameters using `queryLimits(filters.maxNodes)`, so explicit limits still override the selected tier.
 - Cypher parameter mappers explicitly allowlist filter fields; UI-only options such as `maxNodes` and graph display options must not be added to query parameters.
 - Reuse exported aggregate helpers across views, then apply view-specific zero-row exclusion and ordering in memory so the underlying Cypher cannot drift.
+- Component tests opt into jsdom per file with a `// @vitest-environment jsdom` docblock and a side-effect import of `../../test/setupDom`; the global Vitest environment stays `node` for the WASM/Relate suites.
 
 ---
 
@@ -33,4 +34,15 @@ after each iteration and it's included in prompts for context.
   - Pathway truncation must be based on the pre-mechanism pathway set, not returned row count, because `OPTIONAL MATCH` can multiply rows for genes with multiple mechanisms.
   - Returning the selected gene id alongside graph entities allows truncation to count unique pathway genes without affecting graph transformation.
   - Real-seed Browse timings in the verification run were Pathogen 13.8 ms, DrugClass 123.4 ms, and Mechanism 56.2 ms.
+---
+
+## 2026-11-25 - US-003
+- Extended the existing jsdom setup with an `HTMLElement.prototype.scrollIntoView` stub while preserving all Atlas-era browser stubs.
+- Updated the smoke component test to render a Needle `SegmentedControl` plus a button, verify both are in the document, and exercise their interactions.
+- Confirmed the jsdom/RTL devDependencies and lockfile are unchanged, Vitest's global environment remains `node`, and existing tests need no edits.
+- Files changed: `frontend/src/test/setupDom.ts`, `frontend/src/components/__tests__/componentSmoke.test.tsx`, `.ralph-tui/progress.md`.
+- **Learnings:**
+  - Needle `SegmentedControl.Item` uses `aria-label` from `description` when present; otherwise its accessible name comes from its text children, so role queries can target segment text directly.
+  - The `SegmentedControl` parent has no disabled prop in the installed Needle API; disabled state belongs on each `SegmentedControl.Item`.
+  - jsdom lacks `scrollIntoView`, so components that focus or reveal elements need the prototype stub in addition to the existing scroll stubs.
 ---

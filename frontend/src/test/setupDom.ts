@@ -74,6 +74,7 @@ if (typeof window !== 'undefined') {
   // jsdom does not implement viewport or element scrolling used by NDL.
   window.scrollTo = () => {}
   Element.prototype.scrollTo = () => {}
+  HTMLElement.prototype.scrollIntoView = () => {}
 }
 
 export {}
