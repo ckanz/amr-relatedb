@@ -10,6 +10,7 @@ after each iteration and it's included in prompts for context.
 - **Byte-identical assertions:** When refactoring object builders, assert both `toEqual(expected)` and `JSON.stringify(actual) === JSON.stringify(expected)` so key insertion order is preserved.
 - **Component-local legend:** `GraphLegend` and its `NODE_LABELS` list intentionally stay in `GraphCanvas.tsx`; only colors/converters move to the shared module.
 - **jsdom component tests:** Keep Vitest's global environment `node`. Component tests start with `// @vitest-environment jsdom`, then `import '../../test/setupDom'` for browser stubs (`matchMedia`, `ResizeObserver`, `IntersectionObserver`, `scrollTo`). Import `cleanup` and call `afterEach(cleanup)` explicitly because Vitest globals are off, so RTL auto-cleanup does not register. Avoid needing `@testing-library/jest-dom` by asserting with plain matchers (`document.body.contains(...)`).
+- **Zero-preserving hub aggregates:** In Relate Cypher, use `OPTIONAL MATCH ... WHERE ...` followed by `WITH hub, count(DISTINCT g)` and `count(DISTINCT CASE WHEN ... THEN g END)` to retain hubs with no matching edges while counting filtered genes and subsets. For hub-centered graphs, fetch the hub separately and use `mergeGraphData(hub, neighborhood.data)` so node-only results work and entities stay deduplicated.
 
 ---
 
@@ -35,4 +36,15 @@ after each iteration and it's included in prompts for context.
   - `setupDom.ts` can assign the browser stubs at module import time because Vitest creates the jsdom environment before loading test modules.
   - RTL's automatic cleanup only registers when a global `afterEach` exists. With Vitest globals disabled, tests must import `cleanup` and call `afterEach(cleanup)` themselves.
   - `@testing-library/jest-dom` was intentionally not added; the smoke test uses plain assertions so no extra matcher setup is required.
+---
+
+## 2026-11-25 - US-003
+- Added `frontend/src/db/atlasQueries.ts` with Atlas directory types, filter-aware Pathogen/DrugClass/Mechanism summaries, deterministic sorting and pagination, one-query dimension counts, and bounded card/full hub graphs with guaranteed hub nodes and deduplicated `GraphData`.
+- Directory aggregates use active perfect/strict prevalence and active plasmid percentages, distinct gene counts, priority-aware pathogen contributions, one-decimal plasmid shares, trimmed case-insensitive name filtering, and clamped empty/non-empty pages.
+- Added `frontend/src/db/__tests__/atlasQueries.test.ts` with 18 offline tests covering all dimensions, filters, strict variants, plasmid counts/shares, all sort keys, filter text, pagination/clamping, dimension counts, node details agreement, bounded/deduplicated graphs, and zero-edge graphs. A configured full-seed run logged `Atlas Pathogen directory elapsed_ms: 12.0` without a wall-clock assertion.
+- Verified from `frontend/`: `npm run typecheck`, `npm run lint`, `npm test` (14 files / 99 tests), and `npm run build` all pass.
+- **Learnings:**
+  - Relate supports filtered `OPTIONAL MATCH` plus `count(DISTINCT CASE WHEN ... THEN g END)`, which preserves zero-count hubs and avoids per-hub count requests.
+  - Fetching the hub node independently and merging it with `expandNodeNeighborhood` guarantees node-only graphs under restrictive filters while preserving relationship bounds and deduplication.
+  - Case-insensitive name comparisons should fall directly back to ID comparison when folded names tie, avoiding an extra case-sensitive name ordering between the specified keys.
 ---
