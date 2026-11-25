@@ -386,8 +386,10 @@
   position: absolute;
   inset: 0;
   display: block;
-  width: 100%;
-  height: 100%;
+  /* StaticPictureWrapper sets the dimensions inline; override them so the
+     image fills the responsive thumbnail box rather than being clipped. */
+  width: 100% !important;
+  height: 100% !important;
   object-fit: contain;
 }
 
