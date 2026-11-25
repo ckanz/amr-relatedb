@@ -1,5 +1,10 @@
 import { getFullHubSubgraph, type AtlasDimension } from './db/atlasQueries'
-import { getHubSubgraph, type BrowseDimension } from './db/browseQueries'
+import {
+  getHubSubgraph,
+  getResistancePathway,
+  type BrowseDimension,
+  type PathwayQueryResult,
+} from './db/browseQueries'
 import {
   expandNodeNeighborhood,
   getSuperbugHubs,
@@ -26,16 +31,31 @@ export type ActiveQuery =
   | { type: 'preset'; presetId: PresetId }
   | { type: 'hub'; hubId: string; hubName: string; dimension: AtlasDimension }
   | { type: 'browseHub'; nodeId: string; label: BrowseDimension; name: string }
+  | {
+      type: 'pathway'
+      pathogenId: string
+      drugClassId: string
+      pathogenName: string
+      drugClassName: string
+    }
 
 export const DEFAULT_ACTIVE_QUERY: ActiveQuery = {
   type: 'preset',
   presetId: 'superbug-hubs',
 }
 
+export function executeActiveQuery(
+  query: Extract<ActiveQuery, { type: 'pathway' }>,
+  filters: QueryFilters,
+): Promise<PathwayQueryResult>
+export function executeActiveQuery(
+  query: ActiveQuery,
+  filters: QueryFilters,
+): Promise<GraphQueryResult | PathwayQueryResult>
 export async function executeActiveQuery(
   query: ActiveQuery,
   filters: QueryFilters,
-): Promise<GraphQueryResult> {
+): Promise<GraphQueryResult | PathwayQueryResult> {
   if (query.type === 'search') {
     return searchSubgraph(query.term, filters)
   }
@@ -52,6 +72,10 @@ export async function executeActiveQuery(
 
   if (query.type === 'browseHub') {
     return getHubSubgraph(query.nodeId, query.label, filters)
+  }
+
+  if (query.type === 'pathway') {
+    return getResistancePathway(query.pathogenId, query.drugClassId, filters)
   }
 
   switch (query.presetId) {
@@ -73,6 +97,9 @@ export function getActiveViewTitle(query: ActiveQuery): string {
   }
   if (query.type === 'browseHub') {
     return `Hub: ${query.name}`
+  }
+  if (query.type === 'pathway') {
+    return `Pathway: ${query.pathogenName} → ${query.drugClassName}`
   }
 
   return PRESET_QUERIES.find((preset) => preset.id === query.presetId)?.label ?? 'Graph view'

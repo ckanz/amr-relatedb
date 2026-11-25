@@ -50,11 +50,12 @@ interface QueryUiState {
   isQuerying: boolean
   error: string | null
   noResults: boolean
+  pathwayFound: boolean | null
 }
 
 type QueryUiAction =
   | { type: 'start' }
-  | { type: 'success'; elapsedMs: number; noResults: boolean }
+  | { type: 'success'; elapsedMs: number; noResults: boolean; pathwayFound: boolean | null }
   | { type: 'failure'; message: string }
   | { type: 'dismissError' }
   | { type: 'recordElapsed'; elapsedMs: number }
@@ -64,18 +65,20 @@ const INITIAL_QUERY_UI: QueryUiState = {
   isQuerying: false,
   error: null,
   noResults: false,
+  pathwayFound: null,
 }
 
 function queryUiReducer(state: QueryUiState, action: QueryUiAction): QueryUiState {
   switch (action.type) {
     case 'start':
-      return { ...state, isQuerying: true, error: null, noResults: false }
+      return { ...state, isQuerying: true, error: null, noResults: false, pathwayFound: null }
     case 'success':
       return {
         elapsedMs: action.elapsedMs,
         isQuerying: false,
         error: null,
         noResults: action.noResults,
+        pathwayFound: action.pathwayFound,
       }
     case 'failure':
       return { ...state, isQuerying: false, error: action.message, noResults: false }
@@ -230,6 +233,10 @@ function App() {
             type: 'success',
             elapsedMs: result.elapsedMs,
             noResults: result.data.nodes.length === 0,
+            pathwayFound:
+              activeQuery.type === 'pathway' && 'pathwayFound' in result
+                ? result.pathwayFound
+                : null,
           })
         }
       })
@@ -258,11 +265,14 @@ function App() {
 
   const handleQueryChange = useCallback(
     (query: ActiveQuery) => {
-      setActiveQuery(query)
-      setViewMode('canvas')
-      if (query.type === 'browseHub' && !layoutPinned) {
+      if (query.type === 'pathway') {
+        setLayoutMode('hierarchical')
+        setLayoutPinned(true)
+      } else if (query.type === 'browseHub' && !layoutPinned) {
         setLayoutMode('circular')
       }
+      setActiveQuery(query)
+      setViewMode('canvas')
     },
     [layoutPinned],
   )
@@ -288,6 +298,17 @@ function App() {
     dispatchQueryUi({ type: 'recordElapsed', elapsedMs: queryElapsedMs })
   }, [])
   const expansion = useNodeExpansion(graphState, filters, recordQueryElapsed)
+  const pathwaySummary =
+    queryUi.pathwayFound === true && activeQuery.type === 'pathway'
+      ? {
+          resistanceGenes: Array.from(graphState.nodes.values()).filter(
+            (node) => node.label === 'ResistanceGene',
+          ).length,
+          mechanisms: Array.from(graphState.nodes.values()).filter(
+            (node) => node.label === 'Mechanism',
+          ).length,
+        }
+      : null
 
   return (
     <div className={`app-shell ndl-theme-${theme}`}>
@@ -310,6 +331,8 @@ function App() {
           disabled={status !== 'ready'}
           activeQuery={activeQuery}
           displayOptions={displayOptions}
+          pathwayFound={queryUi.pathwayFound}
+          pathwaySummary={pathwaySummary}
           onQueryChange={handleQueryChange}
           onFiltersChange={setFilters}
           onDisplayOptionsChange={setDisplayOptions}

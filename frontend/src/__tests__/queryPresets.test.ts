@@ -23,6 +23,7 @@ vi.mock('../db/atlasQueries', () => atlasQueryMocks)
 
 const browseQueryMocks = vi.hoisted(() => ({
   getHubSubgraph: vi.fn(),
+  getResistancePathway: vi.fn(),
 }))
 
 vi.mock('../db/browseQueries', () => browseQueryMocks)
@@ -99,6 +100,36 @@ describe('active explorer queries', () => {
     expect(result).toBe(expectedResult)
     expect(getActiveViewTitle(query)).toBe('Hub: antibiotic efflux')
     expect(atlasQueryMocks.getFullHubSubgraph).not.toHaveBeenCalled()
+  })
+
+  it('routes a pathway through the resistance query and preserves its result and title', async () => {
+    const expectedResult = {
+      data: { nodes: [], rels: [] },
+      truncated: false,
+      elapsedMs: 3.5,
+      pathwayFound: false,
+    }
+    browseQueryMocks.getResistancePathway.mockResolvedValue(expectedResult)
+    const filters = { ...DEFAULT_QUERY_FILTERS, minPrevalence: 5 }
+    const query = {
+      type: 'pathway',
+      pathogenId: 'path_klebsiella_pneumoniae',
+      drugClassId: 'drug_carbapenem',
+      pathogenName: 'Klebsiella pneumoniae',
+      drugClassName: 'carbapenem',
+    } as const
+
+    const result = await executeActiveQuery(query, filters)
+
+    expect(browseQueryMocks.getResistancePathway).toHaveBeenCalledExactlyOnceWith(
+      query.pathogenId,
+      query.drugClassId,
+      filters,
+    )
+    expect(result).toBe(expectedResult)
+    expect(getActiveViewTitle(query)).toBe(
+      'Pathway: Klebsiella pneumoniae → carbapenem',
+    )
   })
 
   it('executes a hub query with the standard result shape and hub title', async () => {

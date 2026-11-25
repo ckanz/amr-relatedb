@@ -27,6 +27,10 @@ import {
   type QueryFilters,
 } from '../types/amr'
 import EntityBrowserPanel from './EntityBrowserPanel'
+import PathwayFinderPanel, {
+  type PathwaySelection,
+  type PathwaySummary,
+} from './PathwayFinderPanel'
 
 const PREVALENCE_OPTIONS = MIN_PREVALENCE_OPTIONS.map((value) => ({
   value,
@@ -40,7 +44,7 @@ const MAX_NODES_SELECT_OPTIONS = MAX_NODES_OPTIONS.map((value) => ({
 
 type PrevalenceOption = (typeof PREVALENCE_OPTIONS)[number]
 type MaxNodesSelectOption = (typeof MAX_NODES_SELECT_OPTIONS)[number]
-type SidebarMode = 'presets' | 'browse'
+type SidebarMode = 'presets' | 'browse' | 'pathway'
 
 const PRESET_DETAILS: Record<
   PresetId,
@@ -65,6 +69,8 @@ export interface ExplorerSidebarProps {
   disabled: boolean
   activeQuery: ActiveQuery
   displayOptions: GraphDisplayOptions
+  pathwayFound: boolean | null
+  pathwaySummary?: PathwaySummary | null
   onQueryChange: (query: ActiveQuery) => void
   onFiltersChange: (filters: QueryFilters) => void
   onDisplayOptionsChange: (options: GraphDisplayOptions) => void
@@ -75,6 +81,8 @@ export function ExplorerSidebar({
   disabled,
   activeQuery,
   displayOptions,
+  pathwayFound,
+  pathwaySummary = null,
   onQueryChange,
   onFiltersChange,
   onDisplayOptionsChange,
@@ -94,6 +102,12 @@ export function ExplorerSidebar({
         label: entity.label,
         name: entity.name,
       })
+    },
+    [onQueryChange],
+  )
+  const handleTracePathway = useCallback(
+    (selection: PathwaySelection) => {
+      onQueryChange({ type: 'pathway', ...selection })
     },
     [onQueryChange],
   )
@@ -124,6 +138,9 @@ export function ExplorerSidebar({
             </Tabs.Tab>
             <Tabs.Tab id="browse" isDisabled={disabled}>
               Browse
+            </Tabs.Tab>
+            <Tabs.Tab id="pathway" isDisabled={disabled}>
+              Pathway
             </Tabs.Tab>
           </Tabs>
           <Tabs.TabPanel value={mode} tabId="presets" className="sidebar-mode-panel">
@@ -177,6 +194,16 @@ export function ExplorerSidebar({
               filters={filters}
               disabled={disabled}
               onSelectEntity={handleSelectEntity}
+            />
+          </Tabs.TabPanel>
+          <Tabs.TabPanel value={mode} tabId="pathway" className="sidebar-mode-panel">
+            <PathwayFinderPanel
+              filters={filters}
+              disabled={disabled}
+              activeQuery={activeQuery}
+              pathwayFound={pathwayFound}
+              pathwaySummary={pathwaySummary}
+              onTracePathway={handleTracePathway}
             />
           </Tabs.TabPanel>
         </Flex>

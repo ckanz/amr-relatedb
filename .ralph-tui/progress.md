@@ -11,6 +11,7 @@ after each iteration and it's included in prompts for context.
 - Component tests opt into jsdom per file with a `// @vitest-environment jsdom` docblock and a side-effect import of `../../test/setupDom`; the global Vitest environment stays `node` for the WASM/Relate suites.
 - Reset dismissible graph notices by keying a local-state notice component on the inputs that should re-arm it (for example requested layout and node count); inactive states unmount the notice, avoiding effect-driven state resets.
 - Async directory components use a request-generation ref invalidated on cleanup and reducer dispatches for loading/success/failure; this ignores stale responses and avoids synchronous `setState`-in-effect lint violations.
+- Needle `Typography` accepts ARIA roles through `htmlAttributes={{ role: 'status' }}` rather than a direct `role` prop.
 
 ---
 
@@ -84,4 +85,17 @@ after each iteration and it's included in prompts for context.
   - A reducer `start` dispatch is accepted by the React hooks lint rules where synchronous individual state setters in an effect are rejected.
   - Native entity buttons provide Enter/Space activation without custom key handlers; a generation guard prevents older deferred directory responses from replacing a newer dimension.
   - Verified `npm run typecheck`, `npm run lint`, and `npm test` (23 files, 181 tests) from `frontend/`.
+---
+
+## 2026-11-25 - US-007
+- Added the pathway active-query variant, typed resistance-pathway routing, and pathogen/drug-class view titles.
+- Added the Pathway sidebar tab and searchable Pathogen/Drug class finder with independent filter-aware option loading, stale-response protection, errors, submit gating, and four-value query payloads.
+- Pathway queries now pin the hierarchical Canvas layout; query state tracks empty/found results, and successful graphs provide resistance-gene and mechanism counts to the panel.
+- Added selection-matched empty-pathway guidance that clears on selection/filter changes and re-arms for fresh results, plus query, sidebar, and panel tests.
+- Files changed: `frontend/src/queryPresets.ts`, `frontend/src/App.tsx`, `frontend/src/App.css`, `frontend/src/components/ExplorerSidebar.tsx`, `frontend/src/components/PathwayFinderPanel.tsx`, `frontend/src/__tests__/queryPresets.test.ts`, `frontend/src/components/__tests__/ExplorerSidebar.test.tsx`, `frontend/src/components/__tests__/PathwayFinderPanel.test.tsx`, `.ralph-tui/progress.md`.
+- **Learnings:**
+  - A pathway-specific overload preserves the `PathwayQueryResult` return type for direct pathway calls while the general active-query route remains a union for App's reducer.
+  - Empty-result notices need both selection identity and submitted-filter identity; clearing on filter changes and re-arming from the null/loading result state prevents stale notices without hiding fresh empty results.
+  - Needle `Typography` roles belong in `htmlAttributes`, while Needle `Select` exposes React Select's `isSearchable` and `isLoading` through `selectProps`.
+  - Verified `npm run typecheck`, `npm run lint`, and `npm test` (24 files, 193 tests) from `frontend/`.
 ---

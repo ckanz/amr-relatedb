@@ -137,7 +137,8 @@
 }
 
 .sidebar-mode-panel,
-.entity-browser-panel {
+.entity-browser-panel,
+.pathway-finder-panel {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -156,7 +157,8 @@
 }
 
 .entity-browser-count,
-.entity-browser-muted {
+.entity-browser-muted,
+.pathway-summary {
   color: var(--theme-color-neutral-text-weak);
 }
 

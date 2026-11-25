@@ -29,6 +29,7 @@ function makeProps(overrides: Partial<ExplorerSidebarProps> = {}): ExplorerSideb
     disabled: false,
     activeQuery: DEFAULT_ACTIVE_QUERY,
     displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS },
+    pathwayFound: null,
     onQueryChange: vi.fn(),
     onFiltersChange: vi.fn(),
     onDisplayOptionsChange: vi.fn(),
@@ -67,6 +68,9 @@ describe('ExplorerSidebar', () => {
     expect(screen.getByRole('tab', { name: 'Browse' }).getAttribute('aria-selected')).toBe(
       'false',
     )
+    expect(screen.getByRole('tab', { name: 'Pathway' }).getAttribute('aria-selected')).toBe(
+      'false',
+    )
     expect(screen.getByRole('button', { name: /Superbug Hubs/ })).toBeDefined()
     expect(screen.queryByRole('list', { name: 'Browse Pathogen' })).toBeNull()
   })
@@ -83,6 +87,19 @@ describe('ExplorerSidebar', () => {
       'Pathogen',
       expect.objectContaining({ maxNodes: 100 }),
     )
+  })
+
+  it('mounts the pathway finder when Pathway is selected', async () => {
+    const user = userEvent.setup()
+    const { props } = renderSidebar()
+
+    await user.click(screen.getByRole('tab', { name: 'Pathway' }))
+
+    expect(await screen.findByRole('combobox', { name: 'Pathogen' })).toBeDefined()
+    expect(screen.getByRole('combobox', { name: 'Drug class' })).toBeDefined()
+    expect(browseQueryMocks.listBrowseEntities).toHaveBeenCalledWith('Pathogen', props.filters)
+    expect(browseQueryMocks.listBrowseEntities).toHaveBeenCalledWith('DrugClass', props.filters)
+    expect(screen.queryByRole('button', { name: /Superbug Hubs/ })).toBeNull()
   })
 
   it('keeps preset buttons on the preset query variant', async () => {
