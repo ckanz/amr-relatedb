@@ -83,6 +83,26 @@ These are the counts in the upstream files retrieved on that date; in particular
 
 The seed contains 9 priority pathogens, 6,465 strict-only HARBORS edges, and 3 skipped prevalence accessions (`ARO:3004292`, `ARO:3004818`, `ARO:3005040`). Its size is **8,032,745 bytes raw** and **418,949 bytes gzipped**. Two consecutive builds produced the same SHA-256 digest: `2093b5aa169ab7e12c59175a4e6065e1f8fef914b5ce33a83f8112b5afefca28`.
 
+## Persistent Relate database
+
+Install the native dependency and build the self-contained database used by local tooling:
+
+```sh
+pip install relate-db==1.2.0
+python3 etl/build_relate_db.py
+```
+
+The builder reads `frontend/public/data/amr_seed.json` and writes `etl/output/amr.rl`. It uses the shared ETL-007 statements in `relate_schema.py`, creates missing output directories, and atomically replaces the destination only after the temporary database has been closed. The generated `etl/output/` directory is untracked (as are all `*.rl` files).
+
+Options:
+
+- `--input PATH`: input seed; defaults to `frontend/public/data/amr_seed.json`.
+- `--output PATH`: database destination; defaults to `etl/output/amr.rl`.
+- `--batch-size N`: rows per `UNWIND` statement; defaults to 5000.
+- `--force`: rebuild from scratch and replace an existing database. Without this option, an existing destination is left untouched and the command exits non-zero.
+
+Run `python3 etl/build_relate_db.py --help` for the CLI reference. A successful build prints every node-label and relationship-type count plus the final database path.
+
 ## Optional Relate verification
 
 `relate-db` is optional and is not included in `requirements-dev.txt`. Install and run the local graph check with:
