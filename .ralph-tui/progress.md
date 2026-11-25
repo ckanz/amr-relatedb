@@ -11,6 +11,7 @@ after each iteration and it's included in prompts for context.
 - **Component-local legend:** `GraphLegend` and its `NODE_LABELS` list intentionally stay in `GraphCanvas.tsx`; only colors/converters move to the shared module.
 - **jsdom component tests:** Keep Vitest's global environment `node`. Component tests start with `// @vitest-environment jsdom`, then `import '../../test/setupDom'` for browser stubs (`matchMedia`, `ResizeObserver`, `IntersectionObserver`, `scrollTo`). Import `cleanup` and call `afterEach(cleanup)` explicitly because Vitest globals are off, so RTL auto-cleanup does not register. Avoid needing `@testing-library/jest-dom` by asserting with plain matchers (`document.body.contains(...)`).
 - **Zero-preserving hub aggregates:** In Relate Cypher, use `OPTIONAL MATCH ... WHERE ...` followed by `WITH hub, count(DISTINCT g)` and `count(DISTINCT CASE WHEN ... THEN g END)` to retain hubs with no matching edges while counting filtered genes and subsets. For hub-centered graphs, fetch the hub separately and use `mergeGraphData(hub, neighborhood.data)` so node-only results work and entities stay deduplicated.
+- **Value-keyed card queries:** When a component receives a filters object, memoize a new query-filter object from its primitive fields and depend on that memoized object plus primitive entity IDs. Equal filter objects then reuse the query effect, while actual value changes re-query. Guard every async completion with an effect-local `active` flag to prevent stale or post-unmount reducer updates.
 
 ---
 
@@ -47,4 +48,17 @@ after each iteration and it's included in prompts for context.
   - Relate supports filtered `OPTIONAL MATCH` plus `count(DISTINCT CASE WHEN ... THEN g END)`, which preserves zero-count hubs and avoids per-hub count requests.
   - Fetching the hub node independently and merging it with `expandNodeNeighborhood` guarantees node-only graphs under restrictive filters while preserving relationship bounds and deduplication.
   - Case-insensitive name comparisons should fall directly back to ID comparison when folded names tie, avoiding an extra case-sensitive name ordering between the specified keys.
+---
+
+## 2026-11-25 - US-004
+- Implemented `AtlasCard` as a native activatable button with a color-coded hub header, conditional Priority tag, clinical metric row, fixed 16:10 thumbnail, compact circular SVG graph, loading skeleton, inline error, and zero-relationship message.
+- Card graphs load through `getAtlasCardGraph(id, label, filters, 30)` with value-based filter memoization and guarded async reducer updates; equal filter objects do not re-query and stale/unmounted completions are ignored.
+- Added card hover elevation, focus-visible ring, and stable preview-state styling in `frontend/src/App.css`.
+- Added 9 offline jsdom tests covering NVL props and compact/plasmid styling, header/tag/metrics, loading/error/empty states, mouse and keyboard activation, and filter query deduplication.
+- Files changed: `frontend/src/components/AtlasCard.tsx`, `frontend/src/components/__tests__/AtlasCard.test.tsx`, `frontend/src/App.css`, `.ralph-tui/progress.md`.
+- Verified from `frontend/`: `npm run typecheck`, `npm run lint`, `npm test` (15 files / 108 tests), and `npm run build` all pass.
+- **Learnings:**
+  - Memoizing query filters from primitive values satisfies React Hooks dependency checking while preventing re-queries for newly allocated but equal filter objects.
+  - Absolutely positioning thumbnail state content inside an `aspect-ratio: 16 / 10` container keeps loading, error, empty, and resolved snapshots from affecting the preview box's size.
+  - Native `<button type="button">` behavior supplies exactly one click callback for pointer, Enter, and Space activation without custom keyboard handlers.
 ---
