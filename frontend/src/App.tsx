@@ -109,7 +109,7 @@ function App() {
   const [theme, setTheme] = useState<AppTheme>(getStoredTheme)
   const [viewMode, setViewMode] = useState<ViewMode>('canvas')
   const [layoutMode, setLayoutMode] = useState<LayoutMode>('forceDirected')
-  const [, setLayoutPinned] = useState(false)
+  const [layoutPinned, setLayoutPinned] = useState(false)
   const [displayOptions, setDisplayOptions] = useState(DEFAULT_GRAPH_DISPLAY_OPTIONS)
   const graphState = useGraphState()
 
@@ -214,8 +214,17 @@ function App() {
       .then((result) => {
         if (active) {
           replaceGraph(result.data)
-          if (activeQuery.type === 'hub') {
-            setSelectedNodeId(activeQuery.hubId)
+          const hubNodeId =
+            activeQuery.type === 'hub'
+              ? activeQuery.hubId
+              : activeQuery.type === 'browseHub'
+                ? activeQuery.nodeId
+                : null
+          if (
+            hubNodeId !== null &&
+            result.data.nodes.some((node) => node.id === hubNodeId)
+          ) {
+            setSelectedNodeId(hubNodeId)
           }
           dispatchQueryUi({
             type: 'success',
@@ -247,10 +256,16 @@ function App() {
     }
   }, [])
 
-  const handleQueryChange = useCallback((query: ActiveQuery) => {
-    setActiveQuery(query)
-    setViewMode('canvas')
-  }, [])
+  const handleQueryChange = useCallback(
+    (query: ActiveQuery) => {
+      setActiveQuery(query)
+      setViewMode('canvas')
+      if (query.type === 'browseHub' && !layoutPinned) {
+        setLayoutMode('circular')
+      }
+    },
+    [layoutPinned],
+  )
 
   const handleLayoutChange = useCallback((nextLayout: LayoutMode) => {
     setLayoutMode(nextLayout)

@@ -1,3 +1,4 @@
+import { useCallback, useState } from 'react'
 import {
   Box,
   Divider,
@@ -7,6 +8,7 @@ import {
   Select,
   StatusLabel,
   Switch,
+  Tabs,
   Typography,
 } from '@neo4j-ndl/react'
 import {
@@ -16,6 +18,7 @@ import {
   ShareOutlineIcon,
   Squares2X2OutlineIcon,
 } from '@neo4j-ndl/react/icons'
+import type { BrowseEntity } from '../db/browseQueries'
 import { PRESET_QUERIES, type ActiveQuery, type PresetId } from '../queryPresets'
 import {
   MAX_NODES_OPTIONS,
@@ -23,6 +26,7 @@ import {
   type GraphDisplayOptions,
   type QueryFilters,
 } from '../types/amr'
+import EntityBrowserPanel from './EntityBrowserPanel'
 
 const PREVALENCE_OPTIONS = MIN_PREVALENCE_OPTIONS.map((value) => ({
   value,
@@ -36,6 +40,7 @@ const MAX_NODES_SELECT_OPTIONS = MAX_NODES_OPTIONS.map((value) => ({
 
 type PrevalenceOption = (typeof PREVALENCE_OPTIONS)[number]
 type MaxNodesSelectOption = (typeof MAX_NODES_SELECT_OPTIONS)[number]
+type SidebarMode = 'presets' | 'browse'
 
 const PRESET_DETAILS: Record<
   PresetId,
@@ -74,12 +79,24 @@ export function ExplorerSidebar({
   onFiltersChange,
   onDisplayOptionsChange,
 }: ExplorerSidebarProps) {
+  const [mode, setMode] = useState<SidebarMode>('presets')
   const selectedPrevalence =
     PREVALENCE_OPTIONS.find((option) => option.value === filters.minPrevalence) ??
     PREVALENCE_OPTIONS[0]
   const selectedMaxNodes =
     MAX_NODES_SELECT_OPTIONS.find((option) => option.value === filters.maxNodes) ??
     MAX_NODES_SELECT_OPTIONS[0]
+  const handleSelectEntity = useCallback(
+    (entity: BrowseEntity) => {
+      onQueryChange({
+        type: 'browseHub',
+        nodeId: entity.id,
+        label: entity.label,
+        name: entity.name,
+      })
+    },
+    [onQueryChange],
+  )
 
   return (
     <aside className="explorer-sidebar" aria-label="Graph exploration controls">
@@ -94,49 +111,74 @@ export function ExplorerSidebar({
           <Typography variant="body-small" className="sidebar-description">
             Start with a curated view, then follow the connections that matter.
           </Typography>
-          <Flex gap="8" className="preset-list">
-            {PRESET_QUERIES.map((preset) => {
-              const isSelected = activeQuery.type === 'preset' && activeQuery.presetId === preset.id
-              const details = PRESET_DETAILS[preset.id]
-              const PresetIcon = details.icon
-              const content = (
-                <span className="preset-button-content">
-                  <span>{preset.label}</span>
-                  <span className="preset-description">{details.description}</span>
-                </span>
-              )
+          <Tabs<SidebarMode>
+            value={mode}
+            onChange={setMode}
+            size="small"
+            fill="filled"
+            onBackground="default"
+            htmlAttributes={{ 'aria-label': 'Explorer mode' }}
+          >
+            <Tabs.Tab id="presets" isDisabled={disabled}>
+              Presets
+            </Tabs.Tab>
+            <Tabs.Tab id="browse" isDisabled={disabled}>
+              Browse
+            </Tabs.Tab>
+          </Tabs>
+          <Tabs.TabPanel value={mode} tabId="presets" className="sidebar-mode-panel">
+            <Flex gap="8" className="preset-list">
+              {PRESET_QUERIES.map((preset) => {
+                const isSelected =
+                  activeQuery.type === 'preset' && activeQuery.presetId === preset.id
+                const details = PRESET_DETAILS[preset.id]
+                const PresetIcon = details.icon
+                const content = (
+                  <span className="preset-button-content">
+                    <span>{preset.label}</span>
+                    <span className="preset-description">{details.description}</span>
+                  </span>
+                )
 
-              return isSelected ? (
-                <FilledButton
-                  key={preset.id}
-                  size="small"
-                  isFluid
-                  isDisabled={disabled}
-                  leadingVisual={<PresetIcon />}
-                  onClick={() => onQueryChange({ type: 'preset', presetId: preset.id })}
-                >
-                  {content}
-                </FilledButton>
-              ) : (
-                <OutlinedButton
-                  key={preset.id}
-                  size="small"
-                  variant="neutral"
-                  isFluid
-                  isDisabled={disabled}
-                  leadingVisual={<PresetIcon />}
-                  onClick={() => onQueryChange({ type: 'preset', presetId: preset.id })}
-                >
-                  {content}
-                </OutlinedButton>
-              )
-            })}
-          </Flex>
-          {activeQuery.type === 'search' && (
-            <StatusLabel variant="discovery" fill="semi-filled" size="small">
-              Custom search · {activeQuery.term}
-            </StatusLabel>
-          )}
+                return isSelected ? (
+                  <FilledButton
+                    key={preset.id}
+                    size="small"
+                    isFluid
+                    isDisabled={disabled}
+                    leadingVisual={<PresetIcon />}
+                    onClick={() => onQueryChange({ type: 'preset', presetId: preset.id })}
+                  >
+                    {content}
+                  </FilledButton>
+                ) : (
+                  <OutlinedButton
+                    key={preset.id}
+                    size="small"
+                    variant="neutral"
+                    isFluid
+                    isDisabled={disabled}
+                    leadingVisual={<PresetIcon />}
+                    onClick={() => onQueryChange({ type: 'preset', presetId: preset.id })}
+                  >
+                    {content}
+                  </OutlinedButton>
+                )
+              })}
+            </Flex>
+            {activeQuery.type === 'search' && (
+              <StatusLabel variant="discovery" fill="semi-filled" size="small">
+                Custom search · {activeQuery.term}
+              </StatusLabel>
+            )}
+          </Tabs.TabPanel>
+          <Tabs.TabPanel value={mode} tabId="browse" className="sidebar-mode-panel">
+            <EntityBrowserPanel
+              filters={filters}
+              disabled={disabled}
+              onSelectEntity={handleSelectEntity}
+            />
+          </Tabs.TabPanel>
         </Flex>
         <Divider />
         <Flex gap="16">

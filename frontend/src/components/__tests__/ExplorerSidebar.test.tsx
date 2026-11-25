@@ -3,13 +3,19 @@ import '../../test/setupDom'
 
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_ACTIVE_QUERY } from '../../queryPresets'
 import {
   DEFAULT_GRAPH_DISPLAY_OPTIONS,
   DEFAULT_QUERY_FILTERS,
 } from '../../types/amr'
 import { ExplorerSidebar, type ExplorerSidebarProps } from '../ExplorerSidebar'
+
+const browseQueryMocks = vi.hoisted(() => ({
+  listBrowseEntities: vi.fn(),
+}))
+
+vi.mock('../../db/browseQueries', () => browseQueryMocks)
 
 const PRESETS = [
   ['Superbug Hubs', 'High-impact pathogens and their resistance networks'],
@@ -35,6 +41,11 @@ function renderSidebar(overrides: Partial<ExplorerSidebarProps> = {}) {
   return { props, ...render(<ExplorerSidebar {...props} />) }
 }
 
+beforeEach(() => {
+  browseQueryMocks.listBrowseEntities.mockReset()
+  browseQueryMocks.listBrowseEntities.mockResolvedValue([])
+})
+
 afterEach(cleanup)
 
 describe('ExplorerSidebar', () => {
@@ -45,6 +56,69 @@ describe('ExplorerSidebar', () => {
       expect(screen.getByRole('button', { name: new RegExp(label) })).toBeDefined()
       expect(screen.getByText(description)).toBeDefined()
     }
+  })
+
+  it('uses Presets as the default mode tab', () => {
+    renderSidebar()
+
+    expect(screen.getByRole('tab', { name: 'Presets' }).getAttribute('aria-selected')).toBe(
+      'true',
+    )
+    expect(screen.getByRole('tab', { name: 'Browse' }).getAttribute('aria-selected')).toBe(
+      'false',
+    )
+    expect(screen.getByRole('button', { name: /Superbug Hubs/ })).toBeDefined()
+    expect(screen.queryByRole('list', { name: 'Browse Pathogen' })).toBeNull()
+  })
+
+  it('mounts the entity browser when Browse is selected', async () => {
+    const user = userEvent.setup()
+    renderSidebar()
+
+    await user.click(screen.getByRole('tab', { name: 'Browse' }))
+
+    expect(await screen.findByRole('list', { name: 'Browse Pathogen' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: /Superbug Hubs/ })).toBeNull()
+    expect(browseQueryMocks.listBrowseEntities).toHaveBeenCalledWith(
+      'Pathogen',
+      expect.objectContaining({ maxNodes: 100 }),
+    )
+  })
+
+  it('keeps preset buttons on the preset query variant', async () => {
+    const user = userEvent.setup()
+    const { props } = renderSidebar()
+
+    await user.click(screen.getByRole('button', { name: /Carbapenem Resistance/ }))
+
+    expect(props.onQueryChange).toHaveBeenCalledExactlyOnceWith({
+      type: 'preset',
+      presetId: 'carbapenem-resistance',
+    })
+  })
+
+  it('forwards Browse entity selection as a browseHub query', async () => {
+    const user = userEvent.setup()
+    const entity = {
+      id: 'path_klebsiella',
+      name: 'Klebsiella pneumoniae',
+      label: 'Pathogen',
+      geneCount: 12,
+      plasmidBorneCount: 4,
+      isPriority: true,
+    } as const
+    browseQueryMocks.listBrowseEntities.mockResolvedValue([entity])
+    const { props } = renderSidebar()
+    await user.click(screen.getByRole('tab', { name: 'Browse' }))
+
+    await user.click(await screen.findByRole('button', { name: /Klebsiella pneumoniae/ }))
+
+    expect(props.onQueryChange).toHaveBeenCalledExactlyOnceWith({
+      type: 'browseHub',
+      nodeId: entity.id,
+      label: entity.label,
+      name: entity.name,
+    })
   })
 
   it('exposes four maximum-node options and emits merged filters on change', async () => {

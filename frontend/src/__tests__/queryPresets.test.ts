@@ -21,6 +21,12 @@ const atlasQueryMocks = vi.hoisted(() => ({
 
 vi.mock('../db/atlasQueries', () => atlasQueryMocks)
 
+const browseQueryMocks = vi.hoisted(() => ({
+  getHubSubgraph: vi.fn(),
+}))
+
+vi.mock('../db/browseQueries', () => browseQueryMocks)
+
 describe('active explorer queries', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -66,6 +72,33 @@ describe('active explorer queries', () => {
       'Mechanism',
       filters,
     )
+  })
+
+  it('routes a Browse hub through its bounded subgraph query without changing the result', async () => {
+    const expectedResult = {
+      data: { nodes: [], rels: [] },
+      truncated: true,
+      elapsedMs: 4.2,
+    }
+    browseQueryMocks.getHubSubgraph.mockResolvedValue(expectedResult)
+    const filters = { ...DEFAULT_QUERY_FILTERS, minPrevalence: 1 }
+    const query = {
+      type: 'browseHub',
+      nodeId: 'mech_antibiotic_efflux',
+      label: 'Mechanism',
+      name: 'antibiotic efflux',
+    } as const
+
+    const result = await executeActiveQuery(query, filters)
+
+    expect(browseQueryMocks.getHubSubgraph).toHaveBeenCalledExactlyOnceWith(
+      query.nodeId,
+      query.label,
+      filters,
+    )
+    expect(result).toBe(expectedResult)
+    expect(getActiveViewTitle(query)).toBe('Hub: antibiotic efflux')
+    expect(atlasQueryMocks.getFullHubSubgraph).not.toHaveBeenCalled()
   })
 
   it('executes a hub query with the standard result shape and hub title', async () => {

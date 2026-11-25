@@ -10,6 +10,7 @@ after each iteration and it's included in prompts for context.
 - Reuse exported aggregate helpers across views, then apply view-specific zero-row exclusion and ordering in memory so the underlying Cypher cannot drift.
 - Component tests opt into jsdom per file with a `// @vitest-environment jsdom` docblock and a side-effect import of `../../test/setupDom`; the global Vitest environment stays `node` for the WASM/Relate suites.
 - Reset dismissible graph notices by keying a local-state notice component on the inputs that should re-arm it (for example requested layout and node count); inactive states unmount the notice, avoiding effect-driven state resets.
+- Async directory components use a request-generation ref invalidated on cleanup and reducer dispatches for loading/success/failure; this ignores stale responses and avoids synchronous `setState`-in-effect lint violations.
 
 ---
 
@@ -70,4 +71,17 @@ after each iteration and it's included in prompts for context.
   - Needle switches expose the ARIA `switch` role (not `checkbox`), while their native `disabled` and `checked` properties remain directly assertable.
   - Deriving select labels with a fixed `en-US` locale keeps the `1,000` option deterministic across environments.
   - Verified `npm run typecheck`, `npm run lint`, and `npm test` (22 files, 165 tests) from `frontend/`.
+---
+
+## 2026-11-25 - US-006
+- Added the `browseHub` active-query variant with unchanged Browse result passthrough and titles while preserving the Atlas hub's fixed 100-relationship route.
+- Added Presets/Browse sidebar tabs and a filter-aware entity browser for pathogens, drug classes, and mechanisms with client-side name filtering, native accessible buttons, metadata, and loading/error/empty/stale-response handling.
+- Browse selections now use circular layout unless the user pinned a layout; both hub variants select their returned hub node after graph replacement so zero-relationship hubs open the inspector.
+- Added query, sidebar, and entity-browser tests covering routing, tab behavior, selection forwarding, dimensions, filters, metadata, keyboard activation, async states, and stale responses.
+- Files changed: `frontend/src/queryPresets.ts`, `frontend/src/App.tsx`, `frontend/src/App.css`, `frontend/src/components/ExplorerSidebar.tsx`, `frontend/src/components/EntityBrowserPanel.tsx`, `frontend/src/__tests__/queryPresets.test.ts`, `frontend/src/components/__tests__/ExplorerSidebar.test.tsx`, `frontend/src/components/__tests__/EntityBrowserPanel.test.tsx`, `.ralph-tui/progress.md`.
+- **Learnings:**
+  - Needle `Tabs.TabPanel` mounts only the active panel, so the Browse directory does not issue queries while Presets is selected.
+  - A reducer `start` dispatch is accepted by the React hooks lint rules where synchronous individual state setters in an effect are rejected.
+  - Native entity buttons provide Enter/Space activation without custom key handlers; a generation guard prevents older deferred directory responses from replacing a newer dimension.
+  - Verified `npm run typecheck`, `npm run lint`, and `npm test` (23 files, 181 tests) from `frontend/`.
 ---

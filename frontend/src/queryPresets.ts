@@ -1,4 +1,5 @@
 import { getFullHubSubgraph, type AtlasDimension } from './db/atlasQueries'
+import { getHubSubgraph, type BrowseDimension } from './db/browseQueries'
 import {
   expandNodeNeighborhood,
   getSuperbugHubs,
@@ -24,6 +25,7 @@ export type ActiveQuery =
   | { type: 'search'; term: string }
   | { type: 'preset'; presetId: PresetId }
   | { type: 'hub'; hubId: string; hubName: string; dimension: AtlasDimension }
+  | { type: 'browseHub'; nodeId: string; label: BrowseDimension; name: string }
 
 export const DEFAULT_ACTIVE_QUERY: ActiveQuery = {
   type: 'preset',
@@ -48,6 +50,10 @@ export async function executeActiveQuery(
     }
   }
 
+  if (query.type === 'browseHub') {
+    return getHubSubgraph(query.nodeId, query.label, filters)
+  }
+
   switch (query.presetId) {
     case 'superbug-hubs':
       return getSuperbugHubs(filters)
@@ -64,6 +70,9 @@ export function getActiveViewTitle(query: ActiveQuery): string {
   }
   if (query.type === 'hub') {
     return `Hub: ${query.hubName}`
+  }
+  if (query.type === 'browseHub') {
+    return `Hub: ${query.name}`
   }
 
   return PRESET_QUERIES.find((preset) => preset.id === query.presetId)?.label ?? 'Graph view'
