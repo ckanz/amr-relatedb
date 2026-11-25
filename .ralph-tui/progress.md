@@ -9,9 +9,10 @@ after each iteration and it's included in prompts for context.
 - **Optional style overrides:** Styling helpers take an options object with defaults, e.g. `toNvlNode(node, { selectedNodeId = null, compact = false } = {})`. Use conditional object spread (`...(compact ? {} : { caption })`) so compact output truly omits keys rather than setting them to `undefined`.
 - **Byte-identical assertions:** When refactoring object builders, assert both `toEqual(expected)` and `JSON.stringify(actual) === JSON.stringify(expected)` so key insertion order is preserved.
 - **Component-local legend:** `GraphLegend` and its `NODE_LABELS` list intentionally stay in `GraphCanvas.tsx`; only colors/converters move to the shared module.
-- **jsdom component tests:** Keep Vitest's global environment `node`. Component tests start with `// @vitest-environment jsdom`, then `import '../../test/setupDom'` for browser stubs (`matchMedia`, `ResizeObserver`, `IntersectionObserver`, `scrollTo`). Import `cleanup` and call `afterEach(cleanup)` explicitly because Vitest globals are off, so RTL auto-cleanup does not register. Avoid needing `@testing-library/jest-dom` by asserting with plain matchers (`document.body.contains(...)`).
+- **jsdom component tests:** Keep Vitest's global environment `node`. Component tests start with `// @vitest-environment jsdom`, then `import '../../test/setupDom'` for browser stubs (`matchMedia`, `ResizeObserver`, `IntersectionObserver`, `window.scrollTo`, and `Element.prototype.scrollTo`). Import `cleanup` and call `afterEach(cleanup)` explicitly because Vitest globals are off, so RTL auto-cleanup does not register. Avoid needing `@testing-library/jest-dom` by asserting with plain matchers (`document.body.contains(...)`).
 - **Zero-preserving hub aggregates:** In Relate Cypher, use `OPTIONAL MATCH ... WHERE ...` followed by `WITH hub, count(DISTINCT g)` and `count(DISTINCT CASE WHEN ... THEN g END)` to retain hubs with no matching edges while counting filtered genes and subsets. For hub-centered graphs, fetch the hub separately and use `mergeGraphData(hub, neighborhood.data)` so node-only results work and entities stay deduplicated.
 - **Value-keyed card queries:** When a component receives a filters object, memoize a new query-filter object from its primitive fields and depend on that memoized object plus primitive entity IDs. Equal filter objects then reuse the query effect, while actual value changes re-query. Guard every async completion with an effect-local `active` flag to prevent stale or post-unmount reducer updates.
+- **Keyed pagination resets:** Associate requested page state with a key built from primitive directory controls/filter values, deriving page 1 on a key mismatch. Render the query-returned clamped page without writing it back to requested state, so clamping does not trigger a redundant directory request.
 
 ---
 
@@ -61,4 +62,16 @@ after each iteration and it's included in prompts for context.
   - Memoizing query filters from primitive values satisfies React Hooks dependency checking while preventing re-queries for newly allocated but equal filter objects.
   - Absolutely positioning thumbnail state content inside an `aspect-ratio: 16 / 10` container keeps loading, error, empty, and resolved snapshots from affecting the preview box's size.
   - Native `<button type="button">` behavior supplies exactly one click callback for pointer, Enter, and Space activation without custom keyboard handlers.
+---
+
+## 2026-11-25 - US-005
+- Implemented `AtlasView` with accessible dimension tabs and count badges, all three sort options, a trimmed 200 ms quick filter, 12/24 page sizes, a current-page-only responsive card grid, loading skeletons, empty/error/not-ready states, and Previous/Next pagination with range text.
+- Directory and count requests use value-keyed filters and active-flag stale-response guards. Requested page state is keyed by all directory controls/filter values for automatic page-one resets; returned page clamping is rendered without an extra query.
+- Added 13 offline jsdom tests covering query arguments, count badges, dimension/sort/page-size controls, fake-timer debounce and clearing, pagination/ranges/clamping, every page-reset trigger, loading/empty/disabled states, stale responses, query deduplication, and card selection.
+- Files changed: `frontend/src/components/AtlasView.tsx`, `frontend/src/components/__tests__/AtlasView.test.tsx`, `frontend/src/App.css`, `frontend/src/test/setupDom.ts`, `.ralph-tui/progress.md`.
+- Verified from `frontend/`: `npm run typecheck`, `npm run lint`, `npm test` (16 files / 121 tests), and `npm run build` all pass.
+- **Learnings:**
+  - NDL Tabs call `Element.prototype.scrollTo` when a tab is selected; jsdom needs an element-level stub in addition to `window.scrollTo` to avoid asynchronous uncaught errors.
+  - Keeping the requested page separate from the response's clamped page lets footer controls use the clamped value without feeding it back into the query effect and causing a second request.
+  - Needle `Select` options are practical to exercise with real `user-event` interactions via their combobox and option roles; only the debounce test needs fake timers and `fireEvent`.
 ---

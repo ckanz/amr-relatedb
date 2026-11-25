@@ -71,8 +71,9 @@ if (typeof window !== 'undefined') {
     globalThis.IntersectionObserver = IntersectionObserverStub
   }
 
-  // jsdom logs "Not implemented: window.scrollTo" unless it is stubbed.
+  // jsdom does not implement viewport or element scrolling used by NDL.
   window.scrollTo = () => {}
+  Element.prototype.scrollTo = () => {}
 }
 
 export {}
