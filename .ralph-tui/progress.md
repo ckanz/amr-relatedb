@@ -10,6 +10,7 @@ after each iteration and it's included in prompts for context.
 - Keep shared UI independent of Relate by declaring loader/fetcher interfaces under `frontend/src/types`, injecting them at the app composition root, and enforcing component boundaries with `no-restricted-imports` plus `allowTypeImports: true`.
 - For single-file NVL builds, set `publicDir: false` and transform `workerFactory.mjs` to NVL's synchronous fallback; `disableWebWorkers` alone does not stop Vite from emitting `HierarchicalLayout.worker` or copying public seed assets.
 - Native `relate-db` nodes/relationships expose internal ids, labels, types and endpoints as attributes even though their property mappings omit those fields; normalize attributes before generic mappings. Relate also omits null-valued properties, so restore the known `HARBORS` prevalence keys with `None` at the wire boundary rather than coercing them.
+- With `mcp==2.3.0`, use `MCPServer` (not the removed `FastMCP`) and return `CallToolResult` directly when Markdown and `structuredContent` need different shapes. `mcp.client._memory.InMemoryTransport` plus `ClientSession` exercises the real protocol without stdio subprocesses; register the HTML through `Apps` and tool `_meta.ui` values through `server.tool(meta=...)`.
 
 ---
 
@@ -58,4 +59,17 @@ after each iteration and it's included in prompts for context.
   - The 1000-row cap belongs only to ad-hoc `run_readonly_cypher`; internal helpers fetch all rows already bounded by their own pathway/neighborhood limits so mechanism fan-out cannot be silently clipped.
   - The read-only lexer blanks quoted strings, backtick identifiers, line comments and block comments before keyword/semicolon checks; a single trailing semicolon remains valid.
   - Validation passed: Python compilation, 70 ETL tests, 15 MCP tests (85 combined), frontend typecheck, lint, 205 tests, standalone build, MCP build, and budgets.
+---
+
+## 2026-11-26 - US-005
+- Implemented the stdio-only MCP server with repo-root asset resolution, actionable startup failures, a lifespan-managed native read-only connection, the MCP Apps HTML resource, three model-facing tools, and app-only node expansion metadata.
+- Added cited Markdown and widget-compatible structured graph results, explicit filter/limit reporting, text-only entity search, guarded ad-hoc Cypher, unknown-entity/node validation, and consistent tool error results.
+- Added in-memory MCP client protocol coverage for tool metadata, resource MIME/body, graph contracts and citations, expansion arguments, search, raw Cypher, failures, and subprocess startup validation; all server tests use a temporary stub widget.
+- Files changed: `mcp/server.py`, `mcp/tests/conftest.py`, `mcp/tests/test_server.py`, `.ralph-tui/progress.md`.
+- **Learnings:**
+  - MCP 2.3.0's `MCPServer` catches `ToolError` into `CallToolResult(isError=True)`, including unknown tools and argument validation, so domain errors should remain anticipated tool failures rather than escaping the session.
+  - `Apps.add_html_resource` supplies the exact `text/html;profile=mcp-app` MIME type; UI metadata can still be attached with ordinary `server.tool(meta=...)` decorators while the Apps extension advertises and serves the resource.
+  - Async tool bodies keep use of the single native read-only connection on the MCP event loop instead of the SDK's sync worker threads; the server lifespan closes it for both stdio and in-memory sessions.
+  - Raw Cypher paths can expose genes without rendering their properties as ordinary node cells, so the server checks normalized graph genes and appends any missing ARO citations.
+  - Validation passed: Python compilation, 70 ETL tests, 23 MCP tests (93 combined), frontend typecheck, lint, 205 tests, standalone build, MCP build, budgets, and default stdio startup on EOF.
 ---

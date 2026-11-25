@@ -180,13 +180,14 @@
         "`cd frontend && npm run budgets` passes"
       ],
       "priority": 5,
-      "passes": false,
+      "passes": true,
       "labels": [],
       "notes": "",
       "dependsOn": [
         "US-003",
         "US-004"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-006",
@@ -222,6 +223,6 @@
     }
   ],
   "metadata": {
-    "updatedAt": "2026-11-25T21:46:56.768Z"
+    "updatedAt": "2026-11-25T21:54:53.696Z"
   }
 }

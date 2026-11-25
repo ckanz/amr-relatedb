@@ -20,6 +20,20 @@ SEED_FIXTURE = (
 )
 
 
+@pytest.fixture(scope="session", autouse=True)
+def mcp_widget_stub(tmp_path_factory):
+    """Server protocol tests never require the frontend MCP production build."""
+    widget = tmp_path_factory.mktemp("mcp-widget") / "stub.html"
+    widget.write_text(
+        '<!doctype html><html><body><div id="root"></div></body></html>',
+        encoding="utf-8",
+    )
+    environment = pytest.MonkeyPatch()
+    environment.setenv("AMR_WIDGET_PATH", str(widget))
+    yield widget
+    environment.undo()
+
+
 @pytest.fixture(scope="session")
 def db_path(tmp_path_factory):
     output = tmp_path_factory.mktemp("mcp-queries") / "fixture.rl"
