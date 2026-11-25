@@ -1,11 +1,15 @@
 // @vitest-environment jsdom
 import '../../test/setupDom'
 
-import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowseEntity } from '../../db/browseQueries'
-import { DEFAULT_QUERY_FILTERS } from '../../types/amr'
+import {
+  deferred,
+  makeDefaultFilters,
+  renderWithProps,
+} from '../../test/componentTestUtils'
 import {
   EntityBrowserPanel,
   type EntityBrowserPanelProps,
@@ -47,22 +51,11 @@ const DRUG_CLASSES: BrowseEntity[] = [
   },
 ]
 
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (reason?: unknown) => void
-  const promise = new Promise<T>((promiseResolve, promiseReject) => {
-    resolve = promiseResolve
-    reject = promiseReject
-  })
-
-  return { promise, resolve, reject }
-}
-
 function makeProps(
   overrides: Partial<EntityBrowserPanelProps> = {},
 ): EntityBrowserPanelProps {
   return {
-    filters: { ...DEFAULT_QUERY_FILTERS },
+    filters: makeDefaultFilters(),
     disabled: false,
     onSelectEntity: vi.fn(),
     ...overrides,
@@ -70,8 +63,7 @@ function makeProps(
 }
 
 function renderPanel(overrides: Partial<EntityBrowserPanelProps> = {}) {
-  const props = makeProps(overrides)
-  return { props, ...render(<EntityBrowserPanel {...props} />) }
+  return renderWithProps(EntityBrowserPanel, makeProps(overrides))
 }
 
 beforeEach(() => {

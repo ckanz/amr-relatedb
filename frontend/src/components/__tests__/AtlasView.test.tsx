@@ -11,7 +11,8 @@ import {
   type AtlasDirectoryPage,
   type AtlasHubSummary,
 } from '../../db/atlasQueries'
-import { DEFAULT_QUERY_FILTERS, type QueryFilters } from '../../types/amr'
+import { deferred, makeDefaultFilters } from '../../test/componentTestUtils'
+import type { QueryFilters } from '../../types/amr'
 import type { AtlasCardProps } from '../AtlasCard'
 import { AtlasView, type AtlasViewProps } from '../AtlasView'
 
@@ -28,7 +29,7 @@ vi.mock('../AtlasCard', () => ({
   ),
 }))
 
-const FILTERS: QueryFilters = { ...DEFAULT_QUERY_FILTERS }
+const FILTERS: QueryFilters = makeDefaultFilters()
 const COUNTS = { Pathogen: 26, DrugClass: 9, Mechanism: 5 }
 
 function makeHub(index: number, label: AtlasDimension = 'Pathogen'): AtlasHubSummary {
@@ -57,14 +58,6 @@ function page(
     totalPages: items.length === 0 ? 0 : 1,
     ...overrides,
   }
-}
-
-function deferred<Value>() {
-  let resolve!: (value: Value) => void
-  const promise = new Promise<Value>((resolvePromise) => {
-    resolve = resolvePromise
-  })
-  return { promise, resolve }
 }
 
 function renderAtlas(overrides: Partial<AtlasViewProps> = {}) {

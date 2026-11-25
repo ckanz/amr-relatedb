@@ -3,13 +3,12 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { GraphQueryResult } from '../../db/queries'
+import type { GraphData, GraphNode, QueryFilters } from '../../types/amr'
 import {
-  DEFAULT_QUERY_FILTERS,
-  type GraphData,
-  type GraphNode,
-  type QueryFilters,
-} from '../../types/amr'
-import type { GraphStateApi } from '../useGraphState'
+  deferred,
+  makeDefaultFilters,
+  makeGraphState,
+} from '../../test/componentTestUtils'
 import { truncationMessage, useNodeExpansion } from '../useNodeExpansion'
 
 const pathogen: GraphNode = {
@@ -37,39 +36,16 @@ const expandedData: GraphData = {
   ],
 }
 
-function makeGraphState() {
-  const merge = vi.fn()
-  const graphState: GraphStateApi = {
-    nodes: new Map([[pathogen.id, pathogen]]),
-    relationships: new Map(),
-    selectedNodeId: pathogen.id,
-    replace: vi.fn(),
-    merge,
-    clear: vi.fn(),
-    setSelectedNodeId: vi.fn(),
-  }
-  return { graphState, merge }
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (reason?: unknown) => void
-  const promise = new Promise<T>((promiseResolve, promiseReject) => {
-    resolve = promiseResolve
-    reject = promiseReject
-  })
-  return { promise, resolve, reject }
-}
-
 afterEach(cleanup)
 
 describe('useNodeExpansion injected fetcher', () => {
   it('passes node, filters and tier-derived limit, then merges data and reports truncation', async () => {
-    const filters: QueryFilters = { ...DEFAULT_QUERY_FILTERS, maxNodes: 250 }
+    const filters: QueryFilters = makeDefaultFilters({ maxNodes: 250 })
     const queryResult: GraphQueryResult = { data: expandedData, truncated: true, elapsedMs: 12 }
     const fetchNeighborhood = vi.fn().mockResolvedValue(queryResult)
     const onQueryElapsed = vi.fn()
-    const { graphState, merge } = makeGraphState()
+    const graphState = makeGraphState([pathogen], { selectedNodeId: pathogen.id })
+    const merge = graphState.merge
     const { result } = renderHook(() =>
       useNodeExpansion(graphState, filters, onQueryElapsed, fetchNeighborhood),
     )
@@ -89,11 +65,12 @@ describe('useNodeExpansion injected fetcher', () => {
   it('surfaces a rejected fetcher error without merging results', async () => {
     const fetchNeighborhood = vi.fn().mockRejectedValue(new Error('neighborhood unavailable'))
     const onQueryElapsed = vi.fn()
-    const { graphState, merge } = makeGraphState()
+    const graphState = makeGraphState([pathogen], { selectedNodeId: pathogen.id })
+    const merge = graphState.merge
     const { result } = renderHook(() =>
       useNodeExpansion(
         graphState,
-        DEFAULT_QUERY_FILTERS,
+        makeDefaultFilters(),
         onQueryElapsed,
         fetchNeighborhood,
       ),
@@ -111,11 +88,12 @@ describe('useNodeExpansion injected fetcher', () => {
     const pendingResult = deferred<GraphQueryResult>()
     const fetchNeighborhood = vi.fn(() => pendingResult.promise)
     const onQueryElapsed = vi.fn()
-    const { graphState, merge } = makeGraphState()
+    const graphState = makeGraphState([pathogen], { selectedNodeId: pathogen.id })
+    const merge = graphState.merge
     const { result } = renderHook(() =>
       useNodeExpansion(
         graphState,
-        DEFAULT_QUERY_FILTERS,
+        makeDefaultFilters(),
         onQueryElapsed,
         fetchNeighborhood,
       ),

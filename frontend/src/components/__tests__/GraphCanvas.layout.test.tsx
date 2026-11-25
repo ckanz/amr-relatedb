@@ -9,10 +9,14 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_GRAPH_DISPLAY_OPTIONS,
-  DEFAULT_QUERY_FILTERS,
   type GraphNode,
   type NodeLabel,
 } from '../../types/amr'
+import {
+  makeDefaultFilters,
+  makeExpansion,
+  makeGraphState,
+} from '../../test/componentTestUtils'
 import { GraphCanvas, type GraphCanvasProps, HIERARCHICAL_NODE_LIMIT } from '../GraphCanvas'
 
 const nvlMocks = vi.hoisted(() => ({
@@ -58,33 +62,9 @@ function makeNodes(count: number): GraphNode[] {
   return Array.from({ length: count }, (_, index) => makeNode(`node-${index + 1}`))
 }
 
-function makeGraphState(nodes: GraphNode[]): GraphCanvasProps['graphState'] {
-  return {
-    nodes: new Map(nodes.map((node) => [node.id, node])),
-    relationships: new Map(),
-    selectedNodeId: null,
-    replace: vi.fn(),
-    merge: vi.fn(),
-    clear: vi.fn(),
-    setSelectedNodeId: vi.fn(),
-  }
-}
-
-function makeExpansion(): GraphCanvasProps['expansion'] {
-  return {
-    expand: vi.fn(),
-    invalidate: vi.fn(),
-    expandingIds: new Set(),
-    error: null,
-    truncationNotice: null,
-    dismissError: vi.fn(),
-    dismissTruncationNotice: vi.fn(),
-  }
-}
-
 function makeProps(overrides: Partial<GraphCanvasProps> = {}): GraphCanvasProps {
   return {
-    filters: DEFAULT_QUERY_FILTERS,
+    filters: makeDefaultFilters(),
     isReady: true,
     graphState: makeGraphState([makeNode('node-1')]),
     expansion: makeExpansion(),

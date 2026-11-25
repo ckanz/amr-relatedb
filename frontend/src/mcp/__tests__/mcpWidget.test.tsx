@@ -7,10 +7,10 @@ import type { GraphCanvasProps } from '../../components/GraphCanvas'
 import type { InspectorLoaders, NodeDetails, PrevalenceBreakdown } from '../../types/inspector'
 import {
   DEFAULT_GRAPH_DISPLAY_OPTIONS,
-  DEFAULT_QUERY_FILTERS,
   type GraphData,
   type GraphNode,
 } from '../../types/amr'
+import { makeDefaultFilters } from '../../test/componentTestUtils'
 import { McpWidget } from '../../mcp-widget'
 
 const hostMocks = vi.hoisted(() => ({
@@ -118,6 +118,7 @@ const toolFilters = {
   includeStrictVariants: true,
   maxNodes: 1000,
 }
+const defaultFilters = makeDefaultFilters()
 
 function emitToolResult(result: unknown) {
   act(() => {
@@ -220,10 +221,10 @@ describe('MCP widget', () => {
     const loaders = latestInspectorLoaders()
 
     await expect(
-      loaders.loadDetails(pathogen.id, pathogen.label, DEFAULT_QUERY_FILTERS),
+      loaders.loadDetails(pathogen.id, pathogen.label, defaultFilters),
     ).resolves.toEqual(pathogenDetails)
     await expect(
-      loaders.loadBreakdown(pathogen.id, pathogen.label, DEFAULT_QUERY_FILTERS, 25),
+      loaders.loadBreakdown(pathogen.id, pathogen.label, defaultFilters, 25),
     ).resolves.toEqual(pathogenPrevalence)
   })
 

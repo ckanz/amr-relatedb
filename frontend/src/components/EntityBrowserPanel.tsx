@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   Banner,
   SegmentedControl,
@@ -12,6 +12,7 @@ import {
   type BrowseDimension,
   type BrowseEntity,
 } from '../db/browseQueries'
+import { useAsyncResource } from '../hooks/useAsyncResource'
 import type { QueryFilters } from '../types/amr'
 
 const DIMENSIONS: { value: BrowseDimension; label: string }[] = [
@@ -32,37 +33,6 @@ export interface EntityBrowserPanelProps {
   onSelectEntity: (entity: BrowseEntity) => void
 }
 
-interface EntityBrowserState {
-  entities: BrowseEntity[]
-  isLoading: boolean
-  error: string | null
-}
-
-type EntityBrowserAction =
-  | { type: 'start' }
-  | { type: 'success'; entities: BrowseEntity[] }
-  | { type: 'failure'; message: string }
-
-const INITIAL_ENTITY_BROWSER_STATE: EntityBrowserState = {
-  entities: [],
-  isLoading: true,
-  error: null,
-}
-
-function entityBrowserReducer(
-  _state: EntityBrowserState,
-  action: EntityBrowserAction,
-): EntityBrowserState {
-  switch (action.type) {
-    case 'start':
-      return INITIAL_ENTITY_BROWSER_STATE
-    case 'success':
-      return { entities: action.entities, isLoading: false, error: null }
-    case 'failure':
-      return { entities: [], isLoading: false, error: action.message }
-  }
-}
-
 export function EntityBrowserPanel({
   filters,
   disabled,
@@ -70,37 +40,11 @@ export function EntityBrowserPanel({
 }: EntityBrowserPanelProps) {
   const [dimension, setDimension] = useState<BrowseDimension>('Pathogen')
   const [filterText, setFilterText] = useState('')
-  const [{ entities, isLoading, error }, dispatch] = useReducer(
-    entityBrowserReducer,
-    INITIAL_ENTITY_BROWSER_STATE,
+  const { data, isLoading, error } = useAsyncResource(
+    () => listBrowseEntities(dimension, filters),
+    [dimension, filters],
   )
-  const generationRef = useRef(0)
-
-  useEffect(() => {
-    const generation = ++generationRef.current
-    dispatch({ type: 'start' })
-
-    void listBrowseEntities(dimension, filters)
-      .then((nextEntities) => {
-        if (generationRef.current === generation) {
-          dispatch({ type: 'success', entities: nextEntities })
-        }
-      })
-      .catch((queryError: unknown) => {
-        if (generationRef.current === generation) {
-          dispatch({
-            type: 'failure',
-            message: queryError instanceof Error ? queryError.message : String(queryError),
-          })
-        }
-      })
-
-    return () => {
-      if (generationRef.current === generation) {
-        generationRef.current += 1
-      }
-    }
-  }, [dimension, filters])
+  const entities = useMemo(() => data ?? [], [data])
 
   const visibleEntities = useMemo(() => {
     const normalizedFilter = filterText.trim().toLowerCase()

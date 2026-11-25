@@ -8,6 +8,7 @@ after each iteration and it's included in prompts for context.
 *Add reusable patterns discovered during development here.*
 
 - Keep query/directory primitives in `frontend/src/db` and generic guards in `frontend/src/utils`; preserve deterministic name-then-ID tie-breaks and keep UI-only filters such as `maxNodes` out of Cypher parameters.
+- Use `useAsyncResource(query, dependencies, { disabled })` for ordinary stale-safe async loads; keep keyed/page-clamped flows local, and memoize filter objects when query identity should follow primitive filter values.
 
 ---
 
@@ -20,4 +21,15 @@ after each iteration and it's included in prompts for context.
   - Name sorting intentionally returns equality for case-only differences so callers can apply the lexicographic ID tie-break; preserving the original comparison logic avoids locale-dependent ordering changes.
   - The generic record guard accepts any non-null, non-array object; widget-specific graph and filter validation remains in `mcp-widget.tsx`.
   - Verification: `npm run typecheck`, `npm run lint`, and `npm test` all pass (31 test files, 211 tests).
+---
+
+## 2026-11-26 - US-002
+- Added the generic stale-response-safe `useAsyncResource` hook with loading/success/error/idle state, dependency invalidation, unmount cleanup, and disabled mode; migrated EntityBrowserPanel, PathwayFinderPanel, and AtlasCard while retaining AtlasView's keyed pagination/count state.
+- Added shared deferred, graph-state, expansion, default-filter, and render-with-props test utilities; replaced duplicated fixtures in component, hook, and widget tests. Added five focused async-hook tests covering success, error, stale resolution, cleanup, and disabled behavior.
+- Files changed: `frontend/src/hooks/useAsyncResource.ts`, `frontend/src/hooks/__tests__/useAsyncResource.test.ts`, `frontend/src/test/componentTestUtils.tsx`, `frontend/src/components/EntityBrowserPanel.tsx`, `frontend/src/components/PathwayFinderPanel.tsx`, `frontend/src/components/AtlasCard.tsx`, `frontend/src/components/AtlasView.tsx`, the Browse/Pathway/Atlas/Sidebar/GraphCanvas/Inspector component tests, `frontend/src/hooks/__tests__/useNodeExpansion.test.ts`, `frontend/src/mcp/__tests__/mcpWidget.test.tsx`, and `.ralph-tui/progress.md`.
+- **Learnings:**
+  - Keeping the latest inline query in a ref updated by an effect lets callers declare explicit invalidation dependencies without re-querying on every render; the generation cleanup invalidates both stale dependency responses and unmounted work.
+  - AtlasCard can use the generic hook because its existing memoized primitive-filter query object preserves per-card query identity. AtlasView remains separate because response keys and server-clamped pages are part of its state contract.
+  - Shared graph/expansion fakes accept overrides for selected nodes and other test-specific state; `renderWithProps` retains the exact props object needed by rerender and callback assertions.
+  - Verification: `npm run typecheck`, `npm run lint`, and `npm test` all pass (32 test files, 216 tests).
 ---

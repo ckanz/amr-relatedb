@@ -3,9 +3,12 @@ import '../../test/setupDom'
 
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { GraphStateApi } from '../../hooks/useGraphState'
-import type { NodeExpansionApi } from '../../hooks/useNodeExpansion'
-import { DEFAULT_QUERY_FILTERS } from '../../types/amr'
+import {
+  deferred,
+  makeDefaultFilters,
+  makeExpansion,
+  makeGraphState,
+} from '../../test/componentTestUtils'
 import type { InspectorLoaders, NodeDetails, PrevalenceBreakdown } from '../../types/inspector'
 import { InspectorDrawer } from '../InspectorDrawer'
 import { DEFAULT_BREAKDOWN_LIMIT } from '../inspectorHelpers'
@@ -30,48 +33,17 @@ const details: NodeDetails = {
 }
 
 const emptyBreakdown: PrevalenceBreakdown = { rows: [], totalMatching: 0 }
-
-function makeGraphState(): GraphStateApi {
-  return {
-    nodes: new Map([[selectedNode.id, selectedNode]]),
-    relationships: new Map(),
-    selectedNodeId: selectedNode.id,
-    replace: vi.fn(),
-    merge: vi.fn(),
-    clear: vi.fn(),
-    setSelectedNodeId: vi.fn(),
-  }
-}
-
-function makeExpansion(): NodeExpansionApi {
-  return {
-    expand: vi.fn(),
-    invalidate: vi.fn(),
-    expandingIds: new Set(),
-    error: null,
-    truncationNotice: null,
-    dismissError: vi.fn(),
-    dismissTruncationNotice: vi.fn(),
-  }
-}
+const FILTERS = makeDefaultFilters()
 
 function renderDrawer(loaders: InspectorLoaders) {
   return render(
     <InspectorDrawer
-      filters={DEFAULT_QUERY_FILTERS}
-      graphState={makeGraphState()}
+      filters={FILTERS}
+      graphState={makeGraphState([selectedNode], { selectedNodeId: selectedNode.id })}
       expansion={makeExpansion()}
       loaders={loaders}
     />,
   )
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((promiseResolve) => {
-    resolve = promiseResolve
-  })
-  return { promise, resolve }
 }
 
 afterEach(cleanup)
@@ -90,12 +62,12 @@ describe('InspectorDrawer loaders', () => {
     expect(loaders.loadDetails).toHaveBeenCalledWith(
       selectedNode.id,
       selectedNode.label,
-      DEFAULT_QUERY_FILTERS,
+      FILTERS,
     )
     expect(loaders.loadBreakdown).toHaveBeenCalledWith(
       selectedNode.id,
       selectedNode.label,
-      DEFAULT_QUERY_FILTERS,
+      FILTERS,
       DEFAULT_BREAKDOWN_LIMIT,
     )
   })

@@ -49,6 +49,8 @@ export interface AtlasViewProps {
   onSelectHub: (summary: AtlasHubSummary) => void
 }
 
+// Directory and count state stay keyed here: directory responses can clamp the
+// requested page, and stale data must not be confused with a different key.
 interface PageState {
   key: string
   page: number

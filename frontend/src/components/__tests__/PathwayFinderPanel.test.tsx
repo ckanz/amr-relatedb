@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
 import '../../test/setupDom'
 
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, screen, waitFor } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowseEntity } from '../../db/browseQueries'
 import { DEFAULT_ACTIVE_QUERY, type ActiveQuery } from '../../queryPresets'
-import { DEFAULT_QUERY_FILTERS } from '../../types/amr'
+import {
+  deferred,
+  makeDefaultFilters,
+  renderWithProps,
+} from '../../test/componentTestUtils'
 import {
   PathwayFinderPanel,
   type PathwayFinderPanelProps,
@@ -56,22 +60,11 @@ const ACTIVE_PATHWAY = {
   drugClassName: DRUG_CLASSES[0].name,
 } as const satisfies ActiveQuery
 
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (reason?: unknown) => void
-  const promise = new Promise<T>((promiseResolve, promiseReject) => {
-    resolve = promiseResolve
-    reject = promiseReject
-  })
-
-  return { promise, resolve, reject }
-}
-
 function makeProps(
   overrides: Partial<PathwayFinderPanelProps> = {},
 ): PathwayFinderPanelProps {
   return {
-    filters: { ...DEFAULT_QUERY_FILTERS },
+    filters: makeDefaultFilters(),
     disabled: false,
     activeQuery: DEFAULT_ACTIVE_QUERY,
     pathwayFound: null,
@@ -81,8 +74,7 @@ function makeProps(
 }
 
 function renderPanel(overrides: Partial<PathwayFinderPanelProps> = {}) {
-  const props = makeProps(overrides)
-  return { props, ...render(<PathwayFinderPanel {...props} />) }
+  return renderWithProps(PathwayFinderPanel, makeProps(overrides))
 }
 
 async function waitForOptions() {

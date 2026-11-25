@@ -7,7 +7,8 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getAtlasCardGraph, type AtlasHubSummary } from '../../db/atlasQueries'
 import { PLASMID_HARBORS_COLOR } from '../../graph/nvlStyling'
-import { DEFAULT_QUERY_FILTERS, type GraphData, type QueryFilters } from '../../types/amr'
+import { makeDefaultFilters } from '../../test/componentTestUtils'
+import type { GraphData, QueryFilters } from '../../types/amr'
 import { AtlasCard } from '../AtlasCard'
 
 vi.mock('../../db/atlasQueries', () => ({
@@ -18,7 +19,7 @@ vi.mock('@neo4j-nvl/react', () => ({
   StaticPictureWrapper: vi.fn(() => null),
 }))
 
-const FILTERS: QueryFilters = { ...DEFAULT_QUERY_FILTERS }
+const FILTERS: QueryFilters = makeDefaultFilters()
 
 const SUMMARY: AtlasHubSummary = {
   id: 'path_klebsiella_pneumoniae',

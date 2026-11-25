@@ -1,14 +1,12 @@
 // @vitest-environment jsdom
 import '../../test/setupDom'
 
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_ACTIVE_QUERY } from '../../queryPresets'
-import {
-  DEFAULT_GRAPH_DISPLAY_OPTIONS,
-  DEFAULT_QUERY_FILTERS,
-} from '../../types/amr'
+import { DEFAULT_GRAPH_DISPLAY_OPTIONS } from '../../types/amr'
+import { makeDefaultFilters, renderWithProps } from '../../test/componentTestUtils'
 import { ExplorerSidebar, type ExplorerSidebarProps } from '../ExplorerSidebar'
 
 const browseQueryMocks = vi.hoisted(() => ({
@@ -25,7 +23,7 @@ const PRESETS = [
 
 function makeProps(overrides: Partial<ExplorerSidebarProps> = {}): ExplorerSidebarProps {
   return {
-    filters: { ...DEFAULT_QUERY_FILTERS },
+    filters: makeDefaultFilters(),
     disabled: false,
     activeQuery: DEFAULT_ACTIVE_QUERY,
     displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS },
@@ -38,8 +36,7 @@ function makeProps(overrides: Partial<ExplorerSidebarProps> = {}): ExplorerSideb
 }
 
 function renderSidebar(overrides: Partial<ExplorerSidebarProps> = {}) {
-  const props = makeProps(overrides)
-  return { props, ...render(<ExplorerSidebar {...props} />) }
+  return renderWithProps(ExplorerSidebar, makeProps(overrides))
 }
 
 beforeEach(() => {

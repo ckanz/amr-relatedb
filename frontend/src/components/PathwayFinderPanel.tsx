@@ -3,8 +3,8 @@ import { Banner, FilledButton, Select, Typography } from '@neo4j-ndl/react'
 import {
   listBrowseEntities,
   type BrowseDimension,
-  type BrowseEntity,
 } from '../db/browseQueries'
+import { useAsyncResource } from '../hooks/useAsyncResource'
 import type { ActiveQuery } from '../queryPresets'
 import type { QueryFilters } from '../types/amr'
 
@@ -34,37 +34,9 @@ interface PathwayOption {
   label: string
 }
 
-interface OptionsState {
-  entities: BrowseEntity[]
-  isLoading: boolean
-  error: string | null
-}
-
-type OptionsAction =
-  | { type: 'start' }
-  | { type: 'success'; entities: BrowseEntity[] }
-  | { type: 'failure'; message: string }
-
 type SubmittedFiltersAction =
   | { type: 'clear' }
   | { type: 'set'; filters: QueryFilters }
-
-const INITIAL_OPTIONS_STATE: OptionsState = {
-  entities: [],
-  isLoading: true,
-  error: null,
-}
-
-function optionsReducer(_state: OptionsState, action: OptionsAction): OptionsState {
-  switch (action.type) {
-    case 'start':
-      return INITIAL_OPTIONS_STATE
-    case 'success':
-      return { entities: action.entities, isLoading: false, error: null }
-    case 'failure':
-      return { entities: [], isLoading: false, error: action.message }
-  }
-}
 
 function submittedFiltersReducer(
   _state: QueryFilters | null,
@@ -74,38 +46,11 @@ function submittedFiltersReducer(
 }
 
 function usePathwayOptions(dimension: BrowseDimension, filters: QueryFilters) {
-  const [{ entities, isLoading, error }, dispatch] = useReducer(
-    optionsReducer,
-    INITIAL_OPTIONS_STATE,
+  const { data, isLoading, error } = useAsyncResource(
+    () => listBrowseEntities(dimension, filters),
+    [dimension, filters],
   )
-  const generationRef = useRef(0)
-
-  useEffect(() => {
-    const generation = ++generationRef.current
-    dispatch({ type: 'start' })
-
-    void listBrowseEntities(dimension, filters)
-      .then((nextEntities) => {
-        if (generationRef.current === generation) {
-          dispatch({ type: 'success', entities: nextEntities })
-        }
-      })
-      .catch((queryError: unknown) => {
-        if (generationRef.current === generation) {
-          dispatch({
-            type: 'failure',
-            message: queryError instanceof Error ? queryError.message : String(queryError),
-          })
-        }
-      })
-
-    return () => {
-      if (generationRef.current === generation) {
-        generationRef.current += 1
-      }
-    }
-  }, [dimension, filters])
-
+  const entities = useMemo(() => data ?? [], [data])
   const options = useMemo(
     () => entities.map((entity) => ({ value: entity.id, label: entity.name })),
     [entities],
