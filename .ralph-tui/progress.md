@@ -15,6 +15,8 @@ after each iteration and it's included in prompts for context.
 - **Keyed pagination resets:** Associate requested page state with a key built from primitive directory controls/filter values, deriving page 1 on a key mismatch. Render the query-returned clamped page without writing it back to requested state, so clamping does not trigger a redundant directory request.
 - **Mode-preserving view switches:** Keep filters, theme, and active query in the parent while conditionally rendering only the mode-specific workspace. Route sidebar presets and navbar searches through one query callback that also selects Canvas, so every query activation follows the same handoff path.
 - **Query-driven inspector focus:** When a resolved query must select a node, dispatch `replaceGraph(result.data)` and then `setSelectedNodeId(...)` once in the existing active-flag-guarded success handler. Depend on the stable setter, not `selectedNodeId`, so selection does not retrigger the query or create a render loop.
+- **Responsive Atlas layout:** Use explicit grid breakpoints (1 column below 40rem, 2 at 40rem, 3 at 64rem, 4 at 90rem) and keep the original auto-fill grid only at 120rem+. The Atlas toolbar is one column on mobile, two columns with a full-width search at medium widths, and three columns at 64rem+.
+- **Needle Flex wrapping:** Needle `Flex` writes `flex-flow` inline, so a CSS-only `flex-wrap` rule loses. Pass the `flexWrap="wrap"` prop when responsive wrapping is required; otherwise the nav or toolbar can force horizontal page overflow.
 
 ---
 
@@ -100,4 +102,25 @@ after each iteration and it's included in prompts for context.
 - **Learnings:**
   - Selecting the hub in the existing query promise success handler preserves reducer ordering (`replace` then `select`) and avoids a selection-driven effect loop; filter changes naturally re-run the same hub query.
   - View mode is deliberately absent from the query effect dependencies, so Atlas/Canvas switches alone do not re-query or alter graph selection.
+---
+
+## 2026-11-25 - US-008
+- Added token-only responsive Atlas styling in `frontend/src/App.css`: explicit 1/2/3/4+ column breakpoints, a wrapping one/two/three-column toolbar, scrollable tab strip without a persistent scrollbar, fixed 16:10 thumbnails with borders, media/status surfaces, and distinct hover/focus-visible/active/disabled states for cards, tabs, toolbar controls, and pagination.
+- Added `flexWrap="wrap"` to the Needle `Flex` in `TopNavBar`; its inline `flex-flow` previously overrode the CSS wrap rule and caused horizontal page overflow at 375/800 px.
+- Files changed: `frontend/src/App.css`, `frontend/src/components/TopNavBar.tsx`, `.ralph-tui/progress.md`.
+- Automated gates from `frontend/`: `npm run typecheck`, `npm run lint`, `npm test` (17 files / 126 tests), `npm run build`, and `npm run smoke:preview` all pass.
+- **Manual verification (local Chromium against `npm run dev`, plus production `vite preview`):**
+  - WASM hydration reached “Local database ready”; Atlas navigation loaded 9 priority pathogens with 12/24 page sizes and all three tab counts.
+  - Full unfiltered directory showed 413 Pathogens over 35 pages, 53 Drug Classes over 5 pages, and 8 Mechanisms on 1 page. Pages 2–5 showed correct ranges/cards.
+  - Priority-only off changed Pathogens from 9 to 413. Raising minimum prevalence to 5% changed card metrics (e.g. Pseudomonas 208→63 genes) and thumbnail hashes, while the directory data stayed otherwise correct.
+  - Every thumbnail measured 1.6 (16:10) with `overflow: hidden`; jobs rendered as SVG with `disableWebGL`.
+  - Responsive widths 375/800/1100/1440 produced 1/2/3/4 columns, no toolbar/grid overlap, no horizontal overflow, and a wrapped nav.
+  - Computed light/dark styles showed themed card backgrounds, borders, titles, metrics, thumbnails, and dark empty-state surfaces. Dark mode settled to dark cards with light text.
+  - Paging several pages produced 0 canvas/WebGL contexts and no “Too many active WebGL contexts” warnings; heap usage fell after paging rather than growing unbounded.
+  - Clicking Klebsiella pneumoniae opened Canvas with 101 nodes/100 relationships and the inspector focused on the hub. Raising minimum prevalence re-queried to 29 nodes/28 relationships while keeping the inspector on Klebsiella.
+  - Production preview loaded Atlas with 9 cards and reported no runtime, console, or log errors.
+- **Learnings:**
+  - `scrollbar-width: none` plus the WebKit pseudo-element avoids a permanent tab scrollbar while retaining touch/keyboard access to overflowing dimension tabs.
+  - Needle selects are more reliably exercised in browser checks with real CDP ArrowDown/End/Enter key events than with synthetic DOM mouse events.
+  - Theme background transitions can make immediate computed-style probes misleading; wait for the 160 ms transition before judging dark-mode contrast.
 ---

@@ -88,6 +88,7 @@ export function TopNavBar({
       <header className="app-top-bar">
         <Flex
           flexDirection="row"
+          flexWrap="wrap"
           alignItems="center"
           justifyContent="space-between"
           gap="24"
