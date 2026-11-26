@@ -1,0 +1,193 @@
+// @vitest-environment jsdom
+import '../test/setupDom'
+
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import App from '../App'
+import type { GraphCanvasProps } from '../components/GraphCanvas'
+import type { TopNavBarProps } from '../components/TopNavBar'
+import { hydrateDatabase, loadSeed } from '../db/seedLoader'
+import { DEFAULT_ACTIVE_QUERY, executeActiveQuery } from '../queryPresets'
+import { deferred, makeDefaultFilters } from '../test/componentTestUtils'
+import type { AmrSeed } from '../types/amr'
+import type { GraphQueryResult } from '../types/graphQuery'
+
+vi.mock('@relate/relate-wasm', () => ({ default: vi.fn() }))
+vi.mock('@relate/relate-wasm/relate_bg.wasm?url', () => ({ default: 'test.wasm' }))
+vi.mock('../db/relateClient', () => ({
+  configureRelateInit: vi.fn(),
+  onEngineReset: vi.fn(() => vi.fn()),
+}))
+vi.mock('../db/seedLoader', () => ({ hydrateDatabase: vi.fn(), loadSeed: vi.fn() }))
+vi.mock('../hydrationTiming', () => ({
+  beginHydration: vi.fn(),
+  completeHydration: vi.fn(),
+  markSeedFetchEnd: vi.fn(),
+  markSeedFetchStart: vi.fn(),
+}))
+vi.mock('../db/queries', () => ({ expandNodeNeighborhood: vi.fn() }))
+vi.mock('../db/inspectorLoaders', () => ({
+  relateInspectorLoaders: { loadDetails: vi.fn(), loadBreakdown: vi.fn() },
+}))
+vi.mock('../queryPresets', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../queryPresets')>()),
+  executeActiveQuery: vi.fn(),
+}))
+
+vi.mock('../components/TopNavBar', () => ({
+  default: ({ disabled, queryError, onDismissQueryError }: TopNavBarProps) => (
+    <div data-testid="top-nav" data-disabled={disabled}>
+      <span>{disabled ? 'Preparing database' : 'Local database ready'}</span>
+      {queryError !== null && (
+        <>
+          <span>{queryError}</span>
+          <button type="button" onClick={onDismissQueryError}>
+            Dismiss query error
+          </button>
+        </>
+      )}
+    </div>
+  ),
+}))
+vi.mock('../components/ExplorerSidebar', () => ({
+  default: ({ disabled }: { disabled: boolean }) => (
+    <div data-testid="explorer-sidebar" data-disabled={disabled} />
+  ),
+}))
+vi.mock('../components/GraphCanvas', () => ({
+  default: ({ isReady }: GraphCanvasProps) => (
+    <div data-testid="graph-canvas" data-ready={isReady} />
+  ),
+}))
+vi.mock('../components/InspectorDrawer', () => ({
+  default: () => <div data-testid="inspector-drawer" />,
+}))
+vi.mock('../components/AtlasView', () => ({
+  default: () => <div data-testid="atlas-view" />,
+}))
+
+const SEED: AmrSeed = {
+  metadata: {
+    cardVersion: 'test',
+    prevalenceVersion: 'test',
+    retrievedAt: '2026-01-01',
+    priorityPathogens: [],
+    counts: {
+      pathogens: 0,
+      genes: 0,
+      drugClasses: 0,
+      mechanisms: 0,
+      harbors: 0,
+      confersResistance: 0,
+      usesMechanism: 0,
+    },
+    skippedPrevalenceAccessions: [],
+  },
+  pathogens: [],
+  genes: [],
+  drugClasses: [],
+  mechanisms: [],
+  harbors: [],
+  confersResistance: [],
+  usesMechanism: [],
+}
+
+const EMPTY_QUERY_RESULT: GraphQueryResult = {
+  data: { nodes: [], rels: [] },
+  truncated: false,
+  elapsedMs: 1,
+}
+
+afterEach(cleanup)
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  window.localStorage.clear()
+  vi.mocked(loadSeed).mockResolvedValue(SEED)
+  vi.mocked(hydrateDatabase).mockResolvedValue(undefined)
+  vi.mocked(executeActiveQuery).mockResolvedValue(EMPTY_QUERY_RESULT)
+})
+
+describe('App hydration and query composition', () => {
+  it('keeps the workspace disabled while loading and starts the default query when ready', async () => {
+    const hydration = deferred<void>()
+    let reportProgress: ((stage: string, pct: number) => void) | undefined
+    vi.mocked(hydrateDatabase).mockImplementation((_seed, onProgress) => {
+      reportProgress = onProgress
+      return hydration.promise
+    })
+
+    render(<App />)
+
+    expect(screen.getByText('Loading CARD data…')).toBeDefined()
+    expect(screen.getByTestId('top-nav').getAttribute('data-disabled')).toBe('true')
+    expect(screen.getByTestId('explorer-sidebar').getAttribute('data-disabled')).toBe('true')
+    expect(screen.getByTestId('graph-canvas').getAttribute('data-ready')).toBe('false')
+    expect(executeActiveQuery).not.toHaveBeenCalled()
+
+    await waitFor(() => expect(hydrateDatabase).toHaveBeenCalledOnce())
+    act(() => reportProgress?.('Loading genes…', 50))
+    expect(screen.getByText('Loading genes…')).toBeDefined()
+    expect(screen.getByText('50.0%')).toBeDefined()
+
+    await act(async () => {
+      hydration.resolve()
+      await hydration.promise
+    })
+
+    expect(await screen.findByText('Local database ready')).toBeDefined()
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByTestId('top-nav').getAttribute('data-disabled')).toBe('false')
+    expect(screen.getByTestId('explorer-sidebar').getAttribute('data-disabled')).toBe('false')
+    expect(screen.getByTestId('graph-canvas').getAttribute('data-ready')).toBe('true')
+    await waitFor(() =>
+      expect(executeActiveQuery).toHaveBeenCalledWith(DEFAULT_ACTIVE_QUERY, makeDefaultFilters()),
+    )
+  })
+
+  it('shows hydration failures and returns through loading to ready on retry', async () => {
+    const user = userEvent.setup()
+    const retryHydration = deferred<void>()
+    vi.mocked(hydrateDatabase)
+      .mockRejectedValueOnce(new Error('Database setup failed'))
+      .mockReturnValueOnce(retryHydration.promise)
+
+    render(<App />)
+
+    expect(await screen.findByText('Unable to prepare the graph')).toBeDefined()
+    expect(screen.getByText('Database setup failed')).toBeDefined()
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByTestId('graph-canvas').getAttribute('data-ready')).toBe('false')
+    expect(executeActiveQuery).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Retry database setup' }))
+
+    expect(screen.getByText('Loading CARD data…')).toBeDefined()
+    expect(screen.queryByText('Database setup failed')).toBeNull()
+
+    await act(async () => {
+      retryHydration.resolve()
+      await retryHydration.promise
+    })
+
+    expect(await screen.findByText('Local database ready')).toBeDefined()
+    expect(screen.getByTestId('graph-canvas').getAttribute('data-ready')).toBe('true')
+    await waitFor(() => expect(executeActiveQuery).toHaveBeenCalledOnce())
+    expect(loadSeed).toHaveBeenCalledOnce()
+    expect(hydrateDatabase).toHaveBeenCalledTimes(2)
+  })
+
+  it('surfaces and dismisses query failures after hydration', async () => {
+    vi.mocked(executeActiveQuery).mockRejectedValueOnce(new Error('Query execution failed'))
+
+    render(<App />)
+
+    expect(await screen.findByText('Query execution failed')).toBeDefined()
+    expect(screen.getByText('Local database ready')).toBeDefined()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss query error' }))
+
+    expect(screen.queryByText('Query execution failed')).toBeNull()
+  })
+})

@@ -15,6 +15,7 @@ after each iteration and it's included in prompts for context.
 - Keep `App.tsx` limited to composition: `useHydration` owns seed/hydration operation identity and reset handling, `useQueryRunner` owns active-query state plus view/layout transitions, and `usePersistentTheme` owns storage fallback behavior. Keep workspace headings and fatal hydration overlays presentational.
 - Route standalone and widget styling through `styles/index.css`; keep shared interaction primitives first and responsive overrides last, and use the static style-entry test to ensure newly added feature stylesheets cannot be omitted.
 - Keep public API JSDoc adjacent to exported declarations and enforce it with `publicDocumentation.test.ts`; document overload signatures rather than their implementation, and reserve reasoned `doc:allow-trivial -- ...` markers for exports such as type-only compatibility re-exports.
+- Test App shell transitions with the real composition hooks and overlays while mocking WASM, seed/query boundaries, and heavy child components; use deferred retry operations when the intermediate loading state must be observable.
 
 ---
 
@@ -103,4 +104,15 @@ after each iteration and it's included in prompts for context.
   - Recursive `readdirSync` needs an explicit `encoding: 'utf8'` for its entries to type as strings rather than `string | Buffer`.
   - Useful internals comments should capture contracts not visible from the next line: first-wins entity snapshots, relationship identity collapsing parallel edges, response/page keys, and why same-node inspector state survives refreshes.
   - Verification: the documentation guard passes all 26 target modules; `npm run typecheck`, `npm run lint`, and `npm test` pass (38 test files, 271 tests).
+---
+
+## 2026-11-26 - US-009
+- Added App integration tests with mocked WASM and database/query boundaries for disabled loading, progress, ready/query startup, hydration failure/retry, and query-error dismissal. Added LoadingOverlay stage/percentage/clamping tests and HydrationErrorOverlay error/retry coverage.
+- Retained all existing hook and InspectorDrawer coverage, and extended GraphCanvas interaction tests with expansion-error and truncation-notice dismissal. New tests reuse the shared deferred/filter utilities and introduce no duplicate graph or expansion fakes.
+- Files changed: `frontend/src/__tests__/App.test.tsx`, `frontend/src/components/__tests__/LoadingOverlay.test.tsx`, `frontend/src/components/__tests__/GraphCanvas.layout.test.tsx`, and `.ralph-tui/progress.md`.
+- **Learnings:**
+  - App shell tests can exercise the real hydration/query/graph composition without WASM by mocking module boundaries and heavy children while leaving the loading/error overlays real.
+  - A retry whose mocked hydration resolves immediately can finish before Testing Library's click promise returns; a deferred second operation is necessary to assert the intermediate loading overlay.
+  - Needle ProgressBar exposes its rounded value through `aria-valuenow`, while LoadingOverlay separately presents the clamped value with one decimal place.
+  - Verification: `npm run typecheck`, `npm run lint`, and `npm test` all pass (40 test files, 280 tests).
 ---

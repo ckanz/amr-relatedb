@@ -4,7 +4,7 @@ import '../../test/setupDom'
 import type NVL from '@neo4j-nvl/base'
 import type { LayoutOptions, Node, NvlOptions } from '@neo4j-nvl/base'
 import type { InteractiveNvlWrapperProps } from '@neo4j-nvl/react'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -389,6 +389,39 @@ describe('GraphCanvas layouts', () => {
     expect(expansion.invalidate).toHaveBeenCalledOnce()
     expect(graphState.clear).toHaveBeenCalledOnce()
     expect(screen.queryByText(/Graph rendering failed/)).toBeNull()
+  })
+
+  it('shows expansion failures and dismisses them through the notice action', async () => {
+    const user = userEvent.setup()
+    const dismissError = vi.fn()
+    renderCanvas({
+      expansion: makeExpansion({ error: 'Neighborhood request failed', dismissError }),
+    })
+
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toContain(
+      'Expanding neighbors failed: Neighborhood request failed',
+    )
+
+    await user.click(within(alert).getByRole('button', { name: 'Close' }))
+
+    expect(dismissError).toHaveBeenCalledOnce()
+  })
+
+  it('shows truncation notices and dismisses them through the notice action', async () => {
+    const user = userEvent.setup()
+    const dismissTruncationNotice = vi.fn()
+    renderCanvas({
+      expansion: makeExpansion({
+        truncationNotice: 'Only the first 50 relationships were added.',
+        dismissTruncationNotice,
+      }),
+    })
+
+    expect(screen.getByText('Only the first 50 relationships were added.')).toBeDefined()
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+
+    expect(dismissTruncationNotice).toHaveBeenCalledOnce()
   })
 
   it('uses WebGL for large graphs and restarts on canvas when its context is lost', () => {
