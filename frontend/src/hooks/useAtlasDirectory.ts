@@ -71,6 +71,11 @@ function countsReducer(state: CountsState, action: CountsAction): CountsState {
   }
 }
 
+/**
+ * Owns Atlas controls, debounced text filtering, directory/count requests, and keyed
+ * pagination. Response keys and effect cleanup prevent stale requests from replacing
+ * current state; `maxNodes` affects card queries but deliberately not directory keys.
+ */
 export function useAtlasDirectory({ filters, isReady }: UseAtlasDirectoryOptions) {
   const [dimension, setDimension] = useState<AtlasDimension>('Pathogen')
   const [sortBy, setSortBy] = useState<AtlasSortKey>('geneCount')
@@ -102,6 +107,8 @@ export function useAtlasDirectory({ filters, isReady }: UseAtlasDirectoryOptions
     minPrevalence,
     includeStrictVariants,
   ])
+  // A page belongs to the exact directory inputs that produced it. New inputs start
+  // at page one without an intermediate render requesting the previous key's page.
   const requestedPage = pageState.key === directoryKey ? pageState.page : 1
 
   useEffect(() => {

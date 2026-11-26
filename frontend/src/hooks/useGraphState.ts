@@ -1,18 +1,21 @@
 import { useCallback, useReducer } from 'react'
 import type { GraphData, GraphNode, GraphRel } from '../types/amr'
 
+/** Domain entities indexed by stable ID, plus the currently selected node. */
 export interface GraphState {
   nodes: Map<string, GraphNode>
   relationships: Map<string, GraphRel>
   selectedNodeId: string | null
 }
 
+/** State transitions for replacing query results, merging expansions, clearing, and selection. */
 export type GraphStateAction =
   | { type: 'replace'; data: GraphData }
   | { type: 'merge'; data: GraphData }
   | { type: 'clear' }
   | { type: 'select'; nodeId: string | null }
 
+/** Creates fresh maps so separate reducer initializations never share mutable state. */
 export function createInitialGraphState(): GraphState {
   return {
     nodes: new Map(),
@@ -21,6 +24,10 @@ export function createInitialGraphState(): GraphState {
   }
 }
 
+/**
+ * Applies graph transitions immutably. Replacement drops selection when its node is
+ * absent; merges retain existing entity snapshots and the current selection.
+ */
 export function graphStateReducer(state: GraphState, action: GraphStateAction): GraphState {
   switch (action.type) {
     case 'replace': {
@@ -57,6 +64,7 @@ export function graphStateReducer(state: GraphState, action: GraphStateAction): 
   }
 }
 
+/** Provides graph state with stable callbacks for replacement, expansion, clearing, and selection. */
 export function useGraphState() {
   const [state, dispatch] = useReducer(graphStateReducer, undefined, createInitialGraphState)
 
@@ -76,4 +84,5 @@ export function useGraphState() {
   return { ...state, replace, merge, clear, setSelectedNodeId }
 }
 
+/** Public state and stable callbacks returned by `useGraphState`. */
 export type GraphStateApi = ReturnType<typeof useGraphState>

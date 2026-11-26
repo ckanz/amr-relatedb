@@ -7,7 +7,9 @@ import { toQueryParams } from './queryParams'
 import { runCypher } from './relateClient'
 import { toGraphData } from './transform'
 
+// doc:allow-trivial -- type-only compatibility re-export with no local behavior.
 export type { GraphQueryResult } from '../types/graphQuery'
+// doc:allow-trivial -- type-only compatibility re-exports with no local behavior.
 export type { NodeDetails, PrevalenceBreakdown, PrevalenceBreakdownRow } from '../types/inspector'
 
 interface CountRow {
@@ -76,6 +78,10 @@ function graphResult(
   }
 }
 
+/**
+ * Searches pathogen–gene–drug-class pathways case-insensitively and applies shared
+ * prevalence filters. A bounded ranking pool avoids a full pathway-product sort.
+ */
 export async function searchSubgraph(
   term: string,
   filters: QueryFilters = DEFAULT_QUERY_FILTERS,
@@ -129,6 +135,10 @@ function geneHubNeighborhoodQuery(label: 'DrugClass' | 'Mechanism'): string {
   `
 }
 
+/**
+ * Expands a node with label-specific ranking. Drug-class and mechanism expansions
+ * include only genes carried by pathogens that satisfy the current HARBORS filters.
+ */
 export async function expandNodeNeighborhood(
   nodeId: string,
   label: NodeLabel,
@@ -148,6 +158,11 @@ export async function expandNodeNeighborhood(
   return graphResult(result.rows, result.elapsed_ms, limit)
 }
 
+/**
+ * Loads the highest-ranked pathogen hubs and divides the pathway budget among them.
+ * Elapsed time aggregates both ranking and pathway queries; any saturated per-hub
+ * budget marks the combined result as truncated.
+ */
 export async function getSuperbugHubs(
   filters: QueryFilters = DEFAULT_QUERY_FILTERS,
   limit = queryLimits(filters.maxNodes).hubs,
@@ -229,6 +244,7 @@ async function harborsCount(
   return result.rows[0]?.count ?? 0
 }
 
+/** Loads a node with directional neighbor counts and total, matching, and plasmid HARBORS counts. */
 export async function getNodeDetails(
   nodeId: string,
   label: NodeLabel,
@@ -271,6 +287,10 @@ export async function getNodeDetails(
   }
 }
 
+/**
+ * Loads a ranked, bounded pathogen–gene prevalence breakdown and its unbounded match
+ * count. Other node labels are rejected because they have no direct HARBORS breakdown.
+ */
 export async function getPrevalenceBreakdown(
   nodeId: string,
   label: NodeLabel,

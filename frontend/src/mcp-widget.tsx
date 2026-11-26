@@ -70,6 +70,7 @@ function isGraphRel(value: unknown): value is GraphRel {
   )
 }
 
+/** Accepts only complete graph arrays with recognized labels and record-valued properties. */
 function parseGraph(value: unknown): GraphData | null {
   if (!isRecord(value) || !Array.isArray(value.nodes) || !Array.isArray(value.rels)) {
     return null
@@ -81,6 +82,7 @@ function parseGraph(value: unknown): GraphData | null {
   return { nodes: value.nodes, rels: value.rels }
 }
 
+/** Copies only recognized, correctly typed filters; omitted values use app defaults. */
 function parseFilters(value: unknown): Partial<QueryFilters> {
   if (!isRecord(value)) {
     return {}
@@ -99,7 +101,12 @@ function parseFilters(value: unknown): Partial<QueryFilters> {
   return filters
 }
 
-/** Validate the host payload at the iframe boundary; never coerce graph values. */
+/**
+ * Validates untrusted host data at the iframe boundary. A malformed graph invalidates
+ * the whole result; optional filters and inspector snapshots are isolated so bad fields
+ * cannot coerce graph values or introduce wrongly typed settings. Missing optional data
+ * falls back to defaults, and inspector loaders validate their per-node snapshots again.
+ */
 function parseToolResult(result: unknown): WidgetStructuredContent | null {
   if (!isRecord(result) || !isRecord(result.structuredContent)) {
     return null
@@ -122,6 +129,7 @@ function parseToolResult(result: unknown): WidgetStructuredContent | null {
   }
 }
 
+/** Validates the node and summary counts before a host snapshot reaches the inspector. */
 function isNodeDetails(value: unknown): value is NodeDetails {
   return (
     isRecord(value) &&
@@ -134,6 +142,8 @@ function isNodeDetails(value: unknown): value is NodeDetails {
   )
 }
 
+// Breakdown rows are rendered through null-safe formatting helpers, so the boundary
+// checks the container contract here and leaves per-measurement formatting to them.
 function isPrevalenceBreakdown(value: unknown): value is PrevalenceBreakdown {
   return (
     isRecord(value) && Array.isArray(value.rows) && typeof value.totalMatching === 'number'
@@ -153,6 +163,10 @@ function toolErrorMessage(result: unknown): string {
   return 'The expand_node tool did not return a valid graph.'
 }
 
+/**
+ * MCP host-facing graph explorer. It renders only validated tool payloads, forwards
+ * expansion requests to the host, and reads inspector data from the latest snapshots.
+ */
 export function McpWidget() {
   const graphState = useGraphState()
   const { replace, selectedNodeId, setSelectedNodeId } = graphState

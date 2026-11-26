@@ -91,6 +91,7 @@ function geneRows(genes: readonly ResistanceGene[]): object[] {
   }))
 }
 
+/** Fetches and parses the AMR seed, adding the source URL to network and JSON errors. */
 export async function loadSeed(
   url = import.meta.env.BASE_URL + 'data/amr_seed.json',
 ): Promise<AmrSeed> {
@@ -117,6 +118,11 @@ export async function loadSeed(
   }
 }
 
+/**
+ * Replaces the current database with a seed, creating indexes before batched inserts.
+ * Progress is based on seed metadata counts; yielding after each batch keeps the UI
+ * responsive even though Cypher operations themselves are serialized by Relate.
+ */
 export async function hydrateDatabase(
   seed: AmrSeed,
   onProgress?: ProgressCallback,

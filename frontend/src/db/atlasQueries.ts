@@ -6,9 +6,12 @@ import { runCypher } from './relateClient'
 import { compareIds, compareNames } from './sorting'
 import { mergeGraphData, toGraphData } from './transform'
 
+/** Node labels available as Atlas directory dimensions. */
 export type AtlasDimension = 'Pathogen' | 'DrugClass' | 'Mechanism'
+/** Supported directory rankings; name and ID always provide deterministic tie-breaks. */
 export type AtlasSortKey = 'geneCount' | 'plasmidCount' | 'name'
 
+/** Filter-dependent metrics and display metadata for one Atlas hub. */
 export interface AtlasHubSummary {
   id: string
   name: string
@@ -19,6 +22,7 @@ export interface AtlasHubSummary {
   plasmidSharePct: number
 }
 
+/** Client-side filtering, sorting, and pagination controls for an Atlas directory. */
 export interface AtlasDirectoryOptions {
   sortBy?: AtlasSortKey
   page?: number
@@ -26,6 +30,7 @@ export interface AtlasDirectoryOptions {
   filterText?: string
 }
 
+/** One normalized directory page; `page` may be clamped below the requested page. */
 export interface AtlasDirectoryPage {
   items: AtlasHubSummary[]
   totalCount: number
@@ -34,6 +39,7 @@ export interface AtlasDirectoryPage {
   totalPages: number
 }
 
+/** Total hub counts by dimension, independent of directory text and pagination. */
 export type AtlasDimensionCounts = Record<AtlasDimension, number>
 
 interface AtlasHubRow {
@@ -106,6 +112,7 @@ function compareHubs(a: AtlasHubSummary, b: AtlasHubSummary, sortBy: AtlasSortKe
   return compareNames(a.name, b.name) || compareIds(a.id, b.id)
 }
 
+/** Computes filter-dependent gene and plasmid metrics for every hub in a dimension. */
 export async function getAtlasHubSummaries(
   dimension: AtlasDimension,
   filters: QueryFilters,
@@ -126,6 +133,10 @@ export async function getAtlasHubSummaries(
   }))
 }
 
+/**
+ * Filters, sorts, and paginates hub summaries in memory. Invalid page sizes and pages
+ * are normalized, and pages beyond the filtered result set are clamped to the last page.
+ */
 export async function getAtlasDirectory(
   dimension: AtlasDimension,
   filters: QueryFilters = DEFAULT_QUERY_FILTERS,
@@ -142,6 +153,8 @@ export async function getAtlasDirectory(
   const totalCount = matching.length
   const totalPages = Math.ceil(totalCount / normalizedPageSize)
   const requestedPage = Math.max(1, Math.floor(page))
+  // The response owns the clamped display page. Callers should not write it back to
+  // requested-page state, which would issue a duplicate query after filtering shrinks.
   const currentPage = totalPages === 0 ? 1 : Math.min(requestedPage, totalPages)
   const offset = (currentPage - 1) * normalizedPageSize
 
@@ -154,6 +167,7 @@ export async function getAtlasDirectory(
   }
 }
 
+/** Counts directory hubs by dimension; only pathogen counts depend on priority filtering. */
 export async function getAtlasDimensionCounts(
   filters: QueryFilters = DEFAULT_QUERY_FILTERS,
 ): Promise<AtlasDimensionCounts> {
@@ -207,6 +221,7 @@ async function getBoundedHubGraph(
   return neighborhood === null ? hub : mergeGraphData(hub, neighborhood.data)
 }
 
+/** Loads a hub and a bounded filtered neighborhood suitable for an Atlas preview card. */
 export async function getAtlasCardGraph(
   hubId: string,
   dimension: AtlasDimension,
@@ -216,6 +231,7 @@ export async function getAtlasCardGraph(
   return getBoundedHubGraph(hubId, dimension, filters, maxNeighbors)
 }
 
+/** Loads a hub and its filtered neighborhood for the full canvas, up to `limit` rows. */
 export async function getFullHubSubgraph(
   hubId: string,
   dimension: AtlasDimension,

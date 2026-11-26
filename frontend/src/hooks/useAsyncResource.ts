@@ -1,7 +1,9 @@
 import { useEffect, useReducer, useRef, type DependencyList } from 'react'
 
+/** Lifecycle status for a hook-managed asynchronous value. */
 export type AsyncResourceStatus = 'idle' | 'loading' | 'success' | 'error'
 
+/** Snapshot of an asynchronous value; only the latest dependency generation can update it. */
 export interface AsyncResourceState<Value> {
   status: AsyncResourceStatus
   data: Value | null
@@ -9,6 +11,7 @@ export interface AsyncResourceState<Value> {
   error: string | null
 }
 
+/** Execution controls for `useAsyncResource`. */
 export interface AsyncResourceOptions {
   /** When true, do not start a query and discard the current resource state. */
   disabled?: boolean
@@ -90,6 +93,8 @@ export function useAsyncResource<Value>(
     }
 
     return () => {
+      // Invalidate on dependency cleanup and unmount, not only when a newer query
+      // starts, so a disabled or unmounted consumer cannot receive a late result.
       if (generationRef.current === generation) {
         generationRef.current += 1
       }

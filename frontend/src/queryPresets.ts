@@ -13,6 +13,7 @@ import {
 } from './db/queries'
 import type { QueryFilters } from './types/amr'
 
+/** Curated query definitions displayed by the preset picker, in display order. */
 export const PRESET_QUERIES = [
   { id: 'superbug-hubs', label: 'Superbug Hubs' },
   { id: 'carbapenem-resistance', label: 'Carbapenem Resistance', term: 'carbapenem' },
@@ -24,8 +25,10 @@ export const PRESET_QUERIES = [
   },
 ] as const
 
+/** Literal identifiers derived from the curated preset definitions. */
 export type PresetId = (typeof PRESET_QUERIES)[number]['id']
 
+/** Discriminated query intent shared by navigation, execution, and view headings. */
 export type ActiveQuery =
   | { type: 'search'; term: string }
   | { type: 'preset'; presetId: PresetId }
@@ -39,15 +42,18 @@ export type ActiveQuery =
       drugClassName: string
     }
 
+/** Initial landing view executed after database hydration. */
 export const DEFAULT_ACTIVE_QUERY: ActiveQuery = {
   type: 'preset',
   presetId: 'superbug-hubs',
 }
 
+/** Executes a pathway query while preserving its `pathwayFound` result metadata. */
 export function executeActiveQuery(
   query: Extract<ActiveQuery, { type: 'pathway' }>,
   filters: QueryFilters,
 ): Promise<PathwayQueryResult>
+/** Dispatches any active query to its corresponding database operation. */
 export function executeActiveQuery(
   query: ActiveQuery,
   filters: QueryFilters,
@@ -88,6 +94,7 @@ export async function executeActiveQuery(
   }
 }
 
+/** Builds the workspace heading from query-specific names, terms, or preset labels. */
 export function getActiveViewTitle(query: ActiveQuery): string {
   if (query.type === 'search') {
     return `Search: ${query.term}`

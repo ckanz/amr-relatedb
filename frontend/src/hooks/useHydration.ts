@@ -9,8 +9,10 @@ import {
 } from '../hydrationTiming'
 import type { AmrSeed } from '../types/amr'
 
+/** Lifecycle of seed loading and in-browser database hydration. */
 export type HydrationStatus = 'loading' | 'ready' | 'error'
 
+/** User-facing hydration stage and percentage derived from seed row counts. */
 export interface HydrationProgress {
   stage: string
   pct: number
@@ -21,6 +23,11 @@ const INITIAL_PROGRESS: HydrationProgress = {
   pct: 0,
 }
 
+/**
+ * Coordinates cached seed loading, database hydration, retry, and engine-crash reset.
+ * An operation token and mounted guard prevent an obsolete hydration from publishing
+ * progress or readiness after a reset or unmount.
+ */
 export function useHydration() {
   const [status, setStatus] = useState<HydrationStatus>('loading')
   const [progress, setProgress] = useState<HydrationProgress>(INITIAL_PROGRESS)
@@ -57,6 +64,8 @@ export function useHydration() {
     setProgress(INITIAL_PROGRESS)
     setError(null)
 
+    // A fresh identity invalidates every callback captured by an earlier operation
+    // when an engine reset starts a replacement immediately.
     const activeHydration: object = {}
     activeHydrationRef.current = activeHydration
 

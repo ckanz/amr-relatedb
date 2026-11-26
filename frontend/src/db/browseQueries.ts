@@ -10,8 +10,10 @@ import { runCypher } from './relateClient'
 import { compareIds, compareNames } from './sorting'
 import { mergeGraphData, toGraphData } from './transform'
 
+/** Atlas dimensions that can serve as browse-list hubs. */
 export type BrowseDimension = AtlasDimension
 
+/** Filtered hub metadata used by the browse directory. */
 export interface BrowseEntity {
   id: string
   name: string
@@ -21,6 +23,7 @@ export interface BrowseEntity {
   isPriority: boolean
 }
 
+/** Graph result that distinguishes an empty path from missing endpoint nodes. */
 export interface PathwayQueryResult extends GraphQueryResult {
   pathwayFound: boolean
 }
@@ -33,6 +36,7 @@ type PathwayRow = Record<string, unknown> & {
   pathwayGeneId: string
 }
 
+/** Lists hubs with matching genes, ranked by gene count then stable name and ID. */
 export async function listBrowseEntities(
   dimension: BrowseDimension,
   filters: QueryFilters = DEFAULT_QUERY_FILTERS,
@@ -69,6 +73,10 @@ async function getHubNode(nodeId: string, label: BrowseDimension) {
   return { data, elapsedMs: result.elapsed_ms }
 }
 
+/**
+ * Loads a bounded hub neighborhood, fetching the hub separately when a zero limit or
+ * filtering omitted it so the selected entity remains visible and selectable.
+ */
 export async function getHubSubgraph(
   nodeId: string,
   label: BrowseDimension,
@@ -88,6 +96,10 @@ export async function getHubSubgraph(
   }
 }
 
+/**
+ * Finds ranked resistance pathways between two endpoints. When none match, returns
+ * the endpoints alone with `pathwayFound: false` so the UI can explain the empty path.
+ */
 export async function getResistancePathway(
   pathogenId: string,
   drugClassId: string,

@@ -58,6 +58,11 @@ interface UseInspectorDataOptions {
   loaders: InspectorLoaders
 }
 
+/**
+ * Loads details and an optional prevalence breakdown for the selected node.
+ * Same-node refreshes retain the previous details to avoid an empty-drawer flash;
+ * cleanup ignores stale responses, and expanded row limits are remembered per node.
+ */
 export function useInspectorData({
   nodeId,
   nodeLabel,
@@ -121,6 +126,8 @@ export function useInspectorData({
     [nodeId],
   )
 
+  // Reducer state can lag a selection change by one render. Key every exposed value
+  // by node ID so details from the previous selection never appear under the new one.
   const inspectorDataMatchesNode = nodeId !== undefined && inspectorData.nodeId === nodeId
   const detailsNode =
     inspectorDataMatchesNode && inspectorData.details !== null

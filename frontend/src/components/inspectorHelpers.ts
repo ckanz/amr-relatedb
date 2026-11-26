@@ -1,7 +1,9 @@
 import type { PrevalenceBreakdownRow } from '../db/queries'
 import type { GeneModel } from '../types/amr'
 
+/** Placeholder for measurements absent from the seed data. */
 export const MISSING_VALUE = '—'
+/** Initial maximum number of prevalence rows loaded for each selected node. */
 export const DEFAULT_BREAKDOWN_LIMIT = 25
 
 const PROPERTY_LABELS: Record<string, string> = {
@@ -15,6 +17,7 @@ const PROPERTY_LABELS: Record<string, string> = {
   shortName: 'Short name',
 }
 
+/** Percentage measurements by genomic context; null means unavailable, not zero. */
 export interface BreakdownDistribution {
   chromosome: number | null
   plasmid: number | null
@@ -22,6 +25,7 @@ export interface BreakdownDistribution {
   genomicIsland: number | null
 }
 
+/** Uses domain-specific property names, falling back to readable camel-case labels. */
 export function formatPropertyLabel(key: string): string {
   const knownLabel = PROPERTY_LABELS[key]
   if (knownLabel !== undefined) {
@@ -33,6 +37,7 @@ export function formatPropertyLabel(key: string): string {
     .replace(/^./, (character) => character.toUpperCase())
 }
 
+/** Formats a stored percentage without conflating missing values with zero. */
 export function formatPercent(value: number | null | undefined): string {
   if (value === null || value === undefined) {
     return MISSING_VALUE
@@ -41,6 +46,7 @@ export function formatPercent(value: number | null | undefined): string {
   return `${value}%`
 }
 
+/** Builds a CARD link for a numeric ARO accession, or null for other identifiers. */
 export function aroUrl(accession: string): string | null {
   const match = /^ARO:(\d+)$/i.exec(accession.trim())
   return match === null ? null : `https://card.mcmaster.ca/aro/${match[1]}`
@@ -54,6 +60,10 @@ function stringList(value: unknown): string[] {
   return value.map((item) => (typeof item === 'string' ? item : ''))
 }
 
+/**
+ * Reconstructs gene models from Relate's parallel property arrays. Index-based
+ * alignment preserves later models when an array is partial; absent values stay empty/null.
+ */
 export function getGeneModels(properties: Record<string, unknown>): GeneModel[] {
   const modelIds = stringList(properties.modelIds)
   const modelNames = stringList(properties.modelNames)
@@ -83,6 +93,7 @@ const NEIGHBOR_SENTENCE_BUILDERS: Record<string, (count: number) => string> = {
     `Used by ${count} resistance ${pluralize(count, 'gene', 'genes')}`,
 }
 
+/** Converts relationship-count keys to sentences, retaining a generic fallback for new types. */
 export function neighborCountSentences(counts: Record<string, number>): string[] {
   return Object.entries(counts)
     .filter(([, count]) => count > 0)
@@ -98,6 +109,7 @@ export function neighborCountSentences(counts: Record<string, number>): string[]
     })
 }
 
+/** Selects all genomic-context percentages from the active perfect or strict variant mode. */
 export function breakdownDistribution(
   row: PrevalenceBreakdownRow,
   includeStrictVariants: boolean,

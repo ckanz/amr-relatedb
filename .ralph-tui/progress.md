@@ -14,6 +14,7 @@ after each iteration and it's included in prompts for context.
 - Keep Atlas request keys, debounced filters, counts, and keyed page state in `useAtlasDirectory`; keep toolbar, directory states/cards, and pagination presentational under `components/atlas`. Use the server-returned page for display without writing it back into requested-page state, avoiding a second query after clamping.
 - Keep `App.tsx` limited to composition: `useHydration` owns seed/hydration operation identity and reset handling, `useQueryRunner` owns active-query state plus view/layout transitions, and `usePersistentTheme` owns storage fallback behavior. Keep workspace headings and fatal hydration overlays presentational.
 - Route standalone and widget styling through `styles/index.css`; keep shared interaction primitives first and responsive overrides last, and use the static style-entry test to ensure newly added feature stylesheets cannot be omitted.
+- Keep public API JSDoc adjacent to exported declarations and enforce it with `publicDocumentation.test.ts`; document overload signatures rather than their implementation, and reserve reasoned `doc:allow-trivial -- ...` markers for exports such as type-only compatibility re-exports.
 
 ---
 
@@ -90,4 +91,16 @@ after each iteration and it's included in prompts for context.
   - Keeping responsive overrides in the final aggregator import preserves the original breakpoint order while feature files own the base rules; shared selectors avoid duplicating interaction states during the split.
   - A PostCSS declaration comparison against the original stylesheet is a useful one-time equivalence check when moving large CSS blocks; the only intentional semantic difference here was removing `.atlas-card:disabled:hover`.
   - Verification: `npm run typecheck`, `npm run lint`, `npm test` (37 test files, 245 tests), `npm run build`, and `npm run build:mcp` all pass. The MCP guard confirms one self-contained 3,880,532-byte HTML widget.
+---
+
+## 2026-11-26 - US-008
+- Added concise JSDoc across the requested database, hook, graph, inspector-helper, query-preset, hydration-timing, and inspector-type exports, with reasoned allowances for the two type-only compatibility re-export statements.
+- Documented recursive Cypher row normalization and identity/deduplication, request-generation and keyed-response guards, stable NVL layout/cluster identities, inspector refresh-without-flash and selection gating, Atlas page clamping, and MCP host-boundary validation.
+- Added a recursive TypeScript-AST documentation guard covering all 26 target modules; it recognizes JSDoc on declarations and overload signatures plus explicit `doc:allow-trivial -- reason` markers. No executable application behavior changed.
+- Files changed: all non-test modules directly under `frontend/src/db`, `frontend/src/hooks`, and `frontend/src/graph`; `frontend/src/components/inspectorHelpers.ts`, `frontend/src/queryPresets.ts`, `frontend/src/hydrationTiming.ts`, `frontend/src/types/inspector.ts`, `frontend/src/mcp-widget.tsx`, new `frontend/src/publicDocumentation.test.ts`, and `.ralph-tui/progress.md`.
+- **Learnings:**
+  - TypeScript attaches JSDoc for an exported constant to its `VariableStatement`; an AST guard should check that statement, while an overloaded function implementation can rely on its documented overload signatures.
+  - Recursive `readdirSync` needs an explicit `encoding: 'utf8'` for its entries to type as strings rather than `string | Buffer`.
+  - Useful internals comments should capture contracts not visible from the next line: first-wins entity snapshots, relationship identity collapsing parallel edges, response/page keys, and why same-node inspector state survives refreshes.
+  - Verification: the documentation guard passes all 26 target modules; `npm run typecheck`, `npm run lint`, and `npm test` pass (38 test files, 271 tests).
 ---

@@ -4,8 +4,10 @@ import type { NodeLabel, QueryFilters } from '../types/amr'
 import type { GraphQueryResult } from '../types/graphQuery'
 import type { GraphStateApi } from './useGraphState'
 
+/** Default relationship budget shown by truncation notices. */
 export const EXPANSION_LIMIT = 50
 
+/** Builds the user-facing notice shown when a neighborhood reaches its row budget. */
 export function truncationMessage(displayName: string, limit = EXPANSION_LIMIT): string {
   return `More neighbors exist for ${displayName}. Only the first ${limit} relationships were added.`
 }
@@ -40,6 +42,8 @@ export function useNodeExpansion(
         return
       }
 
+      // Clear and host graph replacement call `invalidate` to increment this generation.
+      // Capturing it per request prevents late merges into the newer graph.
       const generation = generationRef.current
       const expansionLimit = queryLimits(filters.maxNodes).expansion
       setError(null)
@@ -99,4 +103,5 @@ export function useNodeExpansion(
   }
 }
 
+/** Public state and callbacks returned by `useNodeExpansion`. */
 export type NodeExpansionApi = ReturnType<typeof useNodeExpansion>

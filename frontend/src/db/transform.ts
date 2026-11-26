@@ -36,6 +36,11 @@ function isWireRelationship(value: unknown): value is RelateWireRelationship {
   )
 }
 
+/**
+ * Relate rows contain arbitrarily nested arrays and column objects. Walk the whole
+ * envelope because entity columns differ by query; the shared visited set also makes
+ * repeated references and cyclic JavaScript values safe to normalize.
+ */
 function collectWireEntities(
   value: unknown,
   nodes: RelateWireNode[],
@@ -68,6 +73,12 @@ function collectWireEntities(
   }
 }
 
+/**
+ * Normalizes heterogeneous Cypher rows into domain nodes and relationships.
+ * Nodes require a string domain ID and a recognized label; relationships are kept
+ * only when both endpoints survived that validation. Duplicate entities retain the
+ * first occurrence so result order determines which property snapshot wins.
+ */
 export function toGraphData<Row extends object>(rows: readonly Row[]): GraphData {
   const wireNodes: RelateWireNode[] = []
   const wireRelationships: RelateWireRelationship[] = []
@@ -98,6 +109,8 @@ export function toGraphData<Row extends object>(rows: readonly Row[]): GraphData
     const type = wireRelationship.type
     if (from === undefined || to === undefined || type === undefined) continue
 
+    // NVL and graph state require stable domain identity. This key intentionally
+    // collapses parallel relationships of the same type between the same endpoints.
     const id = `${from}|${type}|${to}`
     if (!rels.has(id)) {
       rels.set(id, {
@@ -121,6 +134,7 @@ function mergeById<T extends { id: string }>(existing: readonly T[], incoming: r
   return [...merged.values()]
 }
 
+/** Combines graphs by stable entity ID, retaining `a`'s version of duplicates. */
 export function mergeGraphData(a: GraphData, b: GraphData): GraphData {
   return {
     nodes: mergeById(a.nodes, b.nodes),

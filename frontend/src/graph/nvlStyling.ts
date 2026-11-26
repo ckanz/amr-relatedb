@@ -3,9 +3,13 @@ import type { HarborsPrevalence } from '../db/filters'
 import { isPlasmidBorne } from '../db/filters'
 import { LABEL_COLORS, type GraphNode, type GraphRel, type QueryFilters } from '../types/amr'
 
+/** Muted pathogen color distinguishing non-priority organisms. */
 export const NON_PRIORITY_PATHOGEN_COLOR = '#EF9A9A'
+/** Color for relationships without specialized HARBORS styling. */
 export const DEFAULT_RELATIONSHIP_COLOR = '#90A4AE'
+/** Color for HARBORS relationships without plasmid prevalence in the active mode. */
 export const HARBORS_COLOR = '#607D8B'
+/** Highlight color for HARBORS relationships with plasmid prevalence. */
 export const PLASMID_HARBORS_COLOR = '#8E24AA'
 
 const CANVAS_NODE_SIZE = 26
@@ -18,11 +22,13 @@ const HARBORS_WIDTH = 2
 const DEFAULT_RELATIONSHIP_WIDTH = 1
 const COMPACT_RELATIONSHIP_WIDTH = 1
 
+/** Presentation controls for converting a domain node to an NVL node. */
 export interface NvlNodeOptions {
   selectedNodeId?: string | null
   compact?: boolean
 }
 
+/** Presentation controls for converting a domain relationship to NVL. */
 export interface NvlRelationshipOptions {
   compact?: boolean
 }
@@ -35,6 +41,7 @@ function nullableString(value: unknown): string | null {
   return typeof value === 'string' ? value : null
 }
 
+/** Extracts typed HARBORS measurements, treating malformed property values as missing. */
 export function toHarborsPrevalence(rel: GraphRel): HarborsPrevalence {
   const { properties } = rel
 
@@ -54,6 +61,7 @@ export function toHarborsPrevalence(rel: GraphRel): HarborsPrevalence {
   }
 }
 
+/** Maps domain identity and priority metadata to NVL captions, colors, sizes, and selection. */
 export function toNvlNode(
   node: GraphNode,
   { selectedNodeId = null, compact = false }: NvlNodeOptions = {},
@@ -76,6 +84,10 @@ export function toNvlNode(
   }
 }
 
+/**
+ * Maps a domain relationship to NVL, highlighting HARBORS edges with positive plasmid
+ * prevalence under the active filters. Compact mode omits captions and normalizes width.
+ */
 export function toNvlRelationship(
   rel: GraphRel,
   filters: QueryFilters,

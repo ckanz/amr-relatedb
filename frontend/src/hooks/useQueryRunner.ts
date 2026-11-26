@@ -59,6 +59,11 @@ interface UseQueryRunnerOptions {
   graphState: GraphStateApi
 }
 
+/**
+ * Executes the active query and owns its UI status, view, layout, and hub selection.
+ * Effect cleanup ignores stale results; pathway and explicit layout choices pin layout
+ * so later query transitions do not silently override the user's chosen arrangement.
+ */
 export function useQueryRunner({ isReady, filters, graphState }: UseQueryRunnerOptions) {
   const [activeQuery, setActiveQuery] = useState<ActiveQuery>(DEFAULT_ACTIVE_QUERY)
   const [queryUi, dispatchQueryUi] = useReducer(queryUiReducer, INITIAL_QUERY_UI)

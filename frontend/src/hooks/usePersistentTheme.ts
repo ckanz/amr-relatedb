@@ -11,6 +11,10 @@ function getStoredTheme(): AppTheme {
   }
 }
 
+/**
+ * Loads the saved theme and persists changes when storage is available. Storage access
+ * failures intentionally fall back to light theme or in-memory state without blocking UI.
+ */
 export function usePersistentTheme() {
   const [theme, setTheme] = useState<AppTheme>(getStoredTheme)
 
