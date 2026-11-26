@@ -19,7 +19,13 @@ export function HierarchicalLimitNotice({
   }
 
   return (
-    <Banner variant="info" hasIcon isCloseable onClose={() => setIsDismissed(true)}>
+    <Banner
+      variant="info"
+      hasIcon
+      isCloseable
+      htmlAttributes={{ role: 'status' }}
+      onClose={() => setIsDismissed(true)}
+    >
       <Banner.Description>
         Hierarchical layout is paused above {HIERARCHICAL_NODE_LIMIT} nodes. This graph has{' '}
         {nodeCount} nodes, so force-directed layout is being used.

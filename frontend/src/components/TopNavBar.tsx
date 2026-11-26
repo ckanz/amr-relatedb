@@ -132,7 +132,7 @@ export function TopNavBar({
               onChange={(event) => setSearchInput(event.target.value)}
               htmlAttributes={{
                 onKeyDown: handleSearchKeyDown,
-                'aria-label': 'Search the AMR knowledge graph',
+                'aria-label': 'Search pathogens, resistance genes, or drug classes…',
               }}
               isDisabled={disabled}
               isLoading={isQuerying}
@@ -177,7 +177,7 @@ export function TopNavBar({
             </Banner>
           )}
           {noResults && (
-            <Banner variant="info" hasIcon>
+            <Banner variant="info" hasIcon htmlAttributes={{ role: 'status' }}>
               No results match the current search and filters. Try lowering the prevalence threshold.
             </Banner>
           )}

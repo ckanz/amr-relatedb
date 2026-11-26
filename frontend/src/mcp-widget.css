@@ -14,13 +14,3 @@
 .mcp-widget .graph-nvl {
   min-height: 0;
 }
-
-@media (max-width: 45rem) {
-  .mcp-widget .inspector-drawer {
-    position: absolute;
-    inset: 0 0 0 auto;
-    z-index: 4;
-    width: min(38rem, 100%);
-    background: var(--theme-color-neutral-bg-default);
-  }
-}

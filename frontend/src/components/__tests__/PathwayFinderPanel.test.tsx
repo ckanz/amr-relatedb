@@ -231,6 +231,16 @@ describe('PathwayFinderPanel', () => {
     expect(screen.queryByText(/No resistance gene under the current filters/)).toBeNull()
   })
 
+  it('uses singular summary counts for a single gene and mechanism', async () => {
+    renderPanel({
+      activeQuery: ACTIVE_PATHWAY,
+      pathwayFound: true,
+      pathwaySummary: { resistanceGenes: 1, mechanisms: 1 },
+    })
+
+    expect(await screen.findByText('1 resistance gene · 1 mechanism')).toBeDefined()
+  })
+
   it('shows loading states and disables both selects and submit while options load', async () => {
     const pathogenRequest = deferred<BrowseEntity[]>()
     const drugClassRequest = deferred<BrowseEntity[]>()

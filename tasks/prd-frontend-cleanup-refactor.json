@@ -252,8 +252,8 @@
         "`cd frontend && npm run smoke:preview` passes"
       ],
       "priority": 10,
-      "passes": false,
-      "notes": "",
+      "passes": true,
+      "notes": "Manual verification passed in production Chromium at desktop and 320 px in light/dark themes: landing, presets, search, Canvas layouts, 501-node hierarchical guardrail, max-node expansion, Browse, Pathway, Inspector details/prevalence, Atlas pagination/card handoff, keyboard focus/Atlas tab scrolling, and the self-contained MCP widget at 320x640 in both host themes. No document-level horizontal overflow or runtime exceptions; all typecheck, lint, test, build, MCP, budget, and preview-smoke gates passed.",
       "dependsOn": [
         "US-001",
         "US-002",
@@ -264,10 +264,11 @@
         "US-007",
         "US-008",
         "US-009"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     }
   ],
   "metadata": {
-    "updatedAt": "2026-11-26T00:29:21.518Z"
+    "updatedAt": "2026-11-26T01:06:24.935Z"
   }
 }

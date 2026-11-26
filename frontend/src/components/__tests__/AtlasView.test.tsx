@@ -323,7 +323,7 @@ describe('AtlasView', () => {
     expect(screen.getByText(/No hubs match the current filters or search/)).toBeDefined()
     expect(screen.queryByTestId('atlas-card')).toBeNull()
     expect(screen.getByText('Showing 0–0 of 0')).toBeDefined()
-    expect(screen.getByText('Page 1 of 0')).toBeDefined()
+    expect(screen.getByText('No pages')).toBeDefined()
   })
 
   it('shows a loading skeleton grid while the directory is in flight', () => {

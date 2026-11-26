@@ -19,6 +19,7 @@ function renderPropertyValue(key: string, value: unknown) {
       return (
         <a href={url} target="_blank" rel="noopener noreferrer">
           {value}
+          <span className="inspector-visually-hidden"> (opens in new tab)</span>
         </a>
       )
     }

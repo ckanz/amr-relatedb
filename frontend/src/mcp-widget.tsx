@@ -313,6 +313,7 @@ export function McpWidget() {
           layout={layout}
           onLayoutChange={setLayout}
           displayOptions={displayOptions}
+          emptyStateDescription="Select or expand a node after the host loads a graph."
         />
         <InspectorDrawer
           filters={filters}

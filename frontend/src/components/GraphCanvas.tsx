@@ -22,7 +22,11 @@ export interface GraphCanvasProps {
   layout: LayoutMode
   onLayoutChange: (layout: LayoutMode) => void
   displayOptions: GraphDisplayOptions
+  emptyStateDescription?: string
 }
+
+const DEFAULT_EMPTY_STATE_DESCRIPTION =
+  'Choose a curated view or search the graph to start tracing relationships between pathogens, genes, and drug classes.'
 
 export function GraphCanvas({
   filters,
@@ -32,6 +36,7 @@ export function GraphCanvas({
   layout,
   onLayoutChange,
   displayOptions,
+  emptyStateDescription = DEFAULT_EMPTY_STATE_DESCRIPTION,
 }: GraphCanvasProps) {
   const { nodes, relationships, selectedNodeId, clear, setSelectedNodeId } = graphState
   const { expand, invalidate } = expansion
@@ -123,7 +128,12 @@ export function GraphCanvas({
         />
       </div>
       {isReady && nodes.size === 0 && (
-        <Box className="graph-empty-state" padding="32" borderRadius="xl">
+        <Box
+          className="graph-empty-state"
+          padding="32"
+          borderRadius="xl"
+          htmlAttributes={{ role: 'status' }}
+        >
           <Box className="empty-state-icon" padding="16" borderRadius="full">
             <ShareOutlineIcon aria-hidden="true" />
           </Box>
@@ -131,8 +141,7 @@ export function GraphCanvas({
             A world of resistance to explore
           </Typography>
           <Typography variant="body-medium" className="empty-state-description">
-            Choose a curated view or search the graph to start tracing relationships between
-            pathogens, genes, and drug classes.
+            {emptyStateDescription}
           </Typography>
         </Box>
       )}
@@ -145,7 +154,7 @@ export function GraphCanvas({
         onZoom={handleZoom}
         onClear={handleClear}
       />
-      <GraphLegend filters={filters} />
+      {nodes.size > 0 && <GraphLegend filters={filters} />}
       <GraphNotices
         layout={layout}
         nodeCount={nodes.size}

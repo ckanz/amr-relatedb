@@ -103,7 +103,7 @@ describe('EntityBrowserPanel', () => {
       props.filters,
     )
     expect(screen.queryByText('Klebsiella pneumoniae')).toBeNull()
-    expect(screen.getByText('1 matching drug classes')).toBeDefined()
+    expect(screen.getByText('1 matching drug class')).toBeDefined()
   })
 
   it('re-queries for new filters but not for an unchanged render', async () => {
@@ -132,7 +132,7 @@ describe('EntityBrowserPanel', () => {
 
     expect(screen.getByText('Klebsiella pneumoniae')).toBeDefined()
     expect(screen.queryByText('Escherichia coli')).toBeNull()
-    expect(screen.getByText('1 matching pathogens')).toBeDefined()
+    expect(screen.getByText('1 matching pathogen')).toBeDefined()
     expect(browseQueryMocks.listBrowseEntities).toHaveBeenCalledTimes(1)
   })
 

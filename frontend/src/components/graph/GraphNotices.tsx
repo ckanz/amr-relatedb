@@ -44,7 +44,7 @@ export function GraphNotices({
         />
       )}
       {useWebGL && (
-        <Banner variant="info" hasIcon>
+        <Banner variant="info" hasIcon htmlAttributes={{ role: 'status' }}>
           Large-graph mode hides labels to keep navigation smooth. Select a node to inspect it.
         </Banner>
       )}
@@ -65,7 +65,13 @@ export function GraphNotices({
         </Banner>
       )}
       {expansion.truncationNotice !== null && (
-        <Banner variant="info" isCloseable hasIcon onClose={expansion.dismissTruncationNotice}>
+        <Banner
+          variant="info"
+          isCloseable
+          hasIcon
+          htmlAttributes={{ role: 'status' }}
+          onClose={expansion.dismissTruncationNotice}
+        >
           {expansion.truncationNotice}
         </Banner>
       )}

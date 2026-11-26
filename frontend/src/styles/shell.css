@@ -33,6 +33,7 @@
 
 .top-nav-view-switcher {
   flex: 0 0 auto;
+  overflow: clip;
 }
 
 .top-nav-search {

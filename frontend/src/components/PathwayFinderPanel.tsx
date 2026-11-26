@@ -195,7 +195,12 @@ export function PathwayFinderPanel({
         Trace pathway
       </FilledButton>
       {pathwayFound === false && isCurrentPathway && (
-        <Banner variant="info" hasIcon className="pathway-empty-notice">
+        <Banner
+          variant="info"
+          hasIcon
+          className="pathway-empty-notice"
+          htmlAttributes={{ role: 'status' }}
+        >
           <Banner.Description>
             No resistance gene under the current filters bridges these two entities. Try a lower
             Minimum prevalence or turn off Priority pathogens only.
@@ -204,8 +209,9 @@ export function PathwayFinderPanel({
       )}
       {pathwayFound === true && isCurrentPathway && pathwaySummary !== null && (
         <Typography variant="body-small" className="pathway-summary" aria-live="polite">
-          {pathwaySummary.resistanceGenes} resistance genes · {pathwaySummary.mechanisms}{' '}
-          mechanisms
+          {pathwaySummary.resistanceGenes} resistance{' '}
+          {pathwaySummary.resistanceGenes === 1 ? 'gene' : 'genes'} · {pathwaySummary.mechanisms}{' '}
+          {pathwaySummary.mechanisms === 1 ? 'mechanism' : 'mechanisms'}
         </Typography>
       )}
     </div>

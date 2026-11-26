@@ -270,6 +270,18 @@ describe('GraphCanvas layouts', () => {
     expect(screen.getByText(/Hierarchical layout is paused/)).toBeDefined()
   })
 
+  it('announces the empty state with context-specific guidance', () => {
+    renderCanvas({
+      graphState: makeGraphState([]),
+      emptyStateDescription: 'Select a node once the host loads a graph.',
+    })
+
+    const status = screen.getByRole('status')
+    expect(status.textContent).toContain('A world of resistance to explore')
+    expect(status.textContent).toContain('Select a node once the host loads a graph.')
+    expect(screen.queryByText('Graph key')).toBeNull()
+  })
+
   it('fits all current NVL node ids when layout completes', () => {
     nvlMocks.getNodes.mockReturnValue([{ id: 'node-1' }, { id: 'node-2' }, { id: 'node-3' }])
     renderCanvas({ layout: 'circular' })

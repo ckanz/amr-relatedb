@@ -54,6 +54,13 @@ describe('ExplorerSidebar', () => {
       expect(screen.getByRole('button', { name: new RegExp(label) })).toBeDefined()
       expect(screen.getByText(description)).toBeDefined()
     }
+
+    expect(
+      screen.getByRole('button', { name: /Superbug Hubs/ }).getAttribute('aria-pressed'),
+    ).toBe('true')
+    expect(
+      screen.getByRole('button', { name: /Efflux Pumps/ }).getAttribute('aria-pressed'),
+    ).toBe('false')
   })
 
   it('uses Presets as the default mode tab', () => {

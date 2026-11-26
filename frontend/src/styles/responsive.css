@@ -116,7 +116,18 @@
   }
 
   .inspector-drawer {
-    width: 100%;
+    position: absolute !important;
+    inset: 0 0 0 auto;
+    z-index: 4;
+    width: min(38rem, 100%) !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    background: var(--theme-color-neutral-bg-default);
+  }
+
+  .inspector-drawer .ndl-drawer-resize-handle,
+  .inspector-drawer div:has(> .ndl-drawer-resize-handle) {
+    display: none;
   }
 }
 

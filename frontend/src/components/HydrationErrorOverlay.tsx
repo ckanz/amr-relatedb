@@ -7,7 +7,7 @@ interface HydrationErrorOverlayProps {
 
 export function HydrationErrorOverlay({ error, onRetry }: HydrationErrorOverlayProps) {
   return (
-    <div className="hydration-error-overlay" role="alert">
+    <div className="hydration-error-overlay">
       <div className="hydration-error-panel">
         <Banner variant="danger" isAlert hasIcon>
           <Banner.Header>Unable to prepare the graph</Banner.Header>

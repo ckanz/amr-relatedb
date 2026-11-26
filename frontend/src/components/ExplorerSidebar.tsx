@@ -165,6 +165,7 @@ export function ExplorerSidebar({
                     isFluid
                     isDisabled={disabled}
                     leadingVisual={<PresetIcon />}
+                    htmlAttributes={{ 'aria-pressed': true }}
                     onClick={() => onQueryChange({ type: 'preset', presetId: preset.id })}
                   >
                     {content}
@@ -177,6 +178,7 @@ export function ExplorerSidebar({
                     isFluid
                     isDisabled={disabled}
                     leadingVisual={<PresetIcon />}
+                    htmlAttributes={{ 'aria-pressed': false }}
                     onClick={() => onQueryChange({ type: 'preset', presetId: preset.id })}
                   >
                     {content}

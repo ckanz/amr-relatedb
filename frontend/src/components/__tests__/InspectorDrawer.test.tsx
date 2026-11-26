@@ -100,7 +100,11 @@ describe('InspectorDrawer loaders', () => {
 
     renderDrawer(loaders)
 
-    expect(await screen.findByRole('link', { name: 'ARO:3002312' })).toBeDefined()
+    expect(
+      await screen.findByRole('link', {
+        name: /ARO:3002312.*opens in new tab/,
+      }),
+    ).toBeDefined()
     expect(screen.getByText('Mobile resistance (plasmid-borne)')).toBeDefined()
     expect(loaders.loadDetails).toHaveBeenCalledWith(
       selectedNode.id,
@@ -127,7 +131,11 @@ describe('InspectorDrawer loaders', () => {
     expect((await screen.findByRole('status')).textContent).toBe('Loading node details…')
 
     pendingDetails.resolve(details)
-    expect(await screen.findByRole('link', { name: 'ARO:3002312' })).toBeDefined()
+    expect(
+      await screen.findByRole('link', {
+        name: /ARO:3002312.*opens in new tab/,
+      }),
+    ).toBeDefined()
   })
 
   it('shows an error when an injected loader rejects', async () => {
@@ -139,7 +147,7 @@ describe('InspectorDrawer loaders', () => {
     renderDrawer(loaders)
 
     expect(
-      await screen.findByText('Failed to load node details: loader unavailable'),
+      await screen.findByText('Unable to load node details: loader unavailable'),
     ).toBeDefined()
   })
 })
@@ -150,10 +158,9 @@ describe('InspectorDrawer content', () => {
 
     expect(await screen.findByRole('row', { name: 'Gene family KPC' })).toBeDefined()
     expect(screen.getByRole('row', { name: 'Name KPC-2' })).toBeDefined()
-    expect(screen.getByRole('link', { name: 'ARO:3002312' })).toHaveProperty(
-      'href',
-      'https://card.mcmaster.ca/aro/3002312',
-    )
+    expect(
+      screen.getByRole('link', { name: /ARO:3002312.*opens in new tab/ }),
+    ).toHaveProperty('href', 'https://card.mcmaster.ca/aro/3002312')
     expect(screen.getByText('Mobile resistance (plasmid-borne)')).toBeDefined()
   })
 
@@ -185,7 +192,7 @@ describe('InspectorDrawer content', () => {
       successfulLoaders(details, { rows: [breakdownRow], totalMatching: 1 }),
     )
 
-    await screen.findByRole('link', { name: 'ARO:3002312' })
+    await screen.findByRole('link', { name: /ARO:3002312.*opens in new tab/ })
     expect(screen.queryByText('Klebsiella pneumoniae')).toBeNull()
 
     await user.click(screen.getByRole('tab', { name: /Prevalence/ }))
@@ -198,20 +205,70 @@ describe('InspectorDrawer content', () => {
     expect(screen.getByText('40%')).toBeDefined()
     expect(screen.getByText('55%')).toBeDefined()
 
-    await user.click(screen.getByRole('button', { name: 'Show strict variant' }))
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Show strict variant distribution for Klebsiella pneumoniae',
+      }),
+    )
     expect(screen.getByText(/Strict variant mode:/)).toBeDefined()
     expect(screen.getByText(/Chromosome 42%/)).toBeDefined()
 
     await user.click(screen.getByRole('tab', { name: 'Overview' }))
     expect(screen.queryByText('Klebsiella pneumoniae')).toBeNull()
-    expect(screen.getByRole('link', { name: 'ARO:3002312' })).toBeDefined()
+    expect(
+      screen.getByRole('link', { name: /ARO:3002312.*opens in new tab/ }),
+    ).toBeDefined()
+  })
+
+  it('returns to the overview when a new selection has no prevalence breakdown', async () => {
+    const user = userEvent.setup()
+    const expansion = makeExpansion()
+    const { rerender } = renderDrawer(
+      successfulLoaders(details, { rows: [breakdownRow], totalMatching: 1 }),
+    )
+
+    await screen.findByRole('link', {
+      name: /ARO:3002312.*opens in new tab/,
+    })
+    await user.click(screen.getByRole('tab', { name: /Prevalence/ }))
+    expect(screen.getByRole('tab', { name: /Prevalence/ }).getAttribute('aria-selected')).toBe(
+      'true',
+    )
+
+    const drugClass: GraphNode = {
+      id: 'drug-1',
+      label: 'DrugClass',
+      properties: { name: 'carbapenem' },
+    }
+    const drugClassDetails: NodeDetails = {
+      node: drugClass,
+      neighborCounts: {},
+      harbors: { total: 0, matching: 0, plasmidBorne: 0 },
+    }
+    rerender(
+      <InspectorDrawer
+        filters={FILTERS}
+        graphState={makeGraphState([drugClass], { selectedNodeId: drugClass.id })}
+        expansion={expansion}
+        loaders={successfulLoaders(drugClassDetails)}
+      />,
+    )
+
+    expect(await screen.findByRole('heading', { name: 'carbapenem' })).toBeDefined()
+    expect(screen.getByRole('tab', { name: 'Overview' }).getAttribute('aria-selected')).toBe(
+      'true',
+    )
+    expect(screen.getByRole('tab', { name: /Prevalence/ }).getAttribute('aria-disabled')).toBe(
+      'true',
+    )
+    expect(screen.queryByText('Prevalence breakdown')).toBeNull()
   })
 
   it('shows the empty breakdown state', async () => {
     const user = userEvent.setup()
     renderDrawer(successfulLoaders())
 
-    await screen.findByRole('link', { name: 'ARO:3002312' })
+    await screen.findByRole('link', { name: /ARO:3002312.*opens in new tab/ })
     await user.click(screen.getByRole('tab', { name: /Prevalence/ }))
 
     expect(

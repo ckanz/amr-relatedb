@@ -33,7 +33,11 @@ export function AtlasPagination({
       gap="12"
       className="atlas-footer"
     >
-      <Typography variant="body-small" className="atlas-range">
+      <Typography
+        variant="body-small"
+        className="atlas-range"
+        htmlAttributes={{ 'aria-live': 'polite' }}
+      >
         Showing {firstItem}–{lastItem} of {totalCount}
       </Typography>
       <Flex flexDirection="row" alignItems="center" gap="8" className="atlas-pagination">
@@ -46,7 +50,7 @@ export function AtlasPagination({
           Previous
         </OutlinedButton>
         <Typography variant="body-small" className="atlas-page-status">
-          Page {currentPage} of {totalPages}
+          {totalPages === 0 ? 'No pages' : `Page ${currentPage} of ${totalPages}`}
         </Typography>
         <OutlinedButton
           size="small"

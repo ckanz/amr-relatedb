@@ -55,6 +55,32 @@ describe('TopNavBar view switcher', () => {
     expect(onViewModeChange).toHaveBeenCalledWith('canvas')
   })
 
+  it('names search with the same prompt shown to users', () => {
+    renderTopNavBar()
+
+    expect(
+      screen.getByRole('textbox', {
+        name: 'Search pathogens, resistance genes, or drug classes…',
+      }),
+    ).toBeDefined()
+  })
+
+  it('announces informational no-results separately from query failures', () => {
+    renderTopNavBar({ noResults: true })
+
+    expect(screen.getByRole('status').textContent).toContain(
+      'No results match the current search and filters.',
+    )
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('keeps query failures assertive', () => {
+    renderTopNavBar({ queryError: 'Database unavailable' })
+
+    expect(screen.getByRole('alert').textContent).toContain('Database unavailable')
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
   it('disables both view tabs while the app is disabled', async () => {
     const user = userEvent.setup()
     const onViewModeChange = vi.fn()

@@ -39,8 +39,12 @@ export function WorkspaceHeading({
       </Flex>
       {viewMode === 'canvas' && (
         <Flex flexDirection="row" alignItems="center" gap="8" className="workspace-summary">
-          <ReadOnlyTag size="small">{nodeCount} nodes</ReadOnlyTag>
-          <ReadOnlyTag size="small">{relationshipCount} relationships</ReadOnlyTag>
+          <ReadOnlyTag size="small">
+            {nodeCount} {nodeCount === 1 ? 'node' : 'nodes'}
+          </ReadOnlyTag>
+          <ReadOnlyTag size="small">
+            {relationshipCount} {relationshipCount === 1 ? 'relationship' : 'relationships'}
+          </ReadOnlyTag>
         </Flex>
       )}
     </Flex>

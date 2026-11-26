@@ -27,6 +27,12 @@ const DIMENSION_NAMES: Record<BrowseDimension, string> = {
   Mechanism: 'mechanisms',
 }
 
+const DIMENSION_SINGULAR_NAMES: Record<BrowseDimension, string> = {
+  Pathogen: 'pathogen',
+  DrugClass: 'drug class',
+  Mechanism: 'mechanism',
+}
+
 export interface EntityBrowserPanelProps {
   filters: QueryFilters
   disabled: boolean
@@ -57,6 +63,8 @@ export function EntityBrowserPanel({
     )
   }, [entities, filterText])
   const dimensionName = DIMENSION_NAMES[dimension]
+  const matchingDimensionName =
+    visibleEntities.length === 1 ? DIMENSION_SINGULAR_NAMES[dimension] : dimensionName
 
   return (
     <div className="entity-browser entity-browser-panel">
@@ -85,7 +93,7 @@ export function EntityBrowserPanel({
         leadingElement={<MagnifyingGlassOutlineIcon />}
       />
       <Typography variant="body-small" className="entity-browser-count" aria-live="polite">
-        {visibleEntities.length} matching {dimensionName}
+        {visibleEntities.length} matching {matchingDimensionName}
       </Typography>
       {error !== null && !isLoading && (
         <Banner variant="danger" isAlert hasIcon>
@@ -122,7 +130,9 @@ export function EntityBrowserPanel({
                   )}
                 </span>
                 <span className="entity-browser-item-metadata">
-                  <span className="entity-browser-badge">{entity.geneCount} genes</span>
+                  <span className="entity-browser-badge">
+                    {entity.geneCount} {entity.geneCount === 1 ? 'gene' : 'genes'}
+                  </span>
                   <Typography as="span" variant="body-small" className="entity-browser-muted">
                     {entity.plasmidBorneCount} plasmid-borne
                   </Typography>

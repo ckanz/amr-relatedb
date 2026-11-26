@@ -30,8 +30,14 @@ export function InspectorDrawer({ filters, graphState, expansion, loaders }: Ins
   const { nodes, selectedNodeId, setSelectedNodeId } = graphState
   const selectedNode = selectedNodeId === null ? undefined : nodes.get(selectedNodeId)
   const nodeId = selectedNode?.id
-  const [expandedRowKey, setExpandedRowKey] = useState<string | null>(null)
-  const [activeTab, setActiveTab] = useState<'overview' | 'prevalence'>('overview')
+  const [expandedSelection, setExpandedSelection] = useState<{
+    nodeId: string | undefined
+    rowKey: string | null
+  }>({ nodeId: undefined, rowKey: null })
+  const [tabSelection, setTabSelection] = useState<{
+    nodeId: string | undefined
+    activeTab: 'overview' | 'prevalence'
+  }>({ nodeId: undefined, activeTab: 'overview' })
   const {
     detailsNode,
     details,
@@ -40,6 +46,16 @@ export function InspectorDrawer({ filters, graphState, expansion, loaders }: Ins
     isLoading: isLoadingDetails,
     showAllBreakdownRows,
   } = useInspectorData({ nodeId, nodeLabel: selectedNode?.label, filters, loaders })
+
+  const activeTab = tabSelection.nodeId === nodeId ? tabSelection.activeTab : 'overview'
+  const expandedRowKey =
+    expandedSelection.nodeId === nodeId ? expandedSelection.rowKey : null
+  const setActiveTab = useCallback(
+    (nextTab: 'overview' | 'prevalence') => {
+      setTabSelection({ nodeId, activeTab: nextTab })
+    },
+    [nodeId],
+  )
 
   const handleExpandedChange = useCallback(
     (expanded: boolean) => {
@@ -50,9 +66,12 @@ export function InspectorDrawer({ filters, graphState, expansion, loaders }: Ins
     [setSelectedNodeId],
   )
 
-  const handleToggleRow = useCallback((rowKey: string | null) => {
-    setExpandedRowKey(rowKey)
-  }, [])
+  const handleToggleRow = useCallback(
+    (rowKey: string | null) => {
+      setExpandedSelection({ nodeId, rowKey })
+    },
+    [nodeId],
+  )
 
   const isExpanding = nodeId !== undefined && expansion.expandingIds.has(nodeId)
   const { expand } = expansion
@@ -66,6 +85,9 @@ export function InspectorDrawer({ filters, graphState, expansion, loaders }: Ins
   const isOpen = selectedNode !== undefined
   const isGene = displayNode?.label === 'ResistanceGene'
   const isPathogen = displayNode?.label === 'Pathogen'
+  const isPrevalenceAvailable = isGene === true || isPathogen === true
+  const visibleTab =
+    activeTab === 'prevalence' && !isPrevalenceAvailable ? 'overview' : activeTab
   const harbors = details?.harbors
   const neighborSentences =
     details === null ? [] : neighborCountSentences(details.neighborCounts)
@@ -91,7 +113,7 @@ export function InspectorDrawer({ filters, graphState, expansion, loaders }: Ins
           <div className="inspector-content">
             {inspectorError !== null && (
               <Banner variant="danger" isAlert>
-                Failed to load node details: {inspectorError}
+                Unable to load node details: {inspectorError}
               </Banner>
             )}
             {isLoadingDetails && (
@@ -102,7 +124,7 @@ export function InspectorDrawer({ filters, graphState, expansion, loaders }: Ins
             {details !== null && (
               <>
                 <Tabs
-                  value={activeTab}
+                  value={visibleTab}
                   onChange={(value) => {
                     if (value === 'overview' || value === 'prevalence') {
                       setActiveTab(value)
@@ -114,9 +136,9 @@ export function InspectorDrawer({ filters, graphState, expansion, loaders }: Ins
                   <Tabs.Tab id="overview">Overview</Tabs.Tab>
                   <Tabs.Tab
                     id="prevalence"
-                    isDisabled={isGene !== true && isPathogen !== true}
+                    isDisabled={!isPrevalenceAvailable}
                     trailingContent={
-                      (isGene === true || isPathogen === true) && breakdown !== null ? (
+                      isPrevalenceAvailable && breakdown !== null ? (
                         <Tabs.Badge>{breakdown.totalMatching}</Tabs.Badge>
                       ) : undefined
                     }
@@ -124,7 +146,7 @@ export function InspectorDrawer({ filters, graphState, expansion, loaders }: Ins
                     Prevalence
                   </Tabs.Tab>
                 </Tabs>
-                <Tabs.TabPanel value={activeTab} tabId="overview">
+                <Tabs.TabPanel value={visibleTab} tabId="overview">
                   <div className="inspector-tab-content">
                     <section className="inspector-section" aria-label="Connection summary">
                       <Typography as="h3" variant="subheading-medium">
@@ -173,7 +195,7 @@ export function InspectorDrawer({ filters, graphState, expansion, loaders }: Ins
                     </section>
                   </div>
                 </Tabs.TabPanel>
-                <Tabs.TabPanel value={activeTab} tabId="prevalence">
+                <Tabs.TabPanel value={visibleTab} tabId="prevalence">
                   <section
                     className="inspector-section inspector-tab-content"
                     aria-label="Prevalence breakdown"

@@ -66,7 +66,7 @@ export function AtlasDirectoryGrid({
 
   if (directory.totalCount === 0) {
     return (
-      <div className="atlas-state atlas-empty-state">
+      <div className="atlas-state atlas-empty-state" role="status">
         <Typography as="h3" variant="subheading-medium">
           No hubs found
         </Typography>

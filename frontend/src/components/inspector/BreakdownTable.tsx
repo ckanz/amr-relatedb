@@ -89,6 +89,7 @@ export function BreakdownTable({
                         type="button"
                         className="inspector-breakdown-toggle"
                         aria-expanded={isExpanded}
+                        aria-label={`${isExpanded ? 'Hide' : `Show ${otherModeLabel}`} distribution for ${row.counterpartName}`}
                         onClick={() => onToggleRow(isExpanded ? null : rowKey)}
                       >
                         {isExpanded ? 'Hide' : `Show ${otherModeLabel}`}
