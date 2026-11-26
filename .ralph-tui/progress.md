@@ -11,6 +11,7 @@ after each iteration and it's included in prompts for context.
 - Use `useAsyncResource(query, dependencies, { disabled })` for ordinary stale-safe async loads; keep keyed/page-clamped flows local, and memoize filter objects when query identity should follow primitive filter values.
 - Keep NVL layout derivation in `useGraphLayout` with memoized options and cluster callbacks; reuse a frozen empty options object so unrelated graph replacements do not change layout option identity.
 - Keep inspector async state and per-node breakdown limits in `useInspectorData`; retain same-node details on refresh to avoid flashes and use effect cleanup to ignore stale responses. Keep tables and header badges as presentation-only components under `components/inspector`.
+- Keep Atlas request keys, debounced filters, counts, and keyed page state in `useAtlasDirectory`; keep toolbar, directory states/cards, and pagination presentational under `components/atlas`. Use the server-returned page for display without writing it back into requested-page state, avoiding a second query after clamping.
 
 ---
 
@@ -54,4 +55,15 @@ after each iteration and it's included in prompts for context.
   - The inspector reducer's same-node `start` branch is the refresh-without-flash mechanism; moving it must not clear existing details, while selecting a different node still clears them.
   - NDL's Prevalence tab accessible name includes its count badge, so tests should match `/Prevalence/` rather than an exact string. Breakdown fixtures should avoid values that duplicate column headers when using text queries.
   - Verification: `npm run typecheck`, `npm run lint`, and `npm test` all pass (32 test files, 228 tests).
+---
+
+## 2026-11-26 - US-005
+- Split Atlas toolbar controls, directory loading/error/empty/card states, and pagination/footer into presentation components; moved directory/count requests, request keys, stale-response handling, debounced quick filters, and keyed page state into `useAtlasDirectory`.
+- Reduced `AtlasView.tsx` from 402 to 100 lines while preserving dimension badges, sort/page-size controls, page reset and server clamping, skeletons, and card selection. Kept all 13 existing AtlasView integration tests and added four focused hook tests for stale directory/count responses, clamping, option-driven page reset, and failures.
+- Files changed: `frontend/src/components/AtlasView.tsx`, `frontend/src/components/atlas/AtlasToolbar.tsx`, `frontend/src/components/atlas/AtlasDirectoryGrid.tsx`, `frontend/src/components/atlas/AtlasPagination.tsx`, `frontend/src/hooks/useAtlasDirectory.ts`, `frontend/src/hooks/__tests__/useAtlasDirectory.test.ts`, and `.ralph-tui/progress.md`.
+- **Learnings:**
+  - The directory response's clamped page is display state only; leaving the keyed requested-page state unchanged prevents an effect loop or duplicate query and preserves the existing pagination contract.
+  - `queryFilters` identity follows all primitive filter values, including `maxNodes`, while directory/count request keys intentionally omit it; moving both memoization and keys together preserves reload and card-filter behavior.
+  - The extracted grid owns preparing, loading, error, empty, and populated states, while the footer remains rendered independently in every state.
+  - Verification: `npm run typecheck`, `npm run lint`, and `npm test` all pass (33 test files, 232 tests).
 ---
