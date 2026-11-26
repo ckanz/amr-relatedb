@@ -1,15 +1,23 @@
 // @vitest-environment jsdom
 import '../../test/setupDom'
 
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { NodeExpansionApi } from '../../hooks/useNodeExpansion'
 import {
   deferred,
   makeDefaultFilters,
   makeExpansion,
   makeGraphState,
 } from '../../test/componentTestUtils'
-import type { InspectorLoaders, NodeDetails, PrevalenceBreakdown } from '../../types/inspector'
+import type { GraphNode, QueryFilters } from '../../types/amr'
+import type {
+  InspectorLoaders,
+  NodeDetails,
+  PrevalenceBreakdown,
+  PrevalenceBreakdownRow,
+} from '../../types/inspector'
 import { InspectorDrawer } from '../InspectorDrawer'
 import { DEFAULT_BREAKDOWN_LIMIT } from '../inspectorHelpers'
 
@@ -35,15 +43,50 @@ const details: NodeDetails = {
 const emptyBreakdown: PrevalenceBreakdown = { rows: [], totalMatching: 0 }
 const FILTERS = makeDefaultFilters()
 
-function renderDrawer(loaders: InspectorLoaders) {
+const breakdownRow: PrevalenceBreakdownRow = {
+  counterpartId: 'pathogen-1',
+  counterpartName: 'Klebsiella pneumoniae',
+  isPriority: true,
+  perfectPct: 95,
+  perfectSource: 'CARD',
+  perfectChromosomePct: 40,
+  perfectPlasmidPct: 55,
+  perfectWgsPct: 60,
+  perfectGenomicIslandPct: 5,
+  strictVariantPct: 98,
+  strictVariantSource: 'NCBI',
+  strictVariantChromosomePct: 42,
+  strictVariantPlasmidPct: 56,
+  strictVariantWgsPct: 62,
+  strictVariantGenomicIslandPct: 6,
+}
+
+interface RenderDrawerOptions {
+  node?: GraphNode
+  filters?: QueryFilters
+  expansion?: NodeExpansionApi
+}
+
+function renderDrawer(loaders: InspectorLoaders, options: RenderDrawerOptions = {}) {
+  const node = options.node ?? selectedNode
   return render(
     <InspectorDrawer
-      filters={FILTERS}
-      graphState={makeGraphState([selectedNode], { selectedNodeId: selectedNode.id })}
-      expansion={makeExpansion()}
+      filters={options.filters ?? FILTERS}
+      graphState={makeGraphState([node], { selectedNodeId: node.id })}
+      expansion={options.expansion ?? makeExpansion()}
       loaders={loaders}
     />,
   )
+}
+
+function successfulLoaders(
+  nodeDetails: NodeDetails = details,
+  breakdown: PrevalenceBreakdown = emptyBreakdown,
+): InspectorLoaders {
+  return {
+    loadDetails: vi.fn().mockResolvedValue(nodeDetails),
+    loadBreakdown: vi.fn().mockResolvedValue(breakdown),
+  }
 }
 
 afterEach(cleanup)
@@ -98,5 +141,93 @@ describe('InspectorDrawer loaders', () => {
     expect(
       await screen.findByText('Failed to load node details: loader unavailable'),
     ).toBeDefined()
+  })
+})
+
+describe('InspectorDrawer content', () => {
+  it('renders formatted node properties and the plasmid badge', async () => {
+    renderDrawer(successfulLoaders())
+
+    expect(await screen.findByRole('row', { name: 'Gene family KPC' })).toBeDefined()
+    expect(screen.getByRole('row', { name: 'Name KPC-2' })).toBeDefined()
+    expect(screen.getByRole('link', { name: 'ARO:3002312' })).toHaveProperty(
+      'href',
+      'https://card.mcmaster.ca/aro/3002312',
+    )
+    expect(screen.getByText('Mobile resistance (plasmid-borne)')).toBeDefined()
+  })
+
+  it('renders the priority badge for a priority pathogen', async () => {
+    const pathogen: GraphNode = {
+      id: 'pathogen-1',
+      label: 'Pathogen',
+      properties: { name: 'Klebsiella pneumoniae', isPriority: true },
+    }
+    const pathogenDetails: NodeDetails = {
+      node: pathogen,
+      neighborCounts: { HARBORS_in: 1 },
+      harbors: { total: 1, matching: 1, plasmidBorne: 0 },
+    }
+    const { container } = renderDrawer(successfulLoaders(pathogenDetails), { node: pathogen })
+
+    expect(await screen.findByRole('heading', { name: 'Klebsiella pneumoniae' })).toBeDefined()
+    const badges = container.querySelector('.inspector-badges')
+    expect(badges).not.toBeNull()
+    if (badges !== null) {
+      expect(within(badges as HTMLElement).getByText('Priority pathogen')).toBeDefined()
+      expect(within(badges as HTMLElement).getByText('Pathogen')).toBeDefined()
+    }
+  })
+
+  it('switches tabs and renders prevalence rows and their distributions', async () => {
+    const user = userEvent.setup()
+    renderDrawer(
+      successfulLoaders(details, { rows: [breakdownRow], totalMatching: 1 }),
+    )
+
+    await screen.findByRole('link', { name: 'ARO:3002312' })
+    expect(screen.queryByText('Klebsiella pneumoniae')).toBeNull()
+
+    await user.click(screen.getByRole('tab', { name: /Prevalence/ }))
+
+    expect(screen.getByText('Klebsiella pneumoniae')).toBeDefined()
+    expect(screen.getByLabelText('Priority pathogen')).toBeDefined()
+    expect(screen.getByText('95%')).toBeDefined()
+    expect(screen.getByText('CARD')).toBeDefined()
+    expect(screen.getByText('98%')).toBeDefined()
+    expect(screen.getByText('40%')).toBeDefined()
+    expect(screen.getByText('55%')).toBeDefined()
+
+    await user.click(screen.getByRole('button', { name: 'Show strict variant' }))
+    expect(screen.getByText(/Strict variant mode:/)).toBeDefined()
+    expect(screen.getByText(/Chromosome 42%/)).toBeDefined()
+
+    await user.click(screen.getByRole('tab', { name: 'Overview' }))
+    expect(screen.queryByText('Klebsiella pneumoniae')).toBeNull()
+    expect(screen.getByRole('link', { name: 'ARO:3002312' })).toBeDefined()
+  })
+
+  it('shows the empty breakdown state', async () => {
+    const user = userEvent.setup()
+    renderDrawer(successfulLoaders())
+
+    await screen.findByRole('link', { name: 'ARO:3002312' })
+    await user.click(screen.getByRole('tab', { name: /Prevalence/ }))
+
+    expect(
+      screen.getByText('No HARBORS relationships match the current filters.'),
+    ).toBeDefined()
+    expect(screen.queryByRole('table', { name: '' })).toBeNull()
+  })
+
+  it('expands neighbors for the selected node', async () => {
+    const user = userEvent.setup()
+    const expand = vi.fn()
+    renderDrawer(successfulLoaders(), { expansion: makeExpansion({ expand }) })
+
+    await user.click(screen.getByRole('button', { name: 'Expand Neighbors' }))
+
+    expect(expand).toHaveBeenCalledOnce()
+    expect(expand).toHaveBeenCalledWith(selectedNode.id)
   })
 })

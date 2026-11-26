@@ -10,6 +10,7 @@ after each iteration and it's included in prompts for context.
 - Keep query/directory primitives in `frontend/src/db` and generic guards in `frontend/src/utils`; preserve deterministic name-then-ID tie-breaks and keep UI-only filters such as `maxNodes` out of Cypher parameters.
 - Use `useAsyncResource(query, dependencies, { disabled })` for ordinary stale-safe async loads; keep keyed/page-clamped flows local, and memoize filter objects when query identity should follow primitive filter values.
 - Keep NVL layout derivation in `useGraphLayout` with memoized options and cluster callbacks; reuse a frozen empty options object so unrelated graph replacements do not change layout option identity.
+- Keep inspector async state and per-node breakdown limits in `useInspectorData`; retain same-node details on refresh to avoid flashes and use effect cleanup to ignore stale responses. Keep tables and header badges as presentation-only components under `components/inspector`.
 
 ---
 
@@ -43,4 +44,14 @@ after each iteration and it's included in prompts for context.
   - The hierarchical notice resets through its existing `layout:nodeCount` key, so moving the notice behind `GraphNotices` must retain both conditional rendering and that key.
   - NVL's `onWebGLContextLost` callback requires a `WebGLContextEvent` argument in direct tests, unlike `onLayoutDone`.
   - Verification: `npm run typecheck`, `npm run lint`, and `npm test` all pass (32 test files, 223 tests).
+---
+
+## 2026-11-26 - US-004
+- Extracted the inspector properties table, prevalence breakdown table, and header/badges into presentation components; moved loading, stale-response protection, refresh-without-flash state, errors, and per-node breakdown limits into `useInspectorData`.
+- Reduced `InspectorDrawer.tsx` from 566 to 230 lines while retaining its injected `loaders` contract, drawer behavior, tabs, actions, states, and CSS class names. Added tests for properties, priority/plasmid badges, prevalence rows and mode expansion, tab switching, empty breakdowns, and neighbor expansion; the original loader tests remain behaviorally unchanged.
+- Files changed: `frontend/src/components/InspectorDrawer.tsx`, `frontend/src/components/inspector/PropertiesTable.tsx`, `frontend/src/components/inspector/BreakdownTable.tsx`, `frontend/src/components/inspector/InspectorHeader.tsx`, `frontend/src/hooks/useInspectorData.ts`, `frontend/src/components/__tests__/InspectorDrawer.test.tsx`, and `.ralph-tui/progress.md`.
+- **Learnings:**
+  - The inspector reducer's same-node `start` branch is the refresh-without-flash mechanism; moving it must not clear existing details, while selecting a different node still clears them.
+  - NDL's Prevalence tab accessible name includes its count badge, so tests should match `/Prevalence/` rather than an exact string. Breakdown fixtures should avoid values that duplicate column headers when using text queries.
+  - Verification: `npm run typecheck`, `npm run lint`, and `npm test` all pass (32 test files, 228 tests).
 ---

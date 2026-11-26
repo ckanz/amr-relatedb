@@ -88,11 +88,12 @@
         "`cd frontend && npm test` passes"
       ],
       "priority": 4,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "dependsOn": [
         "US-001"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-005",
@@ -262,6 +263,6 @@
     }
   ],
   "metadata": {
-    "updatedAt": "2026-11-26T00:00:17.326Z"
+    "updatedAt": "2026-11-26T00:05:15.915Z"
   }
 }
