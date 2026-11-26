@@ -65,14 +65,12 @@ export function InspectorDrawer({ filters, graphState, expansion, loaders }: Ins
     },
     [setSelectedNodeId],
   )
-
   const handleToggleRow = useCallback(
     (rowKey: string | null) => {
       setExpandedSelection({ nodeId, rowKey })
     },
     [nodeId],
   )
-
   const isExpanding = nodeId !== undefined && expansion.expandingIds.has(nodeId)
   const { expand } = expansion
   const handleExpandNeighbors = useCallback(() => {
