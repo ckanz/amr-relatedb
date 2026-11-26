@@ -12,6 +12,7 @@ after each iteration and it's included in prompts for context.
 - Keep NVL layout derivation in `useGraphLayout` with memoized options and cluster callbacks; reuse a frozen empty options object so unrelated graph replacements do not change layout option identity.
 - Keep inspector async state and per-node breakdown limits in `useInspectorData`; retain same-node details on refresh to avoid flashes and use effect cleanup to ignore stale responses. Keep tables and header badges as presentation-only components under `components/inspector`.
 - Keep Atlas request keys, debounced filters, counts, and keyed page state in `useAtlasDirectory`; keep toolbar, directory states/cards, and pagination presentational under `components/atlas`. Use the server-returned page for display without writing it back into requested-page state, avoiding a second query after clamping.
+- Keep `App.tsx` limited to composition: `useHydration` owns seed/hydration operation identity and reset handling, `useQueryRunner` owns active-query state plus view/layout transitions, and `usePersistentTheme` owns storage fallback behavior. Keep workspace headings and fatal hydration overlays presentational.
 
 ---
 
@@ -66,4 +67,16 @@ after each iteration and it's included in prompts for context.
   - `queryFilters` identity follows all primitive filter values, including `maxNodes`, while directory/count request keys intentionally omit it; moving both memoization and keys together preserves reload and card-filter behavior.
   - The extracted grid owns preparing, loading, error, empty, and populated states, while the footer remains rendered independently in every state.
   - Verification: `npm run typecheck`, `npm run lint`, and `npm test` all pass (33 test files, 232 tests).
+---
+
+## 2026-11-26 - US-006
+- Reduced `App.tsx` to 123 lines of composition by extracting seed loading/hydration/reset handling, active-query execution and UI state, view/layout transitions, hub selection, pathway summaries, elapsed timing, and theme persistence into focused hooks.
+- Moved the workspace heading and hydration error overlay into presentation components while preserving existing child component props, default landing behavior, query reruns, layout pinning, Atlas/Canvas switching, sidebar wiring, and MCP widget compatibility.
+- Added 11 hook tests covering hydration success/progress/error/retry and stale resets, query success/failure/reruns, pathway state, hub selection, layout pinning, elapsed updates, and theme loading/persistence/storage failures.
+- Files changed: `frontend/src/App.tsx`, `frontend/src/hooks/useHydration.ts`, `frontend/src/hooks/useQueryRunner.ts`, `frontend/src/hooks/usePersistentTheme.ts`, `frontend/src/components/WorkspaceHeading.tsx`, `frontend/src/components/HydrationErrorOverlay.tsx`, three new hook test files under `frontend/src/hooks/__tests__`, and `.ralph-tui/progress.md`.
+- **Learnings:**
+  - Hydration reset safety depends on both the active operation token and the mounted guard; retaining the cached seed promise also preserves retry behavior without refetching after hydration failures.
+  - The query effect should depend on stable graph-state callbacks rather than the whole graph-state API object, while pathway summaries still derive from the latest node map on render.
+  - View mode and layout pinning belong with active-query transitions because pathway, browse-hub, and Atlas hub selection all update those states together.
+  - Verification: `npm run typecheck`, `npm run lint`, and `npm test` all pass (36 test files, 243 tests).
 ---
