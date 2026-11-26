@@ -13,6 +13,7 @@ after each iteration and it's included in prompts for context.
 - Keep inspector async state and per-node breakdown limits in `useInspectorData`; retain same-node details on refresh to avoid flashes and use effect cleanup to ignore stale responses. Keep tables and header badges as presentation-only components under `components/inspector`.
 - Keep Atlas request keys, debounced filters, counts, and keyed page state in `useAtlasDirectory`; keep toolbar, directory states/cards, and pagination presentational under `components/atlas`. Use the server-returned page for display without writing it back into requested-page state, avoiding a second query after clamping.
 - Keep `App.tsx` limited to composition: `useHydration` owns seed/hydration operation identity and reset handling, `useQueryRunner` owns active-query state plus view/layout transitions, and `usePersistentTheme` owns storage fallback behavior. Keep workspace headings and fatal hydration overlays presentational.
+- Route standalone and widget styling through `styles/index.css`; keep shared interaction primitives first and responsive overrides last, and use the static style-entry test to ensure newly added feature stylesheets cannot be omitted.
 
 ---
 
@@ -79,4 +80,14 @@ after each iteration and it's included in prompts for context.
   - The query effect should depend on stable graph-state callbacks rather than the whole graph-state API object, while pathway summaries still derive from the latest node map on render.
   - View mode and layout pinning belong with active-query transitions because pathway, browse-hub, and Atlas hub selection all update those states together.
   - Verification: `npm run typecheck`, `npm run lint`, and `npm test` all pass (36 test files, 243 tests).
+---
+
+## 2026-11-26 - US-007
+- Replaced the monolithic `App.css` with shared, shell/top-nav, sidebar/browse/pathway, Atlas, canvas/graph, loading/overlay, inspector, and responsive stylesheets behind an explicitly ordered `styles/index.css` entry. Updated both the standalone app and MCP widget to use that entry.
+- Consolidated repeated focus and disabled rules, removed the redundant disabled-hover Atlas card selector, retained Needle theme tokens, and preserved every original declaration and responsive breakpoint. Added a static style-entry test that checks ordered feature imports, removal of `App.css`, and shared standalone/widget imports.
+- Files changed: `frontend/src/App.tsx`, `frontend/src/mcp-widget.tsx`, deleted `frontend/src/App.css`, added `frontend/src/styles/index.css`, `shared.css`, `shell.css`, `sidebar.css`, `atlas.css`, `canvas.css`, `overlays.css`, `inspector.css`, `responsive.css`, and `styleEntry.test.ts`, plus `.ralph-tui/progress.md`.
+- **Learnings:**
+  - Keeping responsive overrides in the final aggregator import preserves the original breakpoint order while feature files own the base rules; shared selectors avoid duplicating interaction states during the split.
+  - A PostCSS declaration comparison against the original stylesheet is a useful one-time equivalence check when moving large CSS blocks; the only intentional semantic difference here was removing `.atlas-card:disabled:hover`.
+  - Verification: `npm run typecheck`, `npm run lint`, `npm test` (37 test files, 245 tests), `npm run build`, and `npm run build:mcp` all pass. The MCP guard confirms one self-contained 3,880,532-byte HTML widget.
 ---

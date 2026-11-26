@@ -8,7 +8,7 @@ import {
 } from '@modelcontextprotocol/ext-apps/react'
 import '@neo4j-ndl/base/lib/neo4j-ds-styles.css'
 import './index.css'
-import './App.css'
+import './styles/index.css'
 import './mcp-widget.css'
 import GraphCanvas from './components/GraphCanvas'
 import InspectorDrawer from './components/InspectorDrawer'

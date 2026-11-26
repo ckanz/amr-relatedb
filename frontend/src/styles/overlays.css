@@ -1,0 +1,33 @@
+.loading-overlay,
+.hydration-error-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: var(--theme-color-neutral-bg-default);
+}
+
+.loading-panel,
+.hydration-error-panel {
+  width: min(100%, 30rem);
+  text-align: center;
+}
+
+.loading-brand-mark svg {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.loading-eyebrow {
+  color: var(--theme-color-primary-text);
+  letter-spacing: 0.1em;
+}
+
+.hydration-error-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import init from '@relate/relate-wasm'
 import wasmUrl from '@relate/relate-wasm/relate_bg.wasm?url'
-import './App.css'
+import './styles/index.css'
 import AtlasView from './components/AtlasView'
 import ExplorerSidebar from './components/ExplorerSidebar'
 import GraphCanvas from './components/GraphCanvas'

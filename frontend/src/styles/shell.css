@@ -1,0 +1,93 @@
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 100vh;
+  overflow: hidden;
+  background: var(--theme-color-neutral-bg-weak);
+  color: var(--theme-color-neutral-text-default);
+}
+
+.app-top-bar {
+  position: relative;
+  z-index: 5;
+  flex: 0 0 auto;
+  padding: 0.875rem 1.5rem;
+  border-bottom: 1px solid var(--theme-color-neutral-border-weak);
+  background: var(--theme-color-neutral-bg-default);
+}
+
+.top-nav-bar {
+  width: 100%;
+}
+
+.top-nav-brand {
+  flex: 0 0 auto;
+  min-width: max-content;
+}
+
+.brand-mark svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.top-nav-view-switcher {
+  flex: 0 0 auto;
+}
+
+.top-nav-search {
+  flex: 1 1 24rem;
+  width: 100%;
+  max-width: 44rem;
+  min-width: 16rem;
+}
+
+.top-nav-preferences {
+  flex: 0 0 auto;
+}
+
+.top-nav-state {
+  white-space: nowrap;
+}
+
+.top-nav-notices {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 1.5rem 0;
+  background: var(--theme-color-neutral-bg-weak);
+}
+
+.app-workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.app-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.workspace-heading {
+  flex: 0 0 auto;
+  min-height: 6.25rem;
+  padding: 1rem 1.5rem;
+  border-bottom: 1px solid var(--theme-color-neutral-border-weak);
+  background: var(--theme-color-neutral-bg-default);
+}
+
+.workspace-eyebrow {
+  color: var(--theme-color-primary-text);
+  letter-spacing: 0.08em;
+}
+
+.workspace-summary {
+  flex: 0 0 auto;
+}
