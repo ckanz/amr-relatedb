@@ -2,7 +2,7 @@
 import '../../test/setupDom'
 
 import type NVL from '@neo4j-nvl/base'
-import type { LayoutOptions, NvlOptions } from '@neo4j-nvl/base'
+import type { LayoutOptions, Node, NvlOptions } from '@neo4j-nvl/base'
 import type { InteractiveNvlWrapperProps } from '@neo4j-nvl/react'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -24,6 +24,7 @@ const nvlMocks = vi.hoisted(() => ({
   getNodes: vi.fn(),
   getScale: vi.fn(),
   setZoom: vi.fn(),
+  restart: vi.fn(),
   wrapper: vi.fn(),
 }))
 
@@ -41,6 +42,7 @@ vi.mock('@neo4j-nvl/react', async () => {
               fit: nvlMocks.fit,
               getScale: nvlMocks.getScale,
               setZoom: nvlMocks.setZoom,
+              restart: nvlMocks.restart,
             }) as unknown as NVL,
         )
         nvlMocks.wrapper(props)
@@ -110,6 +112,7 @@ beforeEach(() => {
   nvlMocks.getNodes.mockReset().mockReturnValue([])
   nvlMocks.getScale.mockReset().mockReturnValue(1)
   nvlMocks.setZoom.mockReset()
+  nvlMocks.restart.mockReset()
   nvlMocks.wrapper.mockClear()
 })
 
@@ -289,11 +292,118 @@ describe('GraphCanvas layouts', () => {
     expect(graphState.merge).not.toHaveBeenCalled()
   })
 
-  it('disables every layout item when the graph is empty', () => {
-    renderCanvas({ graphState: makeGraphState([]) })
+  it.each([
+    { scenario: 'the graph is empty', isReady: true, nodeCount: 0 },
+    { scenario: 'the canvas is not ready', isReady: false, nodeCount: 1 },
+  ])('disables every canvas control when $scenario', ({ isReady, nodeCount }) => {
+    renderCanvas({ isReady, graphState: makeGraphState(makeNodes(nodeCount)) })
 
-    for (const name of ['Force-directed', 'Hierarchical', 'Circular']) {
+    const controlNames = [
+      'Force-directed',
+      'Hierarchical',
+      'Circular',
+      'Fit graph to view',
+      'Zoom in',
+      'Zoom out',
+      'Clear canvas',
+    ]
+    for (const name of controlNames) {
       expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true)
     }
+  })
+
+  it('wires node click, canvas click, and node double-click to graph actions', () => {
+    const graphState = makeGraphState([makeNode('node-1')])
+    const expansion = makeExpansion()
+    renderCanvas({ graphState, expansion })
+
+    const callbacks = latestWrapperProps().mouseEventCallbacks
+    expect(callbacks).toMatchObject({ onZoomAndPan: true, onPan: true, onDrag: true, onHover: true })
+    const onNodeClick = callbacks?.onNodeClick
+    const onCanvasClick = callbacks?.onCanvasClick
+    const onNodeDoubleClick = callbacks?.onNodeDoubleClick
+    if (
+      typeof onNodeClick !== 'function' ||
+      typeof onCanvasClick !== 'function' ||
+      typeof onNodeDoubleClick !== 'function'
+    ) {
+      throw new Error('Expected mouse callbacks to be functions')
+    }
+
+    const node = { id: 'node-1' } as Node
+    onNodeClick(node, undefined as never, new MouseEvent('click'))
+    expect(graphState.setSelectedNodeId).toHaveBeenCalledWith('node-1')
+
+    onCanvasClick(new MouseEvent('click'))
+    expect(graphState.setSelectedNodeId).toHaveBeenCalledWith(null)
+
+    onNodeDoubleClick(node, undefined as never, new MouseEvent('dblclick'))
+    expect(expansion.expand).toHaveBeenCalledWith('node-1')
+  })
+
+  it('marks only the selected node in the NVL node input', () => {
+    renderCanvas({
+      graphState: makeGraphState([makeNode('node-1'), makeNode('node-2')], {
+        selectedNodeId: 'node-2',
+      }),
+    })
+
+    expect(latestWrapperProps().nodes.map((node) => ({ id: node.id, selected: node.selected }))).toEqual([
+      { id: 'node-1', selected: false },
+      { id: 'node-2', selected: true },
+    ])
+  })
+
+  it('fits the current graph node ids from the toolbar', async () => {
+    const user = userEvent.setup()
+    renderCanvas({ graphState: makeGraphState([makeNode('node-1'), makeNode('node-2')]) })
+
+    await user.click(screen.getByRole('button', { name: 'Fit graph to view' }))
+
+    expect(nvlMocks.fit).toHaveBeenCalledWith(['node-1', 'node-2'])
+  })
+
+  it('zooms relative to the current NVL scale', async () => {
+    const user = userEvent.setup()
+    nvlMocks.getScale.mockReturnValueOnce(2).mockReturnValueOnce(4)
+    renderCanvas()
+
+    await user.click(screen.getByRole('button', { name: 'Zoom in' }))
+    await user.click(screen.getByRole('button', { name: 'Zoom out' }))
+
+    expect(nvlMocks.setZoom).toHaveBeenNthCalledWith(1, 2.4)
+    expect(nvlMocks.setZoom).toHaveBeenNthCalledWith(2, 4 / 1.2)
+  })
+
+  it('invalidates expansion, clears the graph, and resets rendering errors', async () => {
+    const user = userEvent.setup()
+    const graphState = makeGraphState([makeNode('node-1')])
+    const expansion = makeExpansion()
+    renderCanvas({ graphState, expansion })
+
+    act(() => latestWrapperProps().onInitializationError?.(new Error('Renderer unavailable')))
+    expect(screen.getByText('Graph rendering failed: Renderer unavailable')).toBeDefined()
+
+    await user.click(screen.getByRole('button', { name: 'Clear canvas' }))
+
+    expect(expansion.invalidate).toHaveBeenCalledOnce()
+    expect(graphState.clear).toHaveBeenCalledOnce()
+    expect(screen.queryByText(/Graph rendering failed/)).toBeNull()
+  })
+
+  it('uses WebGL for large graphs and restarts on canvas when its context is lost', () => {
+    renderCanvas({ graphState: makeGraphState(makeNodes(1001)) })
+
+    expect(latestNvlOptions()).toMatchObject({ renderer: 'webgl' })
+    expect(screen.getByText(/Large-graph mode hides labels/)).toBeDefined()
+
+    act(() =>
+      latestWrapperProps()
+        .nvlCallbacks?.onWebGLContextLost?.(
+          new Event('webglcontextlost') as WebGLContextEvent,
+        ),
+    )
+
+    expect(nvlMocks.restart).toHaveBeenCalledWith({ renderer: 'canvas' }, true)
   })
 })

@@ -1,0 +1,2 @@
+export const CANVAS_NODE_LIMIT = 1000
+export const HIERARCHICAL_NODE_LIMIT = 250

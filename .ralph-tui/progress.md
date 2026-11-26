@@ -9,6 +9,7 @@ after each iteration and it's included in prompts for context.
 
 - Keep query/directory primitives in `frontend/src/db` and generic guards in `frontend/src/utils`; preserve deterministic name-then-ID tie-breaks and keep UI-only filters such as `maxNodes` out of Cypher parameters.
 - Use `useAsyncResource(query, dependencies, { disabled })` for ordinary stale-safe async loads; keep keyed/page-clamped flows local, and memoize filter objects when query identity should follow primitive filter values.
+- Keep NVL layout derivation in `useGraphLayout` with memoized options and cluster callbacks; reuse a frozen empty options object so unrelated graph replacements do not change layout option identity.
 
 ---
 
@@ -32,4 +33,14 @@ after each iteration and it's included in prompts for context.
   - AtlasCard can use the generic hook because its existing memoized primitive-filter query object preserves per-card query identity. AtlasView remains separate because response keys and server-clamped pages are part of its state contract.
   - Shared graph/expansion fakes accept overrides for selected nodes and other test-specific state; `renderWithProps` retains the exact props object needed by rerender and callback assertions.
   - Verification: `npm run typecheck`, `npm run lint`, and `npm test` all pass (32 test files, 216 tests).
+---
+
+## 2026-11-26 - US-003
+- Split GraphCanvas into focused legend, hierarchical guardrail, toolbar, and notice components; moved effective layout, gene-family clustering, layout options, renderer selection, and memoized NVL options into `useGraphLayout`.
+- Preserved the existing GraphCanvas API and hierarchical-limit export while reducing the composition component to 163 lines. Added direct tests for mouse callback wiring, selected-node mapping, fit/zoom/clear controls, disabled states, rendering-error reset, large-graph WebGL mode, and context-loss fallback.
+- Files changed: `frontend/src/components/GraphCanvas.tsx`, `frontend/src/components/graph/GraphLegend.tsx`, `frontend/src/components/graph/HierarchicalLimitNotice.tsx`, `frontend/src/components/graph/GraphControls.tsx`, `frontend/src/components/graph/GraphNotices.tsx`, `frontend/src/hooks/useGraphLayout.ts`, `frontend/src/graph/layoutConstants.ts`, `frontend/src/components/__tests__/GraphCanvas.layout.test.tsx`, and `.ralph-tui/progress.md`.
+- **Learnings:**
+  - The hierarchical notice resets through its existing `layout:nodeCount` key, so moving the notice behind `GraphNotices` must retain both conditional rendering and that key.
+  - NVL's `onWebGLContextLost` callback requires a `WebGLContextEvent` argument in direct tests, unlike `onLayoutDone`.
+  - Verification: `npm run typecheck`, `npm run lint`, and `npm test` all pass (32 test files, 223 tests).
 ---
