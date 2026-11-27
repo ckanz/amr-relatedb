@@ -5,6 +5,7 @@ import {
   getActiveViewTitle,
   PRESET_QUERIES,
 } from '../queryPresets'
+import { UNLIMITED_ROWS } from '../db/queryLimits'
 import { DEFAULT_QUERY_FILTERS, type GraphData } from '../types/amr'
 
 const queryMocks = vi.hoisted(() => ({
@@ -166,5 +167,26 @@ describe('active explorer queries', () => {
     })
     expect(result.elapsedMs).toBeGreaterThanOrEqual(0)
     expect(getActiveViewTitle(query)).toBe('Hub: Klebsiella pneumoniae')
+  })
+
+  it('loads the full hub neighborhood for the Max tier', async () => {
+    const data: GraphData = { nodes: [], rels: [] }
+    atlasQueryMocks.getFullHubSubgraph.mockResolvedValue(data)
+    const query = {
+      type: 'hub',
+      hubId: 'path_klebsiella_pneumoniae',
+      hubName: 'Klebsiella pneumoniae',
+      dimension: 'Pathogen',
+    } as const
+    const filters = { ...DEFAULT_QUERY_FILTERS, maxNodes: 'max' as const }
+
+    await executeActiveQuery(query, filters)
+
+    expect(atlasQueryMocks.getFullHubSubgraph).toHaveBeenCalledWith(
+      query.hubId,
+      query.dimension,
+      filters,
+      UNLIMITED_ROWS,
+    )
   })
 })

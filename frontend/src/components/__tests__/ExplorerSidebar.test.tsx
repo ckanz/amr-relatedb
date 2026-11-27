@@ -142,7 +142,7 @@ describe('ExplorerSidebar', () => {
     })
   })
 
-  it('exposes four maximum-node options and emits merged filters on change', async () => {
+  it('exposes five maximum-node options and emits merged filters on change', async () => {
     const user = userEvent.setup()
     const { props } = renderSidebar()
 
@@ -153,13 +153,14 @@ describe('ExplorerSidebar', () => {
       '250',
       '500',
       '1,000',
+      'Max',
     ])
 
-    await user.click(screen.getByRole('option', { name: '500' }))
+    await user.click(screen.getByRole('option', { name: 'Max' }))
 
     expect(props.onFiltersChange).toHaveBeenCalledExactlyOnceWith({
       ...props.filters,
-      maxNodes: 500,
+      maxNodes: 'max',
     })
     expect(props.onQueryChange).not.toHaveBeenCalled()
     expect(props.onDisplayOptionsChange).not.toHaveBeenCalled()

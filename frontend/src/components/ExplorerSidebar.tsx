@@ -39,7 +39,7 @@ const PREVALENCE_OPTIONS = MIN_PREVALENCE_OPTIONS.map((value) => ({
 
 const MAX_NODES_SELECT_OPTIONS = MAX_NODES_OPTIONS.map((value) => ({
   value,
-  label: value.toLocaleString('en-US'),
+  label: value === 'max' ? 'Max' : value.toLocaleString('en-US'),
 }))
 
 type PrevalenceOption = (typeof PREVALENCE_OPTIONS)[number]
@@ -254,7 +254,7 @@ export function ExplorerSidebar({
           <Select<MaxNodesSelectOption>
             type="select"
             label="Maximum nodes"
-            helpText="Approximate graph size; each resistance pathway adds up to three nodes."
+            helpText="Approximate graph size; each pathway adds up to three nodes. Max returns every match and may be slow."
             size="small"
             isDisabled={disabled}
             isFluid

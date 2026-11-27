@@ -11,6 +11,7 @@ import {
   searchSubgraph,
   type GraphQueryResult,
 } from './db/queries'
+import { queryLimits } from './db/queryLimits'
 import type { QueryFilters } from './types/amr'
 
 /** Curated query definitions displayed by the preset picker, in display order. */
@@ -48,6 +49,14 @@ export const DEFAULT_ACTIVE_QUERY: ActiveQuery = {
   presetId: 'superbug-hubs',
 }
 
+/**
+ * Atlas card handoffs keep their historical 100-row preview for the numbered
+ * tiers, but the Max tier deliberately loads the full filtered neighborhood.
+ */
+function hubHandoffLimit(filters: QueryFilters): number {
+  return filters.maxNodes === 'max' ? queryLimits(filters.maxNodes).expansion : 100
+}
+
 /** Executes a pathway query while preserving its `pathwayFound` result metadata. */
 export function executeActiveQuery(
   query: Extract<ActiveQuery, { type: 'pathway' }>,
@@ -68,10 +77,11 @@ export async function executeActiveQuery(
 
   if (query.type === 'hub') {
     const startedAt = performance.now()
-    const data = await getFullHubSubgraph(query.hubId, query.dimension, filters, 100)
+    const limit = hubHandoffLimit(filters)
+    const data = await getFullHubSubgraph(query.hubId, query.dimension, filters, limit)
     return {
       data,
-      truncated: data.rels.length === 100,
+      truncated: data.rels.length === limit,
       elapsedMs: performance.now() - startedAt,
     }
   }

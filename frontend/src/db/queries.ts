@@ -2,7 +2,7 @@ import type { NodeLabel, QueryFilters, RelateWireNode } from '../types/amr'
 import { DEFAULT_QUERY_FILTERS } from '../types/amr'
 import type { GraphQueryResult } from '../types/graphQuery'
 import type { NodeDetails, PrevalenceBreakdown, PrevalenceBreakdownRow } from '../types/inspector'
-import { queryLimits } from './queryLimits'
+import { queryLimits, UNLIMITED_ROWS } from './queryLimits'
 import { toQueryParams } from './queryParams'
 import { runCypher } from './relateClient'
 import { toGraphData } from './transform'
@@ -87,6 +87,9 @@ export async function searchSubgraph(
   filters: QueryFilters = DEFAULT_QUERY_FILTERS,
   limit = queryLimits(filters.maxNodes).search,
 ): Promise<GraphQueryResult> {
+  // The Max tier must also bypass the bounded ranking pool, otherwise a search
+  // would silently stop at 2,000 pathways before the final limit is applied.
+  const rankingPool = limit === UNLIMITED_ROWS ? UNLIMITED_ROWS : SEARCH_RANKING_POOL
   const result = await runCypher<Record<string, unknown>>(
     `
       ${PATHWAY_MATCH}
@@ -100,7 +103,7 @@ export async function searchSubgraph(
       ${PATHWAY_ORDER}
       LIMIT $limit
     `,
-    { ...toQueryParams(filters), term, limit, rankingPool: SEARCH_RANKING_POOL },
+    { ...toQueryParams(filters), term, limit, rankingPool },
   )
 
   return graphResult(result.rows, result.elapsed_ms, limit)

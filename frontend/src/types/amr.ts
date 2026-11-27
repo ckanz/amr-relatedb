@@ -90,9 +90,10 @@ export interface AmrSeed {
 
 export type LayoutMode = 'forceDirected' | 'hierarchical' | 'circular'
 
-export type MaxNodesOption = 100 | 250 | 500 | 1000
+/** Selectable graph-size tier; `'max'` removes the practical row caps. */
+export type MaxNodesOption = 100 | 250 | 500 | 1000 | 'max'
 
-export const MAX_NODES_OPTIONS = [100, 250, 500, 1000] as const
+export const MAX_NODES_OPTIONS = [100, 250, 500, 1000, 'max'] as const
 
 export const DEFAULT_MAX_NODES: MaxNodesOption = 100
 
