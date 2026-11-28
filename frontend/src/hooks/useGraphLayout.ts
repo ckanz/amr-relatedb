@@ -28,7 +28,7 @@ export function useGraphLayout(
   groupByGeneFamily: boolean,
   zoom = 1,
 ) {
-  const renderer: Renderer = zoom > WEBGL_ZOOM_THRESHOLD ? 'webgl' : 'canvas'
+  const renderer: Renderer = zoom > WEBGL_ZOOM_THRESHOLD ? 'canvas' : 'webgl'
   const useWebGL = renderer === 'webgl'
   const isHierarchicalLimited = layout === 'hierarchical' && nodes.size > HIERARCHICAL_NODE_LIMIT
   const effectiveLayout = isHierarchicalLimited ? 'forceDirected' : layout

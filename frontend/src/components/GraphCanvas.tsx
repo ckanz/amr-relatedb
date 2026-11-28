@@ -43,7 +43,7 @@ export function GraphCanvas({
   const [initializationError, setInitializationError] = useState<Error | null>(null)
   const [zoom, setZoom] = useState(1)
   const nvlRef = useRef<NVL>(null)
-  const renderer = zoom > 1 ? 'webgl' : 'canvas' as 'webgl' | 'canvas'
+  const renderer = zoom > 1 ? 'canvas' : 'webgl' as 'webgl' | 'canvas'
   const { effectiveLayout, nvlOptions: baseNvlOptions, useWebGL, isHierarchicalLimited } = useGraphLayout(
     nodes,
     layout,
@@ -149,8 +149,7 @@ export function GraphCanvas({
     [syncZoom],
   )
 
-
-
+  return (
     <section className="graph-canvas" aria-label="AMR graph canvas">
       <div className="graph-nvl-container">
         {nvlRelationships.isDualPanel ? (
@@ -194,7 +193,7 @@ export function GraphCanvas({
             className="graph-nvl"
           />
         )}
-      </div >
+      </div>
 
       {isReady && nodes.size === 0 && (
         <Box

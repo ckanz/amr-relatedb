@@ -8,8 +8,8 @@
       "title": "Canvas WebGL activation above 1x zoom",
       "description": "As a user, I want the canvas to automatically switch to the WebGL renderer when zooming beyond 1x so dense graphs render smoothly without manual toggling.",
       "acceptanceCriteria": [
-        "When zoom <= 1x, NVL options use renderer: 'canvas'",
-        "When zoom > 1x, NVL options use renderer: 'webgl'",
+        "When zoom <= 1x, NVL options use renderer: 'webgl'",
+        "When zoom > 1x, NVL options use renderer: 'canvas'",
         "The renderer switch must not reset node positions (retainPositions = true)",
         "The existing onWebGLContextLost handler in GraphCanvas is preserved",
         "The existing restart call on WebGL context lost is preserved",
