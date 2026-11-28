@@ -1,0 +1,76 @@
+{
+  "name": "NVL Feature Enhancements",
+  "description": "Implement WebGL renderer activation above zoom 1x, dual-panel canvas view by relationship type, and hierarchical layout for Atlas cards.",
+  "branchName": "ralph/nvl-canvas-atlas-ui-improvements",
+  "userStories": [
+    {
+      "id": "US-001",
+      "title": "Canvas WebGL activation above 1x zoom",
+      "description": "As a user, I want the canvas to automatically switch to the WebGL renderer when zooming beyond 1x so dense graphs render smoothly without manual toggling.",
+      "acceptanceCriteria": [
+        "When zoom <= 1x, NVL options use renderer: 'canvas'",
+        "When zoom > 1x, NVL options use renderer: 'webgl'",
+        "The renderer switch must not reset node positions (retainPositions = true)",
+        "The existing onWebGLContextLost handler in GraphCanvas is preserved",
+        "The existing restart call on WebGL context lost is preserved",
+        "pnpm typecheck passes",
+        "pnpm lint passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 1,
+      "passes": true,
+      "notes": "",
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "US-002",
+      "title": "Canvas dual-panel view by relationship type",
+      "description": "As a user, I want two side-by-side NVL instances when both HARBORS and non-HARBORS relationships are present, so I can inspect each relationship type independently while keeping nodes in context.",
+      "acceptanceCriteria": [
+        "When only one relationship type is present, render a single NVL instance as before",
+        "When both HARBORS and non-HARBORS relationships exist, render two NVL instances (left and right)",
+        "Each NVL instance receives all nodes from the current graph state",
+        "Each NVL instance receives only its own relationship type (HARBORS-only or non-HARBORS-only)",
+        "Nodes share the same layout positions across both panels (positions are computed once and applied to both NVL instances)",
+        "Hovering a node in either panel highlights it in the other panel (hover state is shared)",
+        "Clicking a node in either panel sets the same selectedNodeId in graphState",
+        "Canvas click in either panel clears the selected node",
+        "Node double-click (expand) in either panel expands that node via expansion.expand",
+        "The layout mode, display options, and filter state remain unchanged for the dual-panel mode",
+        "The GraphControls, GraphLegend, and GraphNotices components continue to render as before",
+        "pnpm typecheck passes",
+        "pnpm lint passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 2,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-001"
+      ]
+    },
+    {
+      "id": "US-003",
+      "title": "Atlas cards hierarchical layout and worker disabling",
+      "description": "As a user, I want Atlas card previews to use the hierarchical layout so the preview shows a structured view, and I want to avoid spawning many web workers for small preview graphs.",
+      "acceptanceCriteria": [
+        "Atlas card previews must use the hierarchical layout (direction: 'right', packing: 'bin') instead of the circular layout",
+        "NVL options for the Atlas tab must include disableWebWorkers: true to limit worker creation",
+        "Existing Atlas card rendering logic remains intact, only layout and worker options change",
+        "pnpm typecheck passes",
+        "pnpm lint passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 3,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-002"
+      ]
+    }
+  ],
+  "metadata": {
+    "updatedAt": "2026-11-28T01:53:00.777Z"
+  }
+}

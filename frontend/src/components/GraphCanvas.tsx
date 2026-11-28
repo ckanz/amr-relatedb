@@ -41,24 +41,43 @@ export function GraphCanvas({
   const { nodes, relationships, selectedNodeId, clear, setSelectedNodeId } = graphState
   const { expand, invalidate } = expansion
   const [initializationError, setInitializationError] = useState<Error | null>(null)
+  const [zoom, setZoom] = useState(1)
   const nvlRef = useRef<NVL>(null)
-  const { effectiveLayout, nvlOptions, useWebGL, isHierarchicalLimited } = useGraphLayout(
+  const renderer = zoom > 1 ? 'webgl' : 'canvas' as 'webgl' | 'canvas'
+  const { effectiveLayout, nvlOptions: baseNvlOptions, useWebGL, isHierarchicalLimited } = useGraphLayout(
     nodes,
     layout,
     displayOptions.groupByGeneFamily,
+    zoom,
   )
+  const nvlOptions = { ...baseNvlOptions, renderer: renderer }
+
+  // Keep tracked zoom in sync so the renderer follows NVL's actual viewport scale.
+  // renderer switches never reset node positions (retainPositions = true).
+  const syncZoom = useCallback(() => {
+    const scale = nvlRef.current?.getScale()
+    if (scale !== undefined && Number.isFinite(scale)) {
+      setZoom(scale)
+    }
+  }, [])
+
+  const handleZoomAndPan = useCallback((zoomLevel: number) => {
+    if (Number.isFinite(zoomLevel)) {
+      setZoom(zoomLevel)
+    }
+  }, [])
 
   const mouseEventCallbacks = useMemo<MouseEventCallbacks>(
     () => ({
       onNodeClick: (node) => setSelectedNodeId(node.id),
       onCanvasClick: () => setSelectedNodeId(null),
       onNodeDoubleClick: (node: Node) => expand(node.id),
-      onZoomAndPan: true,
+      onZoomAndPan: handleZoomAndPan,
       onPan: true,
       onDrag: true,
       onHover: true,
     }),
-    [expand, setSelectedNodeId],
+    [expand, setSelectedNodeId, handleZoomAndPan],
   )
 
   const handleFit = useCallback(() => {
@@ -66,9 +85,12 @@ export function GraphCanvas({
   }, [nodes])
 
   const handleZoom = useCallback((factor: number) => {
-    const currentScale = nvlRef.current?.getScale()
-    if (currentScale !== undefined) {
-      nvlRef.current?.setZoom(currentScale * factor)
+    const nvl = nvlRef.current
+    const currentScale = nvl?.getScale()
+    if (nvl !== null && currentScale !== undefined) {
+      const nextZoom = currentScale * factor
+      nvl.setZoom(nextZoom)
+      setZoom(nextZoom)
     }
   }, [])
 
@@ -104,11 +126,12 @@ export function GraphCanvas({
           renderError instanceof Error ? renderError : new Error(String(renderError)),
         )
       },
+      onZoomTransitionDone: syncZoom,
       onWebGLContextLost: () => {
         nvlRef.current?.restart({ renderer: 'canvas' }, true)
       },
     }),
-    [],
+    [syncZoom],
   )
 
   return (

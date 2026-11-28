@@ -1,7 +1,13 @@
 import { useCallback, useMemo } from 'react'
-import type { LayoutOptions, NvlOptions } from '@neo4j-nvl/base'
-import { CANVAS_NODE_LIMIT, HIERARCHICAL_NODE_LIMIT } from '../graph/layoutConstants'
+import type { LayoutOptions, NvlOptions, Renderer } from '@neo4j-nvl/base'
+import { HIERARCHICAL_NODE_LIMIT } from '../graph/layoutConstants'
 import type { GraphNode, LayoutMode } from '../types/amr'
+
+/**
+ * Viewport zoom level above which the WebGL renderer is used; at or below it
+ * (zoom <= 1x) the canvas renderer is used.
+ */
+export const WEBGL_ZOOM_THRESHOLD = 1
 
 // NVL compares option identity. Reusing one frozen object prevents unrelated graph
 // replacements from retriggering layout when no hierarchical options are needed.
@@ -11,13 +17,19 @@ const EMPTY_LAYOUT_OPTIONS: LayoutOptions = Object.freeze({})
  * Derives renderer and layout configuration for NVL. Gene-family clustering uses
  * stable domain node IDs and returns undefined for non-genes or blank families;
  * memoized callbacks/options preserve identity unless layout or clustering inputs change.
+ *
+ * The renderer is chosen from the current viewport zoom: zoom <= {@link WEBGL_ZOOM_THRESHOLD}
+ * (1x) uses `renderer: 'canvas'`, zoom above it uses `renderer: 'webgl'`. Switching renderers
+ * does not reset node positions (`retainPositions = true`); layout is left untouched.
  */
 export function useGraphLayout(
   nodes: ReadonlyMap<string, GraphNode>,
   layout: LayoutMode,
   groupByGeneFamily: boolean,
+  zoom = 1,
 ) {
-  const useWebGL = nodes.size > CANVAS_NODE_LIMIT
+  const renderer: Renderer = zoom > WEBGL_ZOOM_THRESHOLD ? 'webgl' : 'canvas'
+  const useWebGL = renderer === 'webgl'
   const isHierarchicalLimited = layout === 'hierarchical' && nodes.size > HIERARCHICAL_NODE_LIMIT
   const effectiveLayout = isHierarchicalLimited ? 'forceDirected' : layout
 
@@ -60,11 +72,11 @@ export function useGraphLayout(
     () => ({
       layout: effectiveLayout,
       layoutOptions,
-      renderer: useWebGL ? 'webgl' : 'canvas',
+      renderer,
       disableWebWorkers: true,
       disableTelemetry: true,
     }),
-    [effectiveLayout, useWebGL, layoutOptions],
+    [effectiveLayout, renderer, layoutOptions],
   )
 
   return {

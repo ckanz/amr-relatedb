@@ -3,7 +3,10 @@ maxIterations = 10
 agent = "opencode"
 tracker = "json"
 autoCommit = true
-subagentTracingDetail = "minimal"
+subagentTracingDetail = "full"
 
 [agentOptions]
+provider = "ollama"
+model = "nemotron-3.5-bolt:e4b"
+
 [trackerOptions]

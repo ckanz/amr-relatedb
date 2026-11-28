@@ -330,7 +330,8 @@ describe('GraphCanvas layouts', () => {
     renderCanvas({ graphState, expansion })
 
     const callbacks = latestWrapperProps().mouseEventCallbacks
-    expect(callbacks).toMatchObject({ onZoomAndPan: true, onPan: true, onDrag: true, onHover: true })
+    expect(callbacks).toMatchObject({ onPan: true, onDrag: true, onHover: true })
+    expect(typeof callbacks?.onZoomAndPan).toBe('function')
     const onNodeClick = callbacks?.onNodeClick
     const onCanvasClick = callbacks?.onCanvasClick
     const onNodeDoubleClick = callbacks?.onNodeDoubleClick
@@ -436,11 +437,42 @@ describe('GraphCanvas layouts', () => {
     expect(dismissTruncationNotice).toHaveBeenCalledOnce()
   })
 
-  it('uses WebGL for large graphs and restarts on canvas when its context is lost', () => {
+  it('uses canvas at zoom <= 1x and WebGL above 1x without resetting positions', () => {
     renderCanvas({ graphState: makeGraphState(makeNodes(1001)) })
 
+    // A large graph at zoom <= 1x still uses the canvas renderer.
+    expect(latestNvlOptions()).toMatchObject({ renderer: 'canvas' })
+
+    const onZoomAndPan = latestWrapperProps().mouseEventCallbacks?.onZoomAndPan
+    if (typeof onZoomAndPan !== 'function') {
+      throw new Error('Expected onZoomAndPan to be a callback')
+    }
+
+    // Zooming beyond 1x switches to WebGL.
+    act(() => onZoomAndPan(2, 0, 0, new WheelEvent('wheel')))
     expect(latestNvlOptions()).toMatchObject({ renderer: 'webgl' })
     expect(screen.getByText(/Large-graph mode hides labels/)).toBeDefined()
+
+    // Zooming back to 1x returns to canvas; node positions are retained, not reset.
+    act(() => onZoomAndPan(1, 0, 0, new WheelEvent('wheel')))
+    expect(latestNvlOptions()).toMatchObject({ renderer: 'canvas' })
+    expect(nvlMocks.restart).not.toHaveBeenCalled()
+
+    // Zooming below 1x keeps canvas.
+    act(() => onZoomAndPan(0.5, 0, 0, new WheelEvent('wheel')))
+    expect(latestNvlOptions()).toMatchObject({ renderer: 'canvas' })
+    expect(nvlMocks.restart).not.toHaveBeenCalled()
+  })
+
+  it('restarts on canvas with retained positions when the WebGL context is lost', () => {
+    renderCanvas({ graphState: makeGraphState(makeNodes(1001)) })
+
+    const onZoomAndPan = latestWrapperProps().mouseEventCallbacks?.onZoomAndPan
+    if (typeof onZoomAndPan !== 'function') {
+      throw new Error('Expected onZoomAndPan to be a callback')
+    }
+    act(() => onZoomAndPan(2, 0, 0, new WheelEvent('wheel')))
+    expect(latestNvlOptions()).toMatchObject({ renderer: 'webgl' })
 
     act(() =>
       latestWrapperProps()
