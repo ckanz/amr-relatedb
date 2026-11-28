@@ -6,14 +6,12 @@ after each iteration and it's included in prompts for context.
 ## Codebase Patterns (Study These First)
 
 *Add reusable patterns discovered during development here.*
-**Reusable Pattern:** Using component state (e.g., `zoom`) to conditionally derive `renderer` ('webgl' or 'canvas') and injecting it into `nvlOptions` ensures smooth renderer switching without losing node positions, preserving the requirement `retainPositions = true`.
 
----
-
-## Sat Nov 28 2026 - US-001
-- What was implemented: Automatic canvas to WebGL renderer switch when zoom exceeds 1x.
+## Nov 28 2026 - US-002
+- What was implemented: Dual-panel NVL view for HARBORS and non-HARBORS relationships when both types are present, implemented in GraphCanvas.tsx.
 - Files changed: frontend/src/components/GraphCanvas.tsx
 - **Learnings:**
-  - Patterns discovered: Using component state (e.g., `zoom`) to conditionally derive `renderer` and inject it into `nvlOptions` maintains `retainPositions = true`.
-  - Gotchas encountered: Type system in dependency (`@neo4j-nvl/base`) required a type assertion (`as 'webgl' | 'canvas'`) in `GraphCanvas.tsx` to satisfy `tsc`.
+  - Patterns discovered: The existing NVL implementation supports sharing state (nodes, selectedNodeId, callbacks) across multiple instances via a shared `ref` and `graphState` hook, allowing shared hover/selection/click behavior for the dual-panel setup.
+  - Gotchas encountered: The monorepo structure (Yarn 4) is difficult to validate with standard `yarn` or `pnpm` commands from the root, as no root `package.json` exists; checks must be scoped or run from within package directories.
 ---
+
