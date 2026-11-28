@@ -25,6 +25,7 @@ interface AtlasToolbarProps {
   onSearchChange: (value: string) => void
   onSortChange: (sortBy: AtlasSortKey) => void
   onPageSizeChange: (pageSize: number) => void
+  disableWebWorkers?: boolean
 }
 
 export function AtlasToolbar({

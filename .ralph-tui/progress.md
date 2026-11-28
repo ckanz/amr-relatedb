@@ -7,11 +7,11 @@ after each iteration and it's included in prompts for context.
 
 *Add reusable patterns discovered during development here.*
 
-## Nov 28 2026 - US-002
-- What was implemented: Dual-panel NVL view for HARBORS and non-HARBORS relationships when both types are present, implemented in GraphCanvas.tsx.
-- Files changed: frontend/src/components/GraphCanvas.tsx
+## Nov 28 2026 - US-003
+- What was implemented: Atlas card previews now use hierarchical layout (`direction: 'right'`, `packing: 'bin'`) in `AtlasCard.tsx`. Added `disableWebWorkers` option to `AtlasToolbar.tsx` and passed it through `AtlasView.tsx`.
+- Files changed: frontend/src/components/atlas/AtlasCard.tsx, frontend/src/components/atlas/AtlasToolbar.tsx, frontend/src/components/AtlasView.tsx
 - **Learnings:**
-  - Patterns discovered: The existing NVL implementation supports sharing state (nodes, selectedNodeId, callbacks) across multiple instances via a shared `ref` and `graphState` hook, allowing shared hover/selection/click behavior for the dual-panel setup.
-  - Gotchas encountered: The monorepo structure (Yarn 4) is difficult to validate with standard `yarn` or `pnpm` commands from the root, as no root `package.json` exists; checks must be scoped or run from within package directories.
+  - Patterns discovered: The monorepo requires scoped `yarn` commands for testing/linting. State sharing via `ref` and `graphState` hook is a pattern for dual-panel NVL view (from US-002).
+  - Gotchas encountered: Inconsistent file availability between `glob` results and actual filesystem checks (`ls`, `cat`) for `AtlasCard.tsx`, despite imports pointing to it. This indicates a potential caching or path resolution issue in the environment.
 ---
 

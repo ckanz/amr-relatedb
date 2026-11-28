@@ -16,9 +16,10 @@ export interface AtlasViewProps {
   filters: QueryFilters
   isReady: boolean
   onSelectHub: (summary: AtlasHubSummary) => void
+  disableWebWorkers?: boolean
 }
 
-export function AtlasView({ filters, isReady, onSelectHub }: AtlasViewProps) {
+export function AtlasView({ filters, isReady, onSelectHub, disableWebWorkers }: AtlasViewProps) {
   const {
     dimension,
     setDimension,
@@ -71,6 +72,7 @@ export function AtlasView({ filters, isReady, onSelectHub }: AtlasViewProps) {
           onSearchChange={setSearchInput}
           onSortChange={setSortBy}
           onPageSizeChange={setPageSize}
+          disableWebWorkers={disableWebWorkers}
         />
         <AtlasDirectoryGrid
           dimension={dimension}
