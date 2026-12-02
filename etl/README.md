@@ -1,12 +1,5 @@
 # CARD ETL
-The offline ETL converts CARD's ARO index and prevalence table into the lossless graph seed at `frontend/public/data/amr_seed.json`. The generated JSON is committed; downloaded archives and extracted source files under `etl/raw_data/` are not.
-
-## Fetch
-... [rest of the content remains the same, but the high-level description is updated to reflect zero-data policy] ...
-
-*Note: For a permanent zero-data repository, `frontend/public/data/amr_seed.json` must be untracked. Contributors should use the synthetic fixture provided by `npm run seed:ensure` for development and CI.*
-
-The offline ETL converts CARD's ARO index and prevalence table into the lossless graph seed at `frontend/public/data/amr_seed.json`. The generated JSON is committed; downloaded archives and extracted source files under `etl/raw_data/` are not.
+The offline ETL converts CARD's ARO index and prevalence table into the lossless graph seed at `frontend/public/data/amr_seed.json`. The generated JSON is **not** committed: the repository stores zero raw or derived CARD data in Git. Downloaded archives and extracted source files under `etl/raw_data/` are not committed either, and `etl/output/` (Relate databases) and `*.rl` files are likewise gitignored. Contributors use the synthetic fixture supplied by `npm run seed:ensure` for development and CI, or build the full seed locally with the commands below.
 
 ## Fetch
 
@@ -225,4 +218,4 @@ Tests use synthetic fixtures and require neither network access nor `etl/raw_dat
 
 ## CARD license
 
-CARD data is free for academic and non-commercial use. Commercial use requires permission from McMaster University. Raw CARD data is not redistributed by this repository; only the derived JSON seed is committed.
+CARD data is free for academic and non-commercial use. Commercial use requires permission from McMaster University. This repository redistributes no CARD data at all: raw CARD archives and TSVs are not committed, and neither is the derived JSON seed or any Relate database built from it. Every generated artifact is gitignored and must be produced locally by each user.

@@ -1,49 +1,51 @@
 # Going public without CARD-derived data
-This is the maintainer runbook for Manual Step 6. Complete it **before changing repository visibility or publishing a public deployment**. The derived seed remains committed during the private phase; this procedure is intentionally not part of normal development or CI.
 
-`frontend/public/data/amr_seed.json` is approximately 8 MB and is derived from CARD. Running `git rm frontend/public/data/amr_seed.json` only removes it from a new commit: every earlier commit still contains the file and can expose it. The history must be rewritten instead.
+**This is a manual maintainer runbook, not part of normal development or CI.** Automated agent tasks must never run `git filter-repo`, `git push --force`, or rewrite Git history: doing so breaks `ralph-tui` session tracking. Complete these steps once, by hand, before changing repository visibility or publishing a public deployment.
 
-## 1. Decide the public demo data policy
+The working tree already follows the permanent zero-data policy: `.gitignore` covers every CARD artifact and the synthetic fixture is the clean-clone default. This runbook removes data that **already exists in the commit history** and verifies the result.
 
-Before the first public deploy, decide whether the public GitHub Pages site should serve:
+## 0. Inventory the historical data paths
 
-1. the synthetic fixture only (the default after this scrub);
-2. the real seed, built during deployment by a future follow-up workflow that runs the ETL (this still redistributes CARD-derived data, requires CARD to be reachable, and fails deployment when it is not); or
-3. no public deployment.
+At minimum, history may contain these paths. Confirm each one against the repository before rewriting:
 
-Do not publish the real seed publicly without explicitly choosing that outcome.
+| Path | Why it must be purged |
+| --- | --- |
+| `frontend/public/data/amr_seed.json` | ~8 MB derived CARD seed |
+| `test_amr.rl` | Relate database built from the seed |
+| `etl/output/` | Persistent Relate databases (`*.rl`) |
+| `etl/raw_data/` | Downloaded/extracted CARD archives and TSVs |
+| `.ralph-tui/iterations/` | Agent transcripts that may quote CARD data |
+| `.ralph-tui/reports/` | Agent reports that may quote CARD data |
 
-## 2. Back up the complete repository
+## 1. Pre-push verification
 
-... [rest of the document should be updated to reflect the zero-data policy is the standard, not an exception] ...
+Run these from a clean working tree on the branch you intend to publish:
 
-*Note: Following the zero-data policy means `frontend/public/data/amr_seed.json` is untracked (via `.gitignore`) and the synthetic fixture (`frontend/src/db/__tests__/fixtures/seed.fixture.json`) is the default for all automated runs.*
+```sh
+git status --ignored --short
+git check-ignore -v frontend/public/data/amr_seed.json etl/raw_data etl/output
+```
 
-This is the maintainer runbook for Manual Step 6. Complete it **before changing repository visibility or publishing a public deployment**. The derived seed remains committed during the private phase; this procedure is intentionally not part of normal development or CI.
+Expected: the seed (if present on disk), `etl/raw_data/`, and `etl/output/` are reported as **ignored**, not staged or untracked. Run the project's quality gates (root README → Quality gates) and confirm they pass with `frontend/public/data/amr_seed.json` deleted.
 
-`frontend/public/data/amr_seed.json` is approximately 8 MB and is derived from CARD. Running `git rm frontend/public/data/amr_seed.json` only removes it from a new commit: every earlier commit still contains the file and can expose it. The history must be rewritten instead.
+## 2. Decide the public data policy
 
-## 1. Decide the public demo data policy
+The repository stores **zero** raw or derived CARD data. Before the first public deploy, decide what the GitHub Pages site should serve:
 
-Before the first public deploy, decide whether the public GitHub Pages site should serve:
+1. the synthetic fixture only (the permanent default); or
+2. no public deployment.
 
-1. the synthetic fixture only (the default after this scrub);
-2. the real seed, built during deployment by a future follow-up workflow that runs the ETL (this still redistributes CARD-derived data, requires CARD to be reachable, and fails deployment when it is not); or
-3. no public deployment.
+Serving the real seed publicly would redistribute CARD-derived data and is a separate, explicit maintainer decision. Do not publish the real seed publicly without making that choice deliberately.
 
-Do not publish the real seed publicly without explicitly choosing that outcome.
+## 3. Back up the complete repository
 
-## 2. Back up the complete repository
-
-From the repository root, create a mirror backup outside the working tree and keep it private:
+Keep this mirror private and outside the working tree:
 
 ```sh
 git clone --mirror . ../amr-graph-explorer-backup.git
 ```
 
-## 3. Install git-filter-repo
-
-Use either installation method:
+## 4. Install git-filter-repo
 
 ```sh
 pip install git-filter-repo
@@ -55,44 +57,37 @@ or:
 sudo apt install git-filter-repo
 ```
 
-## 4. Purge the seed and historical ralph logs
+## 5. Purge historical data paths
 
-From a clean working tree at the repository root, run:
+From a clean working tree at the repository root:
 
 ```sh
-git filter-repo --invert-paths --path frontend/public/data/amr_seed.json --path .ralph-tui/iterations/ --path .ralph-tui/reports/ --force
+git filter-repo --invert-paths \
+  --path frontend/public/data/amr_seed.json \
+  --path test_amr.rl \
+  --path etl/output/ \
+  --path etl/raw_data/ \
+  --path .ralph-tui/iterations/ \
+  --path .ralph-tui/reports/ \
+  --force
 ```
 
-The ralph iteration logs and reports are untracked now, but older commits may contain excerpts of CARD data, so they are purged as well.
-
-`git filter-repo` removes the `origin` remote and may delete the seed from the working tree. It does not affect the untracked `etl/raw_data/` directory. Regenerate the local seed from those raw inputs when needed:
+`git filter-repo` removes the `origin` remote and may delete the seed from the working tree. It does not affect the untracked `etl/raw_data/` directory. Regenerate the local seed when you need it again:
 
 ```sh
 python3 etl/build_amr_seed.py
 ```
-
-## 5. Ignore the regenerated seed
-
-Append the seed path to `.gitignore`, then commit only that ignore-rule change:
-
-```sh
-printf '\nfrontend/public/data/amr_seed.json\n' >> .gitignore
-git add .gitignore
-git commit -m "Ignore generated AMR seed"
-```
-
-The seed can now exist locally for development without being committed again. `npm run seed:ensure` uses it when present and otherwise installs the synthetic fixture.
 
 ## 6. Verify that no matching object remains
 
 Both commands must print nothing:
 
 ```sh
-git log --all --oneline -- frontend/public/data/amr_seed.json
-git rev-list --all --objects | grep amr_seed.json
+git log --all --oneline -- frontend/public/data/amr_seed.json test_amr.rl etl/output etl/raw_data
+git rev-list --all --objects | grep -E 'amr_seed\.json|test_amr\.rl|etl/(raw_data|output)/|\.ralph-tui/(iterations|reports)/'
 ```
 
-`git filter-repo` already expires reflogs and repacks the repository. An additional aggressive local cleanup is optional:
+`git filter-repo` already expires reflogs and repacks. An additional aggressive local cleanup is optional:
 
 ```sh
 git reflog expire --expire=now --all && git gc --prune=now --aggressive
@@ -110,7 +105,7 @@ git push -u origin --all
 git push origin --tags
 ```
 
-A new repository avoids leftovers in the old one, including workflow artifacts (whose `dist/` output contains the seed), pull-request refs, and cached views.
+A new repository avoids leftovers in the old one, including workflow artifacts (whose build output may contain the seed), pull-request refs, and cached views.
 
 ### Alternative: make the existing repository public
 
@@ -131,8 +126,8 @@ Before changing visibility:
 
 GitHub may keep unreferenced objects reachable by commit SHA even after a force-push. Contact GitHub Support to purge those objects; changing visibility alone does not guarantee their removal.
 
-## 8. Switch to the public-phase workflow
+## 8. Post-publish expectations
 
-After publication, the root README's **Updating CARD data** instructions use the public-phase workflow: the seed remains gitignored, each contributor builds it locally, and `npm run seed:ensure` falls back to the synthetic fixture when the real seed is absent. ETL runs remain manual.
+The root README already documents the permanent workflow: the seed stays gitignored, each contributor builds it locally, and `npm run seed:ensure` falls back to the synthetic fixture when it is absent. ETL runs remain manual.
 
-Keep the mirror backup private. Run the full local gates and review the public demo data decision before triggering the first public deployment.
+Keep the mirror backup private, re-run the full local gates, and confirm the zero-data policy before triggering the first public deployment.
