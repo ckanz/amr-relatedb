@@ -7,8 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import type { GraphCanvasProps } from '../components/GraphCanvas'
 import type { TopNavBarProps } from '../components/TopNavBar'
+import { getDefaultLandingPathogen } from '../db/pathogenQueries'
 import { hydrateDatabase, loadSeed } from '../db/seedLoader'
-import { DEFAULT_ACTIVE_QUERY, executeActiveQuery } from '../queryPresets'
+import { executeActiveQuery } from '../queryPresets'
 import { deferred, makeDefaultFilters } from '../test/componentTestUtils'
 import type { AmrSeed } from '../types/amr'
 import type { GraphQueryResult } from '../types/graphQuery'
@@ -27,6 +28,7 @@ vi.mock('../hydrationTiming', () => ({
   markSeedFetchStart: vi.fn(),
 }))
 vi.mock('../db/queries', () => ({ expandNodeNeighborhood: vi.fn() }))
+vi.mock('../db/pathogenQueries', () => ({ getDefaultLandingPathogen: vi.fn() }))
 vi.mock('../db/inspectorLoaders', () => ({
   relateInspectorLoaders: { loadDetails: vi.fn(), loadBreakdown: vi.fn() },
 }))
@@ -99,6 +101,8 @@ const EMPTY_QUERY_RESULT: GraphQueryResult = {
   elapsedMs: 1,
 }
 
+const LANDING_PATHOGEN = { id: 'path_klebsiella_pneumoniae', name: 'Klebsiella pneumoniae' }
+
 afterEach(cleanup)
 
 beforeEach(() => {
@@ -107,10 +111,11 @@ beforeEach(() => {
   vi.mocked(loadSeed).mockResolvedValue(SEED)
   vi.mocked(hydrateDatabase).mockResolvedValue(undefined)
   vi.mocked(executeActiveQuery).mockResolvedValue(EMPTY_QUERY_RESULT)
+  vi.mocked(getDefaultLandingPathogen).mockResolvedValue(LANDING_PATHOGEN)
 })
 
 describe('App hydration and query composition', () => {
-  it('keeps the workspace disabled while loading and starts the default query when ready', async () => {
+  it('keeps the workspace disabled while loading and focuses the landing pathogen when ready', async () => {
     const hydration = deferred<void>()
     let reportProgress: ((stage: string, pct: number) => void) | undefined
     vi.mocked(hydrateDatabase).mockImplementation((_seed, onProgress) => {
@@ -125,6 +130,7 @@ describe('App hydration and query composition', () => {
     expect(screen.getByTestId('explorer-sidebar').getAttribute('data-disabled')).toBe('true')
     expect(screen.getByTestId('graph-canvas').getAttribute('data-ready')).toBe('false')
     expect(executeActiveQuery).not.toHaveBeenCalled()
+    expect(getDefaultLandingPathogen).not.toHaveBeenCalled()
 
     await waitFor(() => expect(hydrateDatabase).toHaveBeenCalledOnce())
     act(() => reportProgress?.('Loading genes…', 50))
@@ -142,7 +148,19 @@ describe('App hydration and query composition', () => {
     expect(screen.getByTestId('explorer-sidebar').getAttribute('data-disabled')).toBe('false')
     expect(screen.getByTestId('graph-canvas').getAttribute('data-ready')).toBe('true')
     await waitFor(() =>
-      expect(executeActiveQuery).toHaveBeenCalledWith(DEFAULT_ACTIVE_QUERY, makeDefaultFilters()),
+      expect(executeActiveQuery).toHaveBeenCalledExactlyOnceWith(
+        {
+          type: 'pathogens',
+          pathogenIds: [LANDING_PATHOGEN.id],
+          pathogenNames: [LANDING_PATHOGEN.name],
+        },
+        makeDefaultFilters(),
+      ),
+    )
+    expect(getDefaultLandingPathogen).toHaveBeenCalledWith(makeDefaultFilters())
+    expect(executeActiveQuery).not.toHaveBeenCalledWith(
+      { type: 'preset', presetId: 'superbug-hubs' },
+      expect.anything(),
     )
   })
 

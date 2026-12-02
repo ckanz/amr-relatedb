@@ -45,7 +45,10 @@ export type ActiveQuery =
       drugClassName: string
     }
 
-/** Initial landing view executed after database hydration. */
+/**
+ * Fallback landing view. The app normally lands on a focused pathogen (see
+ * `getDefaultLandingPathogen`); this preset is used only when none can be resolved.
+ */
 export const DEFAULT_ACTIVE_QUERY: ActiveQuery = {
   type: 'preset',
   presetId: 'superbug-hubs',

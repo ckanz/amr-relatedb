@@ -133,7 +133,7 @@ export function SidebarRefineSection({
           }
         />
         <Typography variant="body-small" className="filter-help-text">
-          Related resistance genes cluster together in the hierarchical layout.
+          Related resistance genes cluster together in the Force-Directed and Hierarchical layouts.
         </Typography>
       </Flex>
     </Flex>

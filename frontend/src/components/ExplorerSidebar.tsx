@@ -5,6 +5,7 @@ import type { BrowseEntity } from '../db/browseQueries'
 import type { ActiveQuery } from '../queryPresets'
 import type { GraphDisplayOptions, QueryFilters } from '../types/amr'
 import EntityBrowserPanel from './EntityBrowserPanel'
+import PathogenExplorerPanel from './PathogenExplorerPanel'
 import PathwayFinderPanel, {
   type PathwaySelection,
   type PathwaySummary,
@@ -12,7 +13,7 @@ import PathwayFinderPanel, {
 import PresetList from './sidebar/PresetList'
 import SidebarRefineSection from './sidebar/SidebarRefineSection'
 
-type SidebarMode = 'presets' | 'browse' | 'pathway'
+type SidebarMode = 'pathogens' | 'browse' | 'pathway'
 
 export interface ExplorerSidebarProps {
   filters: QueryFilters
@@ -37,7 +38,7 @@ export function ExplorerSidebar({
   onFiltersChange,
   onDisplayOptionsChange,
 }: ExplorerSidebarProps) {
-  const [mode, setMode] = useState<SidebarMode>('presets')
+  const [mode, setMode] = useState<SidebarMode>('pathogens')
   const handleSelectEntity = useCallback(
     (entity: BrowseEntity) => {
       onQueryChange({
@@ -67,7 +68,7 @@ export function ExplorerSidebar({
             </Typography>
           </Flex>
           <Typography variant="body-small" className="sidebar-description">
-            Start with a curated view, then follow the connections that matter.
+            Pick a pathogen, or compare up to six, then follow the connections that matter.
           </Typography>
           <Tabs<SidebarMode>
             value={mode}
@@ -78,8 +79,8 @@ export function ExplorerSidebar({
             onBackground="default"
             htmlAttributes={{ 'aria-label': 'Explorer mode' }}
           >
-            <Tabs.Tab id="presets" isDisabled={disabled}>
-              Presets
+            <Tabs.Tab id="pathogens" isDisabled={disabled}>
+              Pathogens
             </Tabs.Tab>
             <Tabs.Tab id="browse" isDisabled={disabled}>
               Browse
@@ -88,14 +89,25 @@ export function ExplorerSidebar({
               Pathway
             </Tabs.Tab>
           </Tabs>
-          <Tabs.TabPanel value={mode} tabId="presets" className="sidebar-mode-panel">
-            <PresetList
-              activeQuery={activeQuery}
+          <Tabs.TabPanel value={mode} tabId="pathogens" className="sidebar-mode-panel">
+            <PathogenExplorerPanel
+              filters={filters}
               disabled={disabled}
+              activeQuery={activeQuery}
               onQueryChange={onQueryChange}
             />
           </Tabs.TabPanel>
           <Tabs.TabPanel value={mode} tabId="browse" className="sidebar-mode-panel">
+            <details className="sidebar-quick-views">
+              <summary>Quick views</summary>
+              <div className="sidebar-quick-views-body">
+                <PresetList
+                  activeQuery={activeQuery}
+                  disabled={disabled}
+                  onQueryChange={onQueryChange}
+                />
+              </div>
+            </details>
             <EntityBrowserPanel
               filters={filters}
               disabled={disabled}

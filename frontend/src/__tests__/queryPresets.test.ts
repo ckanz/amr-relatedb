@@ -41,7 +41,7 @@ describe('active explorer queries', () => {
     vi.clearAllMocks()
   })
 
-  it('defaults to the superbug hubs preset', async () => {
+  it('keeps the superbug hubs preset as the fallback landing query', async () => {
     expect(DEFAULT_ACTIVE_QUERY).toEqual({ type: 'preset', presetId: 'superbug-hubs' })
     await executeActiveQuery(DEFAULT_ACTIVE_QUERY, DEFAULT_QUERY_FILTERS)
 

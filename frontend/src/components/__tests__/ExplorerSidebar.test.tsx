@@ -13,13 +13,28 @@ const browseQueryMocks = vi.hoisted(() => ({
   listBrowseEntities: vi.fn(),
 }))
 
+const atlasQueryMocks = vi.hoisted(() => ({
+  getAtlasHubSummaries: vi.fn(),
+}))
+
 vi.mock('../../db/browseQueries', () => browseQueryMocks)
+vi.mock('../../db/atlasQueries', () => atlasQueryMocks)
 
 const PRESETS = [
   ['Superbug Hubs', 'High-impact pathogens and their resistance networks'],
   ['Carbapenem Resistance', 'Trace genes and organisms linked to carbapenems'],
   ['Efflux Pumps', 'Explore efflux mechanisms across pathogens'],
 ] as const
+
+const PATHOGEN_SUMMARY = {
+  id: 'path_klebsiella',
+  name: 'Klebsiella pneumoniae',
+  label: 'Pathogen',
+  isPriority: true,
+  geneCount: 12,
+  plasmidBorneCount: 4,
+  plasmidSharePct: 33.3,
+} as const
 
 function makeProps(overrides: Partial<ExplorerSidebarProps> = {}): ExplorerSidebarProps {
   return {
@@ -42,41 +57,68 @@ function renderSidebar(overrides: Partial<ExplorerSidebarProps> = {}) {
 beforeEach(() => {
   browseQueryMocks.listBrowseEntities.mockReset()
   browseQueryMocks.listBrowseEntities.mockResolvedValue([])
+  atlasQueryMocks.getAtlasHubSummaries.mockReset()
+  atlasQueryMocks.getAtlasHubSummaries.mockResolvedValue([])
 })
 
 afterEach(cleanup)
 
 describe('ExplorerSidebar', () => {
-  it('renders all three presets with their descriptions', () => {
+  it('uses Pathogens as the first and default mode tab', async () => {
     renderSidebar()
+
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'Pathogens',
+      'Browse',
+      'Pathway',
+    ])
+    expect(screen.getByRole('tab', { name: 'Pathogens' }).getAttribute('aria-selected')).toBe(
+      'true',
+    )
+    expect(screen.getByRole('tab', { name: 'Browse' }).getAttribute('aria-selected')).toBe(
+      'false',
+    )
+    expect(await screen.findByRole('list', { name: 'Pathogens' })).toBeDefined()
+    expect(atlasQueryMocks.getAtlasHubSummaries).toHaveBeenCalledWith(
+      'Pathogen',
+      expect.objectContaining({ maxNodes: 100 }),
+    )
+    expect(screen.queryByRole('list', { name: 'Browse Pathogen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Superbug Hubs/ })).toBeNull()
+  })
+
+  it('focuses a pathogen from the Pathogens tab', async () => {
+    const user = userEvent.setup()
+    atlasQueryMocks.getAtlasHubSummaries.mockResolvedValue([PATHOGEN_SUMMARY])
+    const { props } = renderSidebar()
+
+    await user.click(await screen.findByRole('button', { name: /Klebsiella pneumoniae/ }))
+
+    expect(props.onQueryChange).toHaveBeenCalledExactlyOnceWith({
+      type: 'pathogens',
+      pathogenIds: ['path_klebsiella'],
+      pathogenNames: ['Klebsiella pneumoniae'],
+    })
+  })
+
+  it('keeps every preset reachable as Quick views inside Browse', async () => {
+    const user = userEvent.setup()
+    renderSidebar()
+
+    await user.click(screen.getByRole('tab', { name: 'Browse' }))
+    await user.click(screen.getByText('Quick views'))
 
     for (const [label, description] of PRESETS) {
       expect(screen.getByRole('button', { name: new RegExp(label) })).toBeDefined()
       expect(screen.getByText(description)).toBeDefined()
     }
-
     expect(
       screen.getByRole('button', { name: /Superbug Hubs/ }).getAttribute('aria-pressed'),
     ).toBe('true')
     expect(
       screen.getByRole('button', { name: /Efflux Pumps/ }).getAttribute('aria-pressed'),
     ).toBe('false')
-  })
-
-  it('uses Presets as the default mode tab', () => {
-    renderSidebar()
-
-    expect(screen.getByRole('tab', { name: 'Presets' }).getAttribute('aria-selected')).toBe(
-      'true',
-    )
-    expect(screen.getByRole('tab', { name: 'Browse' }).getAttribute('aria-selected')).toBe(
-      'false',
-    )
-    expect(screen.getByRole('tab', { name: 'Pathway' }).getAttribute('aria-selected')).toBe(
-      'false',
-    )
-    expect(screen.getByRole('button', { name: /Superbug Hubs/ })).toBeDefined()
-    expect(screen.queryByRole('list', { name: 'Browse Pathogen' })).toBeNull()
+    expect(await screen.findByRole('list', { name: 'Browse Pathogen' })).toBeDefined()
   })
 
   it('mounts the entity browser when Browse is selected', async () => {
@@ -86,7 +128,7 @@ describe('ExplorerSidebar', () => {
     await user.click(screen.getByRole('tab', { name: 'Browse' }))
 
     expect(await screen.findByRole('list', { name: 'Browse Pathogen' })).toBeDefined()
-    expect(screen.queryByRole('button', { name: /Superbug Hubs/ })).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Pathogens' })).toBeNull()
     expect(browseQueryMocks.listBrowseEntities).toHaveBeenCalledWith(
       'Pathogen',
       expect.objectContaining({ maxNodes: 100 }),
@@ -103,13 +145,15 @@ describe('ExplorerSidebar', () => {
     expect(screen.getByRole('combobox', { name: 'Drug class' })).toBeDefined()
     expect(browseQueryMocks.listBrowseEntities).toHaveBeenCalledWith('Pathogen', props.filters)
     expect(browseQueryMocks.listBrowseEntities).toHaveBeenCalledWith('DrugClass', props.filters)
-    expect(screen.queryByRole('button', { name: /Superbug Hubs/ })).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Pathogens' })).toBeNull()
   })
 
   it('keeps preset buttons on the preset query variant', async () => {
     const user = userEvent.setup()
     const { props } = renderSidebar()
 
+    await user.click(screen.getByRole('tab', { name: 'Browse' }))
+    await user.click(screen.getByText('Quick views'))
     await user.click(screen.getByRole('button', { name: /Carbapenem Resistance/ }))
 
     expect(props.onQueryChange).toHaveBeenCalledExactlyOnceWith({
@@ -166,6 +210,14 @@ describe('ExplorerSidebar', () => {
     expect(props.onDisplayOptionsChange).not.toHaveBeenCalled()
   })
 
+  it('describes gene-family grouping as working in both force-directed and hierarchical layouts', () => {
+    renderSidebar()
+
+    expect(
+      screen.getByText(/cluster together in the Force-Directed and Hierarchical layouts/),
+    ).toBeDefined()
+  })
+
   it('reflects gene-family grouping and emits only display options when toggled', async () => {
     const user = userEvent.setup()
     const { props, rerender } = renderSidebar()
@@ -193,10 +245,8 @@ describe('ExplorerSidebar', () => {
   it('disables every control when disabled', () => {
     renderSidebar({ disabled: true })
 
-    for (const [label] of PRESETS) {
-      expect((screen.getByRole('button', { name: new RegExp(label) }) as HTMLButtonElement).disabled).toBe(
-        true,
-      )
+    for (const name of ['Pathogens', 'Browse', 'Pathway']) {
+      expect(screen.getByRole('tab', { name }).getAttribute('aria-disabled')).toBe('true')
     }
 
     for (const label of ['Minimum prevalence', 'Maximum nodes']) {

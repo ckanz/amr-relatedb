@@ -4,12 +4,14 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AtlasHubSummary } from '../../db/atlasQueries'
 import type { PathwayQueryResult } from '../../db/browseQueries'
+import { getDefaultLandingPathogen } from '../../db/pathogenQueries'
 import { DEFAULT_ACTIVE_QUERY, executeActiveQuery, type ActiveQuery } from '../../queryPresets'
 import { deferred, makeDefaultFilters, makeGraphState } from '../../test/componentTestUtils'
-import type { GraphNode } from '../../types/amr'
+import { DEFAULT_QUERY_FILTERS, type GraphNode } from '../../types/amr'
 import type { GraphQueryResult } from '../../types/graphQuery'
 import { useQueryRunner } from '../useQueryRunner'
 
+vi.mock('../../db/pathogenQueries', () => ({ getDefaultLandingPathogen: vi.fn() }))
 vi.mock('../../queryPresets', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../queryPresets')>()),
   executeActiveQuery: vi.fn(),
@@ -20,6 +22,11 @@ const EMPTY_RESULT: GraphQueryResult = {
   data: { nodes: [], rels: [] },
   truncated: false,
   elapsedMs: 1,
+}
+const LANDING: ActiveQuery = {
+  type: 'pathogens',
+  pathogenIds: ['path_klebsiella_pneumoniae'],
+  pathogenNames: ['Klebsiella pneumoniae'],
 }
 const PATHWAY: ActiveQuery = {
   type: 'pathway',
@@ -37,10 +44,13 @@ afterEach(cleanup)
 
 beforeEach(() => {
   vi.mocked(executeActiveQuery).mockReset().mockResolvedValue(EMPTY_RESULT)
+  vi.mocked(getDefaultLandingPathogen)
+    .mockReset()
+    .mockResolvedValue({ id: 'path_klebsiella_pneumoniae', name: 'Klebsiella pneumoniae' })
 })
 
 describe('useQueryRunner', () => {
-  it('runs the default query and exposes successful results and elapsed timing', async () => {
+  it('lands on a single focused pathogen and exposes results and elapsed timing', async () => {
     const request = deferred<GraphQueryResult>()
     vi.mocked(executeActiveQuery).mockReturnValueOnce(request.promise)
     const graphState = makeGraphState()
@@ -48,10 +58,12 @@ describe('useQueryRunner', () => {
       useQueryRunner({ isReady: true, filters: FILTERS, graphState }),
     )
 
-    expect(result.current.activeQuery).toEqual(DEFAULT_ACTIVE_QUERY)
     expect(result.current.viewMode).toBe('canvas')
     expect(result.current.layoutMode).toBe('forceDirected')
     expect(result.current.queryUi.isQuerying).toBe(true)
+    await waitFor(() => expect(result.current.activeQuery).toEqual(LANDING))
+    expect(getDefaultLandingPathogen).toHaveBeenCalledWith(DEFAULT_QUERY_FILTERS)
+    expect(executeActiveQuery).toHaveBeenCalledExactlyOnceWith(LANDING, FILTERS)
 
     const queryResult: GraphQueryResult = {
       data: { nodes: [makeNode('node-1', 'Pathogen')], rels: [] },
@@ -74,6 +86,62 @@ describe('useQueryRunner', () => {
 
     act(() => result.current.recordQueryElapsed(4.25))
     expect(result.current.queryUi.elapsedMs).toBe(4.25)
+  })
+
+  it('does not run the superbug-hubs preset while the landing pathogen resolves', async () => {
+    const landing = deferred<{ id: string; name: string } | null>()
+    vi.mocked(getDefaultLandingPathogen).mockReturnValueOnce(landing.promise)
+    const graphState = makeGraphState()
+    const { result } = renderHook(() =>
+      useQueryRunner({ isReady: true, filters: FILTERS, graphState }),
+    )
+
+    expect(executeActiveQuery).not.toHaveBeenCalled()
+    expect(result.current.queryUi.isQuerying).toBe(true)
+
+    await act(async () => {
+      landing.resolve({ id: 'path_klebsiella_pneumoniae', name: 'Klebsiella pneumoniae' })
+      await landing.promise
+    })
+
+    await waitFor(() => expect(executeActiveQuery).toHaveBeenCalledExactlyOnceWith(LANDING, FILTERS))
+    expect(executeActiveQuery).not.toHaveBeenCalledWith(DEFAULT_ACTIVE_QUERY, FILTERS)
+  })
+
+  it('falls back to the preset hubs when no landing pathogen exists or resolution fails', async () => {
+    vi.mocked(getDefaultLandingPathogen).mockResolvedValueOnce(null)
+    const graphState = makeGraphState()
+    const first = renderHook(() => useQueryRunner({ isReady: true, filters: FILTERS, graphState }))
+    await waitFor(() =>
+      expect(executeActiveQuery).toHaveBeenCalledExactlyOnceWith(DEFAULT_ACTIVE_QUERY, FILTERS),
+    )
+    first.unmount()
+
+    vi.mocked(executeActiveQuery).mockClear()
+    vi.mocked(getDefaultLandingPathogen).mockRejectedValueOnce(new Error('no database'))
+    renderHook(() => useQueryRunner({ isReady: true, filters: FILTERS, graphState }))
+    await waitFor(() =>
+      expect(executeActiveQuery).toHaveBeenCalledExactlyOnceWith(DEFAULT_ACTIVE_QUERY, FILTERS),
+    )
+  })
+
+  it('keeps a query chosen before hydration instead of resolving the landing pathogen', async () => {
+    const graphState = makeGraphState()
+    const { result, rerender } = renderHook(
+      ({ isReady }) => useQueryRunner({ isReady, filters: FILTERS, graphState }),
+      { initialProps: { isReady: false } },
+    )
+
+    act(() => result.current.handleQueryChange({ type: 'search', term: 'kpc' }))
+    rerender({ isReady: true })
+
+    await waitFor(() =>
+      expect(executeActiveQuery).toHaveBeenCalledExactlyOnceWith(
+        { type: 'search', term: 'kpc' },
+        FILTERS,
+      ),
+    )
+    expect(getDefaultLandingPathogen).not.toHaveBeenCalled()
   })
 
   it('exposes query failures and dismisses them', async () => {
@@ -164,6 +232,28 @@ describe('useQueryRunner', () => {
     rerender({ isReady: true })
     await waitFor(() => expect(result.current.queryUi.elapsedMs).toBe(7))
     expect(graphState.setSelectedNodeId).toHaveBeenCalledWith(hub.id)
+  })
+
+  it('defaults pathogen queries to force-directed until the layout is pinned', () => {
+    const graphState = makeGraphState()
+    const { result } = renderHook(() =>
+      useQueryRunner({ isReady: false, filters: FILTERS, graphState }),
+    )
+    const browseHub: ActiveQuery = {
+      type: 'browseHub',
+      nodeId: 'hub-1',
+      label: 'Pathogen',
+      name: 'Hub One',
+    }
+
+    act(() => result.current.handleQueryChange(browseHub))
+    expect(result.current.layoutMode).toBe('circular')
+    act(() => result.current.handleQueryChange(LANDING))
+    expect(result.current.layoutMode).toBe('forceDirected')
+
+    act(() => result.current.handleLayoutChange('circular'))
+    act(() => result.current.handleQueryChange(LANDING))
+    expect(result.current.layoutMode).toBe('circular')
   })
 
   it('uses circular browse layouts until the layout is pinned', () => {
