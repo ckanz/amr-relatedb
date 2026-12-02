@@ -1,7 +1,13 @@
 import type { Node, Relationship } from '@neo4j-nvl/base'
 import type { HarborsPrevalence } from '../db/filters'
 import { isPlasmidBorne } from '../db/filters'
-import { LABEL_COLORS, type GraphNode, type GraphRel, type QueryFilters } from '../types/amr'
+import {
+  LABEL_COLORS,
+  type GraphNode,
+  type NodeLabel,
+  type GraphRel,
+  type QueryFilters,
+} from '../types/amr'
 
 /** Muted pathogen color distinguishing non-priority organisms. */
 export const NON_PRIORITY_PATHOGEN_COLOR = '#EF9A9A'
@@ -12,10 +18,20 @@ export const HARBORS_COLOR = '#607D8B'
 /** Highlight color for HARBORS relationships with plasmid prevalence. */
 export const PLASMID_HARBORS_COLOR = '#8E24AA'
 
-const CANVAS_NODE_SIZE = 26
+const PATHOGEN_NODE_SIZE = 38
+const NON_PRIORITY_PATHOGEN_NODE_SIZE = 28
+const DRUG_CLASS_NODE_SIZE = 30
+const MECHANISM_NODE_SIZE = 24
+const RESISTANCE_GENE_NODE_SIZE = 16
 const COMPACT_NODE_SIZE = 15
-const NON_PRIORITY_NODE_SIZE = 18
 const COMPACT_NON_PRIORITY_NODE_SIZE = 10
+
+const ROLE_NODE_SIZES: Record<NodeLabel, number> = {
+  Pathogen: PATHOGEN_NODE_SIZE,
+  DrugClass: DRUG_CLASS_NODE_SIZE,
+  Mechanism: MECHANISM_NODE_SIZE,
+  ResistanceGene: RESISTANCE_GENE_NODE_SIZE,
+}
 
 const PLASMID_HARBORS_WIDTH = 3
 const HARBORS_WIDTH = 2
@@ -26,6 +42,8 @@ const COMPACT_RELATIONSHIP_WIDTH = 1
 export interface NvlNodeOptions {
   selectedNodeId?: string | null
   compact?: boolean
+  /** Fixed layout coordinates; when provided the NVL node is emitted as pinned at this position. */
+  pinPosition?: { x: number; y: number }
 }
 
 /** Presentation controls for converting a domain relationship to NVL. */
@@ -61,10 +79,14 @@ export function toHarborsPrevalence(rel: GraphRel): HarborsPrevalence {
   }
 }
 
-/** Maps domain identity and priority metadata to NVL captions, colors, sizes, and selection. */
+/**
+ * Maps domain identity and priority metadata to NVL captions, colors, sizes, and selection.
+ * Non-compact sizes are role-based (pathogens and drug classes dominate, genes stay small);
+ * compact sizes are fixed for Atlas thumbnails. A `pinPosition` pins the node at that position.
+ */
 export function toNvlNode(
   node: GraphNode,
-  { selectedNodeId = null, compact = false }: NvlNodeOptions = {},
+  { selectedNodeId = null, compact = false, pinPosition }: NvlNodeOptions = {},
 ): Node {
   const name = node.properties.name
   const isNonPriorityPathogen = node.label === 'Pathogen' && node.properties.isPriority === false
@@ -73,14 +95,15 @@ export function toNvlNode(
     id: node.id,
     color: isNonPriorityPathogen ? NON_PRIORITY_PATHOGEN_COLOR : LABEL_COLORS[node.label],
     ...(compact ? {} : { caption: typeof name === 'string' ? name : node.id }),
-    size: isNonPriorityPathogen
-      ? compact
+    size: compact
+      ? isNonPriorityPathogen
         ? COMPACT_NON_PRIORITY_NODE_SIZE
-        : NON_PRIORITY_NODE_SIZE
-      : compact
-        ? COMPACT_NODE_SIZE
-        : CANVAS_NODE_SIZE,
+        : COMPACT_NODE_SIZE
+      : isNonPriorityPathogen
+        ? NON_PRIORITY_PATHOGEN_NODE_SIZE
+        : ROLE_NODE_SIZES[node.label],
     selected: node.id === selectedNodeId,
+    ...(pinPosition ? { x: pinPosition.x, y: pinPosition.y, pinned: true } : {}),
   }
 }
 

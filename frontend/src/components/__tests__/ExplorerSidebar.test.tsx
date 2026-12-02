@@ -176,12 +176,13 @@ describe('ExplorerSidebar', () => {
     await user.click(familySwitch)
 
     expect(props.onDisplayOptionsChange).toHaveBeenCalledExactlyOnceWith({
+      ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
       groupByGeneFamily: true,
     })
     expect(props.onFiltersChange).not.toHaveBeenCalled()
 
     rerender(
-      <ExplorerSidebar {...props} displayOptions={{ groupByGeneFamily: true }} />,
+      <ExplorerSidebar {...props} displayOptions={{ ...DEFAULT_GRAPH_DISPLAY_OPTIONS, groupByGeneFamily: true }} />,
     )
     expect(
       (screen.getByRole('switch', { name: 'Group genes by family' }) as HTMLInputElement)

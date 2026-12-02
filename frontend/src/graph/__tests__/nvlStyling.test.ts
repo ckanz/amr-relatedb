@@ -121,35 +121,76 @@ describe('toNvlNode', () => {
   it('sizes and colors priority and non-priority pathogens like the canvas', () => {
     expect(toNvlNode(priorityPathogen)).toMatchObject({
       color: LABEL_COLORS.Pathogen,
-      size: 26,
+      size: 38,
     })
     expect(toNvlNode(nonPriorityPathogen)).toMatchObject({
       color: NON_PRIORITY_PATHOGEN_COLOR,
-      size: 18,
+      size: 28,
     })
   })
 
-  it('does not treat non-priority styling as limited to pathogens', () => {
+  it('sizes nodes by role so anchors dominate compact resistance-gene bridges', () => {
+    const node = (label: GraphNode['label']): GraphNode => ({
+      id: `${label}_1`,
+      label,
+      properties: {},
+    })
+
     expect(toNvlNode(resistanceGene)).toMatchObject({
       color: LABEL_COLORS.ResistanceGene,
-      size: 26,
+      size: 16,
     })
+    expect(toNvlNode(node('DrugClass')).size).toBe(30)
+    expect(toNvlNode(node('Mechanism')).size).toBe(24)
+    expect(toNvlNode({ ...priorityPathogen, properties: { name: 'X' } }).size).toBe(38)
+  })
+
+  it('keeps compact sizes independent of node role', () => {
+    const drugClass: GraphNode = {
+      id: 'dc',
+      label: 'DrugClass',
+      properties: {},
+    }
+    const mechanism: GraphNode = {
+      id: 'm',
+      label: 'Mechanism',
+      properties: {},
+    }
+
+    expect(toNvlNode(priorityPathogen, { compact: true }).size).toBe(15)
+    expect(toNvlNode(drugClass, { compact: true }).size).toBe(15)
+    expect(toNvlNode(mechanism, { compact: true }).size).toBe(15)
+    expect(toNvlNode(nonPriorityPathogen, { compact: true }).size).toBe(10)
+  })
+
+  it('pins the node only when a pin position is provided', () => {
+    expect(toNvlNode(priorityPathogen, { pinPosition: { x: -360, y: 0 } })).toMatchObject({
+      x: -360,
+      y: 0,
+      pinned: true,
+    })
+    const unpinned = toNvlNode(priorityPathogen)
+    expect('x' in unpinned).toBe(false)
+    expect('y' in unpinned).toBe(false)
+    expect('pinned' in unpinned).toBe(false)
   })
 
   it('falls back to the node id when the name property is not a string', () => {
-    const unnamed: GraphNode = { id: 'gene_1', label: 'ResistanceGene', properties: {} }
+    const unnamed: GraphNode = {
+      id: 'gene_1',
+      label: 'ResistanceGene',
+      properties: {},
+    }
 
     expect(toNvlNode(unnamed).caption).toBe('gene_1')
   })
 
   it('marks only the selected node as selected', () => {
     expect(toNvlNode(priorityPathogen).selected).toBe(false)
-    expect(
-      toNvlNode(priorityPathogen, { selectedNodeId: priorityPathogen.id }).selected,
-    ).toBe(true)
-    expect(
-      toNvlNode(priorityPathogen, { selectedNodeId: nonPriorityPathogen.id }).selected,
-    ).toBe(false)
+    expect(toNvlNode(priorityPathogen, { selectedNodeId: priorityPathogen.id }).selected).toBe(true)
+    expect(toNvlNode(priorityPathogen, { selectedNodeId: nonPriorityPathogen.id }).selected).toBe(
+      false,
+    )
   })
 
   it('omits the caption and shrinks the node in compact mode', () => {
@@ -221,9 +262,7 @@ describe('toNvlRelationship', () => {
       color: DEFAULT_RELATIONSHIP_COLOR,
       width: 1,
     })
-    expect('caption' in toNvlRelationship(plasmidHarbors, filters(), { compact: true })).toBe(
-      false,
-    )
+    expect('caption' in toNvlRelationship(plasmidHarbors, filters(), { compact: true })).toBe(false)
   })
 })
 
@@ -233,7 +272,7 @@ describe('canvas-equivalent NVL objects', () => {
       id: 'path_klebsiella_pneumoniae',
       color: '#E53935',
       caption: 'Klebsiella pneumoniae',
-      size: 26,
+      size: 38,
       selected: true,
     }
     const expectedPlasmidRelationship = {
@@ -246,7 +285,9 @@ describe('canvas-equivalent NVL objects', () => {
       width: 3,
     }
 
-    const node = toNvlNode(priorityPathogen, { selectedNodeId: priorityPathogen.id })
+    const node = toNvlNode(priorityPathogen, {
+      selectedNodeId: priorityPathogen.id,
+    })
     const relationship = toNvlRelationship(plasmidHarbors, filters())
 
     expect(node).toEqual(expectedNode)
@@ -260,7 +301,7 @@ describe('canvas-equivalent NVL objects', () => {
       id: 'path_escherichia_coli',
       color: '#EF9A9A',
       caption: 'Escherichia coli',
-      size: 18,
+      size: 28,
       selected: false,
     }
     const expectedRelationship = {

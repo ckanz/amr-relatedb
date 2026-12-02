@@ -150,7 +150,7 @@ describe('GraphCanvas layouts', () => {
     renderCanvas({
       layout: 'hierarchical',
       graphState: makeGraphState(nodes),
-      displayOptions: { groupByGeneFamily: true },
+      displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS, groupByGeneFamily: true },
     })
 
     const options = latestLayoutOptions()
@@ -169,7 +169,7 @@ describe('GraphCanvas layouts', () => {
       graphState: makeGraphState([
         makeNode('gene-1', 'ResistanceGene', { geneFamily: 'beta-lactamase' }),
       ]),
-      displayOptions: { groupByGeneFamily: false },
+      displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS, groupByGeneFamily: false },
     })
 
     expect(latestLayoutOptions()).toEqual({ direction: 'right', packing: 'bin' })
@@ -182,7 +182,7 @@ describe('GraphCanvas layouts', () => {
       graphState: makeGraphState([
         makeNode('gene-1', 'ResistanceGene', { geneFamily: 'beta-lactamase' }),
       ]),
-      displayOptions: { groupByGeneFamily: false },
+      displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS, groupByGeneFamily: false },
     })
     const { rerender } = render(<GraphCanvas {...props} />)
     const firstOptions = latestNvlOptions()
@@ -208,7 +208,7 @@ describe('GraphCanvas layouts', () => {
       graphState: makeGraphState([
         makeNode('gene-1', 'ResistanceGene', { geneFamily: 'beta-lactamase' }),
       ]),
-      displayOptions: { groupByGeneFamily: true },
+      displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS, groupByGeneFamily: true },
     })
     const { rerender } = render(<GraphCanvas {...props} />)
     const firstOptions = latestNvlOptions()

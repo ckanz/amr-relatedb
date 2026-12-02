@@ -108,7 +108,10 @@ export function SidebarRefineSection({
           isFluid
           hasLeadingLabel
           onChange={(event) =>
-            onFiltersChange({ ...filters, includeStrictVariants: event.target.checked })
+            onFiltersChange({
+              ...filters,
+              includeStrictVariants: event.target.checked,
+            })
           }
         />
         <Typography variant="body-small" className="filter-help-text">
@@ -122,7 +125,12 @@ export function SidebarRefineSection({
           isDisabled={disabled}
           isFluid
           hasLeadingLabel
-          onChange={(event) => onDisplayOptionsChange({ groupByGeneFamily: event.target.checked })}
+          onChange={(event) =>
+            onDisplayOptionsChange({
+              ...displayOptions,
+              groupByGeneFamily: event.target.checked,
+            })
+          }
         />
         <Typography variant="body-small" className="filter-help-text">
           Related resistance genes cluster together in the hierarchical layout.

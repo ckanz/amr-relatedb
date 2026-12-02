@@ -6,8 +6,8 @@ autoCommit = true
 subagentTracingDetail = "off"
 
 [agentOptions]
-provider = "fireworks-ai"
-model = "auto"
+provider = "anthropic"
+model = "claude-sonnet-5-5"
 
 [trackerOptions]
 beadsDir = ".beads"

@@ -98,11 +98,24 @@ export const MAX_NODES_OPTIONS = [100, 250, 500, 1000, 'max'] as const
 export const DEFAULT_MAX_NODES: MaxNodesOption = 100
 
 export interface GraphDisplayOptions {
+  /** Shows `:DrugClass` nodes and `:CONFERS_RESISTANCE_TO` edges. */
+  showDrugClasses: boolean
+  /** Shows `:Mechanism` nodes and `:USES_MECHANISM` edges. */
+  showMechanisms: boolean
+  /** Restricts `:HARBORS` edges to plasmid-borne measurements under the active filters. */
+  plasmidOnly: boolean
+  /** Clusters resistance genes by `geneFamily` in supported layouts. */
   groupByGeneFamily: boolean
+  /** Pins pathogens to deterministic anchor positions in the force-directed layout. */
+  pinPathogens: boolean
 }
 
 export const DEFAULT_GRAPH_DISPLAY_OPTIONS: GraphDisplayOptions = {
+  showDrugClasses: true,
+  showMechanisms: false,
+  plasmidOnly: false,
   groupByGeneFamily: false,
+  pinPathogens: true,
 }
 
 export interface QueryFilters {
