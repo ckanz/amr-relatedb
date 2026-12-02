@@ -146,6 +146,18 @@ Run the server with `python3 mcp/server.py`, or configure a host using one of th
 
 By default, the server resolves `etl/output/amr.rl` and `frontend/dist-mcp/mcp-widget.html` from the repository root. The `AMR_DB_PATH` and `AMR_WIDGET_PATH` environment entries shown below are optional: omit the entire environment object to use those defaults, or set either entry to an absolute path or a path relative to the repository root. Startup fails with an actionable message if either asset is missing.
 
+### MCP tools
+
+| Tool | Purpose |
+|------|---------|
+| `visualize_resistance_pathway` | Renders a pathogen → resistance gene → drug class pathway in the widget (hierarchical when both a pathogen and a drug class are given, force-directed otherwise). |
+| `compare_pathogens` | Compares 1–6 pathogens side by side in the widget: each pathogen's top resistance genes, the genes they share (with plasmid-borne ones highlighted), and their drug classes and mechanisms. Supports `plasmidOnly` and `limit_per_pathogen`. |
+| `search_amr_graph` | Finds pathogens, resistance genes, drug classes, or mechanisms by name or ID and returns a Markdown entity table (no widget). |
+| `query_amr_cypher` | Runs a read-only, guarded openCypher query against the Relate database. |
+| `expand_node` | App-only tool the widget calls on double-click to add a node's one-hop neighborhood. |
+
+`visualize_resistance_pathway` and `compare_pathogens` also send a `layout` and `displayOptions` hint in `structuredContent`. The widget uses them as the starting layout and layer toggles for each new result, then lets you change them with the layer bar (**Antibiotics**, **How it resists**, **Spreadable only**, **Gene families**, **Pin bacteria**) and the layout controls. Malformed hints fall back to the force-directed layout and the default layers, and `expand_node` results never reset your choices.
+
 ### Claude Desktop: `claude_desktop_config.json`
 
 Merge this server into the existing configuration rather than replacing unrelated servers:

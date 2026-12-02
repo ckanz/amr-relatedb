@@ -346,3 +346,32 @@
   font-size: 0.75rem;
   cursor: pointer;
 }
+
+.pathogen-explorer-panel .entity-browser-list {
+  min-width: 0;
+}
+
+.pathogen-explorer-panel .pathogen-row-focus:hover:not(:disabled):not([aria-pressed='true']) {
+  background: var(--theme-color-primary-hover-weak);
+}
+
+.pathogen-explorer-panel .pathogen-row-focus:focus-visible,
+.pathogen-compare-toggle:focus-within,
+.pathogen-compare-chip-remove:focus-visible {
+  outline: 2px solid var(--theme-color-primary-focus);
+  outline-offset: 1px;
+}
+
+.pathogen-compare-toggle:hover {
+  background: var(--theme-color-neutral-hover);
+  border-radius: var(--border-radius-sm);
+}
+
+.pathogen-compare-chip {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pathogen-compare-chip-remove:hover {
+  color: var(--theme-color-danger-text);
+}

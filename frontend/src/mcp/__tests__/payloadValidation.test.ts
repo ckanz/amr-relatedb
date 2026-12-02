@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   isNodeDetails,
   isPrevalenceBreakdown,
+  parseDisplayOptions,
   parseFilters,
   parseGraph,
+  parseLayout,
   parseToolResult,
   toolErrorMessage,
 } from '../payloadValidation'
@@ -47,7 +49,71 @@ describe('parseFilters', () => {
   })
 })
 
+describe('parseLayout', () => {
+  it.each(['forceDirected', 'hierarchical', 'circular'])('accepts %s', (layout) => {
+    expect(parseLayout(layout)).toBe(layout)
+  })
+
+  it.each([['radial'], [1], [null], [undefined], [{}]])('drops %j', (value) => {
+    expect(parseLayout(value)).toBeUndefined()
+  })
+})
+
+describe('parseDisplayOptions', () => {
+  it('copies recognized boolean toggles only', () => {
+    expect(
+      parseDisplayOptions({
+        showDrugClasses: false,
+        showMechanisms: true,
+        plasmidOnly: true,
+        groupByGeneFamily: false,
+        pinPathogens: true,
+        extra: true,
+      }),
+    ).toEqual({
+      showDrugClasses: false,
+      showMechanisms: true,
+      plasmidOnly: true,
+      groupByGeneFamily: false,
+      pinPathogens: true,
+    })
+  })
+
+  it('keeps valid entries from partial payloads and drops wrongly typed ones', () => {
+    expect(
+      parseDisplayOptions({ plasmidOnly: true, showMechanisms: 'yes', pinPathogens: 1 }),
+    ).toEqual({
+      plasmidOnly: true,
+    })
+  })
+
+  it.each([[null], ['x'], [[]], [undefined]])('returns {} for %j', (value) => {
+    expect(parseDisplayOptions(value)).toEqual({})
+  })
+})
+
 describe('parseToolResult', () => {
+  it('carries valid layout and displayOptions hints', () => {
+    const parsed = parseToolResult({
+      structuredContent: {
+        graph,
+        layout: 'hierarchical',
+        displayOptions: { plasmidOnly: true, pinPathogens: 'no' },
+      },
+    })
+    expect(parsed?.layout).toBe('hierarchical')
+    expect(parsed?.displayOptions).toEqual({ plasmidOnly: true })
+  })
+
+  it('omits malformed layout and displayOptions hints without rejecting the result', () => {
+    const parsed = parseToolResult({
+      structuredContent: { graph, layout: 'spiral', displayOptions: 'nope' },
+    })
+    expect(parsed).not.toBeNull()
+    expect(parsed).not.toHaveProperty('layout')
+    expect(parsed).not.toHaveProperty('displayOptions')
+  })
+
   it('returns defaults for missing optional fields', () => {
     expect(parseToolResult({ structuredContent: { graph } })).toEqual({
       graph,
@@ -97,7 +163,9 @@ describe('inspector snapshot guards', () => {
 describe('toolErrorMessage', () => {
   it('joins text content items', () => {
     expect(
-      toolErrorMessage({ content: [{ type: 'text', text: 'a' }, { type: 'image' }, { text: 'b' }] }),
+      toolErrorMessage({
+        content: [{ type: 'text', text: 'a' }, { type: 'image' }, { text: 'b' }],
+      }),
     ).toBe('a\nb')
   })
 

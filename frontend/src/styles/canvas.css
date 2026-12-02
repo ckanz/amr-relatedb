@@ -167,6 +167,9 @@
 }
 
 .graph-layer-bar {
+  --graph-layer-plasmid: #8e24aa;
+  --graph-layer-plasmid-bg: rgb(142 36 170 / 12%);
+
   position: absolute;
   top: 1rem;
   left: 1rem;
@@ -175,6 +178,16 @@
   flex-wrap: wrap;
   gap: 0.375rem;
   max-width: calc(100% - 2rem);
+  padding: 0.25rem;
+  border: 1px solid var(--theme-color-neutral-border-weak);
+  border-radius: 1.25rem;
+  background: var(--theme-color-neutral-bg-default);
+  box-shadow: var(--theme-shadow-raised, 0 1px 2px rgb(0 0 0 / 15%));
+}
+
+.ndl-theme-dark .graph-layer-bar {
+  --graph-layer-plasmid: #ce93d8;
+  --graph-layer-plasmid-bg: rgb(206 147 216 / 16%);
 }
 
 .graph-layer-bar ~ .graph-notices {
@@ -192,7 +205,17 @@
   color: var(--theme-color-neutral-text-default);
   font: inherit;
   font-size: 0.75rem;
+  white-space: nowrap;
   cursor: pointer;
+}
+
+.graph-layer-pill:hover:not(:disabled):not(.graph-layer-pill-active) {
+  background: var(--theme-color-neutral-hover);
+}
+
+.graph-layer-pill:focus-visible {
+  outline: 2px solid var(--theme-color-primary-focus);
+  outline-offset: 2px;
 }
 
 .graph-layer-pill:disabled {
@@ -203,11 +226,13 @@
 .graph-layer-pill-active {
   border-color: var(--theme-color-primary-bg-strong);
   background: var(--theme-color-primary-bg-weak);
+  color: var(--theme-color-primary-text);
 }
 
 .graph-layer-pill-plasmid.graph-layer-pill-active {
-  border-color: #8e24aa;
-  background: rgb(142 36 170 / 12%);
+  border-color: var(--graph-layer-plasmid);
+  background: var(--graph-layer-plasmid-bg);
+  color: var(--theme-color-neutral-text-default);
 }
 
 .graph-layer-pill-count {

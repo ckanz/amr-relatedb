@@ -5,12 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { App, UseAppOptions } from '@modelcontextprotocol/ext-apps/react'
 import type { GraphCanvasProps } from '../../components/GraphCanvas'
 import type { InspectorLoaders, NodeDetails, PrevalenceBreakdown } from '../../types/inspector'
-import {
-  DEFAULT_GRAPH_DISPLAY_OPTIONS,
-  type GraphData,
-  type GraphNode,
-} from '../../types/amr'
+import { DEFAULT_GRAPH_DISPLAY_OPTIONS, type GraphData, type GraphNode } from '../../types/amr'
 import { makeDefaultFilters } from '../../test/componentTestUtils'
+import { GraphLayerBar } from '../../components/graph/GraphLayerBar'
 import { McpWidget } from '../../mcp-widget'
 
 const hostMocks = vi.hoisted(() => ({
@@ -42,10 +39,17 @@ vi.mock('../../components/GraphCanvas', () => ({
       <div data-testid="graph-canvas">
         <span data-testid="node-count">{props.graphState.nodes.size}</span>
         <span data-testid="rel-count">{props.graphState.relationships.size}</span>
-        <button
-          type="button"
-          onClick={() => props.graphState.setSelectedNodeId('pathogen-1')}
-        >
+        <GraphLayerBar
+          displayOptions={props.displayOptions}
+          onDisplayOptionsChange={props.onDisplayOptionsChange}
+          effectiveLayout={props.layout}
+          pathogenCount={1}
+          counts={{ drugClasses: 0, mechanisms: 0 }}
+        />
+        <button type="button" onClick={() => props.onLayoutChange('circular')}>
+          Use circular layout
+        </button>
+        <button type="button" onClick={() => props.graphState.setSelectedNodeId('pathogen-1')}>
           Select pathogen
         </button>
         <button type="button" onDoubleClick={() => props.expansion.expand('pathogen-1')}>
@@ -57,10 +61,7 @@ vi.mock('../../components/GraphCanvas', () => ({
 }))
 
 vi.mock('../../components/InspectorDrawer', () => ({
-  default: (props: {
-    graphState: GraphCanvasProps['graphState']
-    loaders: InspectorLoaders
-  }) => {
+  default: (props: { graphState: GraphCanvasProps['graphState']; loaders: InspectorLoaders }) => {
     hostMocks.inspectorProps(props)
     return <div data-testid="selected-node">{props.graphState.selectedNodeId ?? 'none'}</div>
   },
@@ -180,7 +181,7 @@ describe('MCP widget', () => {
     expect(hostMocks.hostStyles).toHaveBeenCalledWith(hostMocks.app)
     expect(latestCanvasProps()).toMatchObject({
       isReady: true,
-      layout: 'hierarchical',
+      layout: 'forceDirected',
       displayOptions: DEFAULT_GRAPH_DISPLAY_OPTIONS,
     })
 
@@ -194,9 +195,82 @@ describe('MCP widget', () => {
       includeStrictVariants: true,
       maxNodes: 100,
     })
-    expect(latestCanvasProps().layout).toBe('hierarchical')
+    expect(latestCanvasProps().layout).toBe('forceDirected')
     expect(latestCanvasProps().displayOptions).toEqual(DEFAULT_GRAPH_DISPLAY_OPTIONS)
     expect(document.querySelector('.mcp-widget')?.classList.contains('ndl-theme-dark')).toBe(true)
+  })
+
+  it('hydrates layout and displayOptions from valid server hints', () => {
+    render(<McpWidget />)
+    const result = initialToolResult()
+
+    emitToolResult({
+      ...result,
+      structuredContent: {
+        ...result.structuredContent,
+        layout: 'hierarchical',
+        displayOptions: {
+          showDrugClasses: true,
+          showMechanisms: false,
+          plasmidOnly: true,
+          pinPathogens: true,
+          groupByGeneFamily: false,
+        },
+      },
+    })
+
+    expect(latestCanvasProps().layout).toBe('hierarchical')
+    expect(latestCanvasProps().displayOptions).toEqual({
+      ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
+      plasmidOnly: true,
+    })
+    expect(
+      screen.getByRole('button', { name: /Spreadable only/ }).getAttribute('aria-pressed'),
+    ).toBe('true')
+  })
+
+  it('merges partial hints over defaults and ignores malformed ones', () => {
+    render(<McpWidget />)
+    const result = initialToolResult()
+
+    emitToolResult({
+      ...result,
+      structuredContent: {
+        ...result.structuredContent,
+        layout: 'spiral',
+        displayOptions: { showMechanisms: true, plasmidOnly: 'yes' },
+      },
+    })
+
+    expect(latestCanvasProps().layout).toBe('forceDirected')
+    expect(latestCanvasProps().displayOptions).toEqual({
+      ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
+      showMechanisms: true,
+    })
+  })
+
+  it('lets the user toggle layer pills and layouts after hints, until a new result arrives', () => {
+    render(<McpWidget />)
+    emitToolResult(initialToolResult())
+
+    const mechanisms = screen.getByRole('button', { name: /How it resists/ })
+    expect(mechanisms.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(mechanisms)
+    fireEvent.click(screen.getByRole('button', { name: 'Use circular layout' }))
+
+    expect(
+      screen.getByRole('button', { name: /How it resists/ }).getAttribute('aria-pressed'),
+    ).toBe('true')
+    expect(latestCanvasProps().displayOptions.showMechanisms).toBe(true)
+    expect(latestCanvasProps().layout).toBe('circular')
+
+    const result = initialToolResult()
+    emitToolResult({
+      ...result,
+      structuredContent: { ...result.structuredContent, layout: 'hierarchical' },
+    })
+    expect(latestCanvasProps().displayOptions).toEqual(DEFAULT_GRAPH_DISPLAY_OPTIONS)
+    expect(latestCanvasProps().layout).toBe('hierarchical')
   })
 
   it('opens the inspector and sends the selected node label, name and id to the model', async () => {
@@ -220,9 +294,9 @@ describe('MCP widget', () => {
     emitToolResult(initialToolResult())
     const loaders = latestInspectorLoaders()
 
-    await expect(
-      loaders.loadDetails(pathogen.id, pathogen.label, defaultFilters),
-    ).resolves.toEqual(pathogenDetails)
+    await expect(loaders.loadDetails(pathogen.id, pathogen.label, defaultFilters)).resolves.toEqual(
+      pathogenDetails,
+    )
     await expect(
       loaders.loadBreakdown(pathogen.id, pathogen.label, defaultFilters, 25),
     ).resolves.toEqual(pathogenPrevalence)
@@ -242,6 +316,8 @@ describe('MCP widget', () => {
     })
     render(<McpWidget />)
     emitToolResult(initialToolResult())
+    fireEvent.click(screen.getByRole('button', { name: /Spreadable only/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Use circular layout' }))
 
     fireEvent.doubleClick(screen.getByRole('button', { name: 'Expand pathogen' }))
 
@@ -259,6 +335,8 @@ describe('MCP widget', () => {
     )
     await waitFor(() => expect(screen.getByTestId('node-count').textContent).toBe('3'))
     expect(screen.getByTestId('rel-count').textContent).toBe('2')
+    expect(latestCanvasProps().layout).toBe('circular')
+    expect(latestCanvasProps().displayOptions.plasmidOnly).toBe(true)
     expect(latestCanvasProps().expansion.truncationNotice).toContain('first 50 relationships')
   })
 

@@ -1,11 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { App } from '@modelcontextprotocol/ext-apps'
-import {
-  useApp,
-  useDocumentTheme,
-  useHostStyles,
-} from '@modelcontextprotocol/ext-apps/react'
+import { useApp, useDocumentTheme, useHostStyles } from '@modelcontextprotocol/ext-apps/react'
 import '@neo4j-ndl/base/lib/neo4j-ds-styles.css'
 import './index.css'
 import './styles/index.css'
@@ -32,6 +28,8 @@ import {
 import type { GraphQueryResult } from './types/graphQuery'
 import type { InspectorLoaders } from './types/inspector'
 
+const DEFAULT_WIDGET_LAYOUT: LayoutMode = 'forceDirected'
+
 /**
  * MCP host-facing graph explorer. It renders only validated tool payloads, forwards
  * expansion requests to the host, and reads inspector data from the latest snapshots.
@@ -42,7 +40,7 @@ export function McpWidget() {
   const appRef = useRef<App | null>(null)
   const expansionRef = useRef<NodeExpansionApi | null>(null)
   const [structuredContent, setStructuredContent] = useState<WidgetStructuredContent | null>(null)
-  const [layout, setLayout] = useState<LayoutMode>('hierarchical')
+  const [layout, setLayout] = useState<LayoutMode>(DEFAULT_WIDGET_LAYOUT)
   const [displayOptions, setDisplayOptions] = useState<GraphDisplayOptions>(() => ({
     ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
   }))
@@ -56,6 +54,9 @@ export function McpWidget() {
 
       expansionRef.current?.invalidate()
       setStructuredContent(nextContent)
+      // Hints apply to new tool results only; expand_node keeps the user's layout and layers.
+      setLayout(nextContent.layout ?? DEFAULT_WIDGET_LAYOUT)
+      setDisplayOptions({ ...DEFAULT_GRAPH_DISPLAY_OPTIONS, ...nextContent.displayOptions })
       replace(nextContent.graph)
       setSelectedNodeId(null)
     },

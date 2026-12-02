@@ -104,6 +104,18 @@
     padding: 1rem;
   }
 
+  .graph-layer-bar {
+    top: 0.5rem;
+    left: 0.5rem;
+    max-width: calc(100% - 1rem);
+  }
+
+  .graph-layer-bar ~ .graph-notices {
+    top: 6.5rem;
+    right: 0.5rem;
+    left: 0.5rem;
+  }
+
   .graph-legend {
     bottom: 5rem;
     left: 1rem;
@@ -132,6 +144,19 @@
 }
 
 @media (max-width: 32rem) {
+  .graph-layer-pill {
+    padding: 0.1875rem 0.5rem;
+    font-size: 0.6875rem;
+  }
+
+  .graph-layer-bar {
+    gap: 0.25rem;
+  }
+
+  .graph-layer-pill-count {
+    display: none;
+  }
+
   .top-nav-brand h1 {
     font-size: 1rem;
   }

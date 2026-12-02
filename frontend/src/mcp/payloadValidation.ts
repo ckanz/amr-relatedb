@@ -1,24 +1,36 @@
 import type {
   GraphData,
+  GraphDisplayOptions,
   GraphNode,
   GraphRel,
+  LayoutMode,
   NodeLabel,
   QueryFilters,
 } from '../types/amr'
 import type { NodeDetails, PrevalenceBreakdown } from '../types/inspector'
 import { isRecord } from '../utils/typeGuards'
 
-const NODE_LABELS = new Set<NodeLabel>([
-  'Pathogen',
-  'ResistanceGene',
-  'DrugClass',
-  'Mechanism',
-])
+const NODE_LABELS = new Set<NodeLabel>(['Pathogen', 'ResistanceGene', 'DrugClass', 'Mechanism'])
 
-/** Validated `structuredContent` of an MCP graph tool result. */
+const LAYOUT_MODES = new Set<LayoutMode>(['forceDirected', 'hierarchical', 'circular'])
+
+const DISPLAY_OPTION_KEYS = [
+  'showDrugClasses',
+  'showMechanisms',
+  'plasmidOnly',
+  'groupByGeneFamily',
+  'pinPathogens',
+] as const satisfies ReadonlyArray<keyof GraphDisplayOptions>
+
+/**
+ * Validated `structuredContent` of an MCP graph tool result. `layout` and
+ * `displayOptions` are optional server hints; absent or malformed values are omitted.
+ */
 export interface WidgetStructuredContent {
   graph: GraphData
   filters: Partial<QueryFilters>
+  layout?: LayoutMode
+  displayOptions?: Partial<GraphDisplayOptions>
   nodeDetails: Record<string, unknown>
   prevalence: Record<string, unknown>
   truncated: boolean
@@ -77,6 +89,32 @@ export function parseFilters(value: unknown): Partial<QueryFilters> {
   return filters
 }
 
+/** Returns a recognized layout hint, or `undefined` when it is absent or malformed. */
+export function parseLayout(value: unknown): LayoutMode | undefined {
+  return typeof value === 'string' && LAYOUT_MODES.has(value as LayoutMode)
+    ? (value as LayoutMode)
+    : undefined
+}
+
+/**
+ * Copies only recognized boolean layer toggles; unknown keys and wrongly typed values
+ * are dropped so callers can spread the result over the defaults.
+ */
+export function parseDisplayOptions(value: unknown): Partial<GraphDisplayOptions> {
+  if (!isRecord(value)) {
+    return {}
+  }
+
+  const options: Partial<GraphDisplayOptions> = {}
+  for (const key of DISPLAY_OPTION_KEYS) {
+    const flag = value[key]
+    if (typeof flag === 'boolean') {
+      options[key] = flag
+    }
+  }
+  return options
+}
+
 /**
  * Validates untrusted host data at the iframe boundary. A malformed graph invalidates
  * the whole result; optional filters and inspector snapshots are isolated so bad fields
@@ -95,9 +133,13 @@ export function parseToolResult(result: unknown): WidgetStructuredContent | null
   }
 
   const elapsedMs = structuredContent.elapsedMs ?? structuredContent.elapsed_ms
+  const layout = parseLayout(structuredContent.layout)
+  const displayOptions = parseDisplayOptions(structuredContent.displayOptions)
   return {
     graph,
     filters: parseFilters(structuredContent.filters),
+    ...(layout !== undefined ? { layout } : {}),
+    ...(Object.keys(displayOptions).length > 0 ? { displayOptions } : {}),
     nodeDetails: isRecord(structuredContent.nodeDetails) ? structuredContent.nodeDetails : {},
     prevalence: isRecord(structuredContent.prevalence) ? structuredContent.prevalence : {},
     truncated: structuredContent.truncated === true,
@@ -123,9 +165,7 @@ export function isNodeDetails(value: unknown): value is NodeDetails {
  * formatting helpers, so per-measurement formatting is left to them.
  */
 export function isPrevalenceBreakdown(value: unknown): value is PrevalenceBreakdown {
-  return (
-    isRecord(value) && Array.isArray(value.rows) && typeof value.totalMatching === 'number'
-  )
+  return isRecord(value) && Array.isArray(value.rows) && typeof value.totalMatching === 'number'
 }
 
 /** Joins text content items from a failed tool result, with a generic fallback message. */
