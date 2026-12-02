@@ -43,14 +43,12 @@ export function GraphCanvas({
   const [initializationError, setInitializationError] = useState<Error | null>(null)
   const [zoom, setZoom] = useState(1)
   const nvlRef = useRef<NVL>(null)
-  const renderer = zoom > 1 ? 'canvas' : 'webgl' as 'webgl' | 'canvas'
-  const { effectiveLayout, nvlOptions: baseNvlOptions, useWebGL, isHierarchicalLimited } = useGraphLayout(
+  const { effectiveLayout, nvlOptions, useWebGL, isHierarchicalLimited } = useGraphLayout(
     nodes,
     layout,
     displayOptions.groupByGeneFamily,
     zoom,
   )
-  const nvlOptions = { ...baseNvlOptions, renderer: renderer }
 
   // Keep tracked zoom in sync so the renderer follows NVL's actual viewport scale.
   // renderer switches never reset node positions (retainPositions = true).
@@ -104,25 +102,10 @@ export function GraphCanvas({
     () => Array.from(nodes.values(), (node) => toNvlNode(node, { selectedNodeId })),
     [nodes, selectedNodeId],
   )
-  const nvlRelationships = useMemo(() => {
-    const allRels = Array.from(relationships.values())
-    const harborsRels = allRels.filter(rel => rel.type === 'HARBORS')
-    const nonHarborsRels = allRels.filter(rel => 
-      rel.type === 'CONFERS_RESISTANCE' || rel.type === 'USES_MECHANISM'
-    )
-    
-    const filteredHarborsNvl = harborsRels.map(rel => toNvlRelationship(rel, filters))
-    const filteredNonHarborsNvl = nonHarborsRels.map(rel => toNvlRelationship(rel, filters))
-    
-    return { 
-      all: allRels.map(rel => toNvlRelationship(rel, filters)), 
-      harbors: filteredHarborsNvl, 
-      nonHarbors: filteredNonHarborsNvl,
-      hasHarbors: harborsRels.length > 0,
-      hasNonHarbors: nonHarborsRels.length > 0,
-      isDualPanel: harborsRels.length > 0 && nonHarborsRels.length > 0
-    }
-  }, [filters, relationships])
+  const nvlRelationships = useMemo(
+    () => Array.from(relationships.values(), (rel) => toNvlRelationship(rel, filters)),
+    [filters, relationships],
+  )
   const nvlCallbacks = useMemo<ExternalCallbacks>(
     () => ({
       onLayoutDone: () => {
@@ -152,47 +135,18 @@ export function GraphCanvas({
   return (
     <section className="graph-canvas" aria-label="AMR graph canvas">
       <div className="graph-nvl-container">
-        {nvlRelationships.isDualPanel ? (
-          <div className="graph-nvl-dual-panel">
-            <InteractiveNvlWrapper
-              ref={nvlRef}
-              nodes={nvlNodes}
-              rels={nvlRelationships.harbors}
-              nvlOptions={nvlOptions}
-              nvlCallbacks={nvlCallbacks}
-              mouseEventCallbacks={mouseEventCallbacks}
-              onInitializationError={(error: unknown) => {
-                setInitializationError(error instanceof Error ? error : new Error(String(error)))
-              }}
-              className="graph-nvl harbors-panel"
-            />
-            <InteractiveNvlWrapper
-              ref={nvlRef} // Note: Shared ref is used, relying on NVL internal logic to handle multiple instances sharing a single underlying state mechanism, or assuming the single ref handles the state globally.
-              nodes={nvlNodes}
-              rels={nvlRelationships.nonHarbors}
-              nvlOptions={nvlOptions}
-              nvlCallbacks={nvlCallbacks}
-              mouseEventCallbacks={mouseEventCallbacks}
-              onInitializationError={(error: unknown) => {
-                setInitializationError(error instanceof Error ? error : new Error(String(error)))
-              }}
-              className="graph-nvl non-harbors-panel"
-            />
-          </div>
-        ) : (
-          <InteractiveNvlWrapper
-            ref={nvlRef}
-            nodes={nvlNodes}
-            rels={nvlRelationships.all}
-            nvlOptions={nvlOptions}
-            nvlCallbacks={nvlCallbacks}
-            mouseEventCallbacks={mouseEventCallbacks}
-            onInitializationError={(error: unknown) => {
-              setInitializationError(error instanceof Error ? error : new Error(String(error)))
-            }}
-            className="graph-nvl"
-          />
-        )}
+        <InteractiveNvlWrapper
+          ref={nvlRef}
+          nodes={nvlNodes}
+          rels={nvlRelationships}
+          nvlOptions={nvlOptions}
+          nvlCallbacks={nvlCallbacks}
+          mouseEventCallbacks={mouseEventCallbacks}
+          onInitializationError={(error: unknown) => {
+            setInitializationError(error instanceof Error ? error : new Error(String(error)))
+          }}
+          className="graph-nvl"
+        />
       </div>
 
       {isReady && nodes.size === 0 && (

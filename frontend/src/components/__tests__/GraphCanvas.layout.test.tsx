@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_GRAPH_DISPLAY_OPTIONS,
   type GraphNode,
+  type GraphRel,
   type NodeLabel,
 } from '../../types/amr'
 import {
@@ -62,6 +63,10 @@ function makeNode(
 
 function makeNodes(count: number): GraphNode[] {
   return Array.from({ length: count }, (_, index) => makeNode(`node-${index + 1}`))
+}
+
+function makeRel(id: string, type: string, from: string, to: string): GraphRel {
+  return { id, type, from, to, properties: {} }
 }
 
 function makeProps(overrides: Partial<GraphCanvasProps> = {}): GraphCanvasProps {
@@ -367,6 +372,43 @@ describe('GraphCanvas layouts', () => {
     ])
   })
 
+  it('renders HARBORS, CONFERS_RESISTANCE_TO, and USES_MECHANISM in one NVL canvas', () => {
+    const relationships = new Map<string, GraphRel>([
+      ['harbors-1', makeRel('harbors-1', 'HARBORS', 'pathogen-1', 'gene-1')],
+      ['confers-1', makeRel('confers-1', 'CONFERS_RESISTANCE_TO', 'gene-1', 'drug-1')],
+      ['mechanism-1', makeRel('mechanism-1', 'USES_MECHANISM', 'gene-1', 'mechanism-1')],
+    ])
+
+    renderCanvas({
+      graphState: makeGraphState(
+        [
+          makeNode('pathogen-1'),
+          makeNode('gene-1', 'ResistanceGene'),
+          makeNode('drug-1', 'DrugClass'),
+          makeNode('mechanism-1', 'Mechanism'),
+        ],
+        { relationships },
+      ),
+    })
+
+    expect(screen.getAllByTestId('nvl-wrapper')).toHaveLength(1)
+    expect(latestWrapperProps().rels?.map((rel) => rel.type)).toEqual([
+      'HARBORS',
+      'CONFERS_RESISTANCE_TO',
+      'USES_MECHANISM',
+    ])
+  })
+
+  it('keeps the memoized NVL options stable across unrelated re-renders', () => {
+    const props = makeProps({ layout: 'forceDirected' })
+    const { rerender } = render(<GraphCanvas {...props} />)
+    const firstOptions = latestNvlOptions()
+
+    rerender(<GraphCanvas {...props} isReady={false} />)
+
+    expect(latestNvlOptions()).toBe(firstOptions)
+  })
+
   it('fits the current graph node ids from the toolbar', async () => {
     const user = userEvent.setup()
     renderCanvas({ graphState: makeGraphState([makeNode('node-1'), makeNode('node-2')]) })
@@ -437,10 +479,10 @@ describe('GraphCanvas layouts', () => {
     expect(dismissTruncationNotice).toHaveBeenCalledOnce()
   })
 
-  it('uses canvas at zoom <= 1x and WebGL above 1x without resetting positions', () => {
+  it('uses canvas at default zoom and switches large graphs to WebGL above 1x without resetting positions', () => {
     renderCanvas({ graphState: makeGraphState(makeNodes(1001)) })
 
-    // A large graph at zoom <= 1x still uses the canvas renderer.
+    // A large graph at zoom <= 1x still uses the canvas renderer so captions stay visible.
     expect(latestNvlOptions()).toMatchObject({ renderer: 'canvas' })
 
     const onZoomAndPan = latestWrapperProps().mouseEventCallbacks?.onZoomAndPan
@@ -462,6 +504,20 @@ describe('GraphCanvas layouts', () => {
     act(() => onZoomAndPan(0.5, 0, 0, new WheelEvent('wheel')))
     expect(latestNvlOptions()).toMatchObject({ renderer: 'canvas' })
     expect(nvlMocks.restart).not.toHaveBeenCalled()
+  })
+
+  it('keeps small graphs on the canvas renderer even when zoomed in', () => {
+    renderCanvas({ graphState: makeGraphState(makeNodes(10)) })
+
+    const onZoomAndPan = latestWrapperProps().mouseEventCallbacks?.onZoomAndPan
+    if (typeof onZoomAndPan !== 'function') {
+      throw new Error('Expected onZoomAndPan to be a callback')
+    }
+
+    act(() => onZoomAndPan(2, 0, 0, new WheelEvent('wheel')))
+
+    expect(latestNvlOptions()).toMatchObject({ renderer: 'canvas' })
+    expect(screen.queryByText(/Large-graph mode hides labels/)).toBeNull()
   })
 
   it('restarts on canvas with retained positions when the WebGL context is lost', () => {

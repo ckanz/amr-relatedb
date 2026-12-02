@@ -6,8 +6,8 @@ autoCommit = true
 subagentTracingDetail = "off"
 
 [agentOptions]
-provider = "opencode"
-model = "big-pickle"
+provider = "fireworks-ai"
+model = "auto"
 
 [trackerOptions]
 beadsDir = ".beads"

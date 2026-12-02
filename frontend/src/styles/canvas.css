@@ -24,18 +24,6 @@
   min-height: 24rem;
 }
 
-.graph-nvl-dual-panel {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.5rem;
-  width: 100%;
-  height: 100%;
-}
-
-.graph-nvl-dual-panel > .graph-nvl {
-  min-height: 12rem;
-}
-
 .graph-nvl-container {
   position: absolute;
   inset: 0;

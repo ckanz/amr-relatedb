@@ -1,11 +1,12 @@
 import { useCallback, useMemo } from 'react'
 import type { LayoutOptions, NvlOptions, Renderer } from '@neo4j-nvl/base'
-import { HIERARCHICAL_NODE_LIMIT } from '../graph/layoutConstants'
+import { CANVAS_NODE_LIMIT, HIERARCHICAL_NODE_LIMIT } from '../graph/layoutConstants'
 import type { GraphNode, LayoutMode } from '../types/amr'
 
 /**
- * Viewport zoom level above which the WebGL renderer is used; at or below it
- * (zoom <= 1x) the canvas renderer is used.
+ * Viewport zoom level above which large graphs switch to the WebGL renderer.
+ * At or below this threshold (zoom <= 1x) the canvas renderer is always used,
+ * keeping captions visible at the default zoom.
  */
 export const WEBGL_ZOOM_THRESHOLD = 1
 
@@ -18,9 +19,11 @@ const EMPTY_LAYOUT_OPTIONS: LayoutOptions = Object.freeze({})
  * stable domain node IDs and returns undefined for non-genes or blank families;
  * memoized callbacks/options preserve identity unless layout or clustering inputs change.
  *
- * The renderer is chosen from the current viewport zoom: zoom <= {@link WEBGL_ZOOM_THRESHOLD}
- * (1x) uses `renderer: 'canvas'`, zoom above it uses `renderer: 'webgl'`. Switching renderers
- * does not reset node positions (`retainPositions = true`); layout is left untouched.
+ * The renderer stays on `'canvas'` (captions visible) while the graph has at most
+ * {@link CANVAS_NODE_LIMIT} nodes or the viewport is at/below {@link WEBGL_ZOOM_THRESHOLD}
+ * (1x). Only graphs above {@link CANVAS_NODE_LIMIT} zoomed in beyond 1x use `'webgl'`.
+ * Switching renderers does not reset node positions (`retainPositions = true`); layout is
+ * left untouched.
  */
 export function useGraphLayout(
   nodes: ReadonlyMap<string, GraphNode>,
@@ -28,7 +31,8 @@ export function useGraphLayout(
   groupByGeneFamily: boolean,
   zoom = 1,
 ) {
-  const renderer: Renderer = zoom > WEBGL_ZOOM_THRESHOLD ? 'canvas' : 'webgl'
+  const renderer: Renderer =
+    nodes.size <= CANVAS_NODE_LIMIT || zoom <= WEBGL_ZOOM_THRESHOLD ? 'canvas' : 'webgl'
   const useWebGL = renderer === 'webgl'
   const isHierarchicalLimited = layout === 'hierarchical' && nodes.size > HIERARCHICAL_NODE_LIMIT
   const effectiveLayout = isHierarchicalLimited ? 'forceDirected' : layout
