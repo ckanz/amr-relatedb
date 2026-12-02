@@ -3,16 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const seedPath = path.join(rootDir, 'public', 'data', 'amr_seed.json')
-const fixturePath = path.join(
-  rootDir,
-  'src',
-  'db',
-  '__tests__',
-  'fixtures',
-  'seed.fixture.json',
-)
+const defaultRootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const requiredKeys = [
   'metadata',
   'pathogens',
@@ -23,6 +14,8 @@ const requiredKeys = [
   'confersResistance',
   'usesMechanism',
 ]
+const syntheticHint =
+  'run python3 etl/fetch_card.py && python3 etl/build_amr_seed.py for full CARD data'
 
 function readSeed(filePath) {
   let source
@@ -62,47 +55,81 @@ function readSeed(filePath) {
   return seed
 }
 
-function printSeedDetails(seed) {
-  console.log(`[seed] CARD version: ${seed.metadata.cardVersion}`)
-  console.log(`[seed] Counts: ${JSON.stringify(seed.metadata.counts)}`)
+function sameCounts(left, right) {
+  const leftKeys = Object.keys(left).sort()
+  const rightKeys = Object.keys(right).sort()
+  if (leftKeys.length !== rightKeys.length) {
+    return false
+  }
+  return leftKeys.every((key, index) => key === rightKeys[index] && left[key] === right[key])
 }
 
-function main() {
-  const CARD_VERSION_FIXTURE = "4.0.2-fixture"
+export function isSyntheticSeed(seed, fixture) {
+  if (!fixture) {
+    return false
+  }
+  if (seed.metadata.cardVersion === fixture.metadata.cardVersion) {
+    return true
+  }
+  return sameCounts(seed.metadata.counts, fixture.metadata.counts)
+}
+
+function printSeedDetails(seed, logger) {
+  logger.log(`[seed] CARD version: ${seed.metadata.cardVersion}`)
+  logger.log(`[seed] Counts: ${JSON.stringify(seed.metadata.counts)}`)
+}
+
+export function ensureSeed({ rootDir = defaultRootDir, logger = console } = {}) {
+  const seedPath = path.join(rootDir, 'public', 'data', 'amr_seed.json')
+  const fixturePath = path.join(
+    rootDir,
+    'src',
+    'db',
+    '__tests__',
+    'fixtures',
+    'seed.fixture.json',
+  )
+  const relativeSeedPath = path.relative(rootDir, seedPath)
+  const fixture = existsSync(fixturePath) ? readSeed(fixturePath) : undefined
+
   if (existsSync(seedPath)) {
     const seed = readSeed(seedPath)
-    const version = seed.metadata.cardVersion
-    if (version === CARD_VERSION_FIXTURE) {
-      console.warn('[seed] WARNING: Seed file detected is the synthetic fixture copy. Use python3 etl/fetch_card.py && python3 etl/build_amr_seed.py for full CARD data.')
-      console.log(`[seed] Using synthetic fixture at ${path.relative(rootDir, seedPath)}`)
+    if (isSyntheticSeed(seed, fixture)) {
+      logger.log(
+        `[seed] Using synthetic fixture at ${relativeSeedPath} (${syntheticHint})`,
+      )
     } else {
-      console.log(`[seed] Using the real AMR seed (Version: ${version}) at ${path.relative(rootDir, seedPath)}`)
+      logger.log(
+        `[seed] Using the real CARD seed (version: ${seed.metadata.cardVersion}) at ${relativeSeedPath}`,
+      )
     }
-    printSeedDetails(seed)
+    printSeedDetails(seed, logger)
     return
   }
 
-
-  if (!existsSync(fixturePath)) {
+  if (!fixture) {
     throw new Error(
       `Neither the AMR seed (${seedPath}) nor the synthetic fixture (${fixturePath}) exists`,
     )
   }
 
-  const fixture = readSeed(fixturePath)
   mkdirSync(path.dirname(seedPath), { recursive: true })
   copyFileSync(fixturePath, seedPath)
-  console.warn('WARNING: The real AMR seed is absent; using the synthetic test fixture.')
-  console.warn('[seed] To build the real seed, run these commands from the repository root:')
-  console.warn('  python3 etl/fetch_card.py')
-  console.warn('  python3 etl/build_amr_seed.py')
-  printSeedDetails(fixture)
+  logger.warn('WARNING: The real AMR seed is absent; using the synthetic test fixture.')
+  logger.warn('[seed] To build the real seed, run these commands from the repository root:')
+  logger.warn('  python3 etl/fetch_card.py')
+  logger.warn('  python3 etl/build_amr_seed.py')
+  logger.log(`[seed] Using synthetic fixture at ${relativeSeedPath} (${syntheticHint})`)
+  printSeedDetails(fixture, logger)
 }
 
-try {
-  main()
-} catch (error) {
-  const message = error instanceof Error ? error.message : String(error)
-  console.error(`Seed setup failed: ${message}`)
-  process.exitCode = 1
+const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : undefined
+if (invokedPath === fileURLToPath(import.meta.url)) {
+  try {
+    ensureSeed()
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    console.error(`Seed setup failed: ${message}`)
+    process.exitCode = 1
+  }
 }

@@ -4,9 +4,9 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "predev": "npm run seed:ensure",
-    "prebuild": "npm run seed:ensure",
-    "pretest": "npm run seed:ensure",
+    "predev": "node scripts/ensure-seed.mjs",
+    "prebuild": "node scripts/ensure-seed.mjs",
+    "pretest": "node scripts/ensure-seed.mjs",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:mcp": "vite build --config vite.mcp.config.ts && node scripts/check-mcp-bundle.mjs",
