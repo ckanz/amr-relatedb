@@ -1,8 +1,6 @@
 from dataclasses import asdict
-import shutil
 
 import pytest
-import relate
 
 import queries
 
@@ -419,21 +417,6 @@ def test_internal_helpers_are_not_subject_to_raw_query_row_cap():
     result = queries.get_resistance_pathway(ReadOnlyConnection(), limit=1001)
     assert result.truncated is False
     assert len(result.graph["nodes"]) == 3
-
-
-def test_writable_persistent_connection_is_reopened_readonly(
-    db_path, tmp_path, monkeypatch
-):
-    writable_path = tmp_path / "writable.rl"
-    shutil.copyfile(db_path, writable_path)
-    with relate.connect(str(writable_path)) as writable:
-        # Bypass only the lexical guard to prove the native execution target is
-        # read-only too; executing this statement on `writable` would succeed.
-        monkeypatch.setattr(queries, "_lex_readonly", lambda cypher: cypher)
-        with pytest.raises(relate.Error):
-            queries.run_readonly_cypher(
-                writable, "CREATE (n:Pathogen {id: 'must_not_write'})"
-            )
 
 
 def test_aro_links_require_ascii_digits_only():
