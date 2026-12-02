@@ -116,7 +116,8 @@ describe('searchSubgraph', () => {
     const result = await searchSubgraph('KPC', DEFAULT_QUERY_FILTERS, 1)
 
     expect(result.truncated).toBe(true)
-    expect(result.data.rels).toHaveLength(2)
+    // HARBORS and CONFERS_RESISTANCE_TO for the single pathway, plus its USES_MECHANISM edge.
+    expect(result.data.rels).toHaveLength(3)
     expectUniqueIds(result.data)
   })
 })

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  type ActiveQuery,
   DEFAULT_ACTIVE_QUERY,
   executeActiveQuery,
   getActiveViewTitle,
@@ -28,6 +29,12 @@ const browseQueryMocks = vi.hoisted(() => ({
 }))
 
 vi.mock('../db/browseQueries', () => browseQueryMocks)
+
+const pathogenQueryMocks = vi.hoisted(() => ({
+  getPathogenFocusSubgraph: vi.fn(),
+}))
+
+vi.mock('../db/pathogenQueries', () => pathogenQueryMocks)
 
 describe('active explorer queries', () => {
   beforeEach(() => {
@@ -131,6 +138,40 @@ describe('active explorer queries', () => {
     expect(getActiveViewTitle(query)).toBe(
       'Pathway: Klebsiella pneumoniae → carbapenem',
     )
+  })
+
+  it('routes pathogen focus and comparison queries and titles them by count', async () => {
+    const expectedResult = { data: { nodes: [], rels: [] }, truncated: false, elapsedMs: 1.5 }
+    pathogenQueryMocks.getPathogenFocusSubgraph.mockResolvedValue(expectedResult)
+    const filters = { ...DEFAULT_QUERY_FILTERS, minPrevalence: 2 }
+    const one: Extract<ActiveQuery, { type: 'pathogens' }> = {
+      type: 'pathogens',
+      pathogenIds: ['path_klebsiella_pneumoniae'],
+      pathogenNames: ['Klebsiella pneumoniae'],
+    }
+    const two: Extract<ActiveQuery, { type: 'pathogens' }> = {
+      type: 'pathogens',
+      pathogenIds: ['path_klebsiella_pneumoniae', 'path_escherichia_coli'],
+      pathogenNames: ['Klebsiella pneumoniae', 'Escherichia coli'],
+    }
+    const four: Extract<ActiveQuery, { type: 'pathogens' }> = {
+      type: 'pathogens',
+      pathogenIds: ['a', 'b', 'c', 'd'],
+      pathogenNames: ['A', 'B', 'C', 'D'],
+    }
+
+    const result = await executeActiveQuery(two, filters)
+
+    expect(pathogenQueryMocks.getPathogenFocusSubgraph).toHaveBeenCalledExactlyOnceWith(
+      two.pathogenIds,
+      filters,
+    )
+    expect(result).toBe(expectedResult)
+    expect(getActiveViewTitle(one)).toBe('Pathogen: Klebsiella pneumoniae')
+    expect(getActiveViewTitle(two)).toBe('Compare: Klebsiella pneumoniae vs. Escherichia coli')
+    expect(getActiveViewTitle(four)).toBe('Compare: 4 Pathogens')
+    expect(queryMocks.searchSubgraph).not.toHaveBeenCalled()
+    expect(atlasQueryMocks.getFullHubSubgraph).not.toHaveBeenCalled()
   })
 
   it('executes a hub query with the standard result shape and hub title', async () => {

@@ -65,9 +65,21 @@ function graphResult(
   }
 }
 
+// Mechanism OPTIONAL MATCH rows multiply pathway rows, so saturation is measured in
+// distinct pathways (the columns below) rather than raw rows.
+const PATHWAY_KEY_COLUMNS =
+  'p.id AS pathwayPathogenId, g.id AS pathwayGeneId, d.id AS pathwayDrugClassId'
+
+function distinctPathwayCount(rows: Array<Record<string, unknown>>): number {
+  return new Set(
+    rows.map((row) => [row.pathwayPathogenId, row.pathwayGeneId, row.pathwayDrugClassId].join('|')),
+  ).size
+}
+
 /**
  * Searches pathogen–gene–drug-class pathways case-insensitively and applies shared
- * prevalence filters. A bounded ranking pool avoids a full pathway-product sort.
+ * prevalence filters. A bounded ranking pool avoids a full pathway-product sort, and
+ * mechanisms are attached by `OPTIONAL MATCH` only after the final limit.
  */
 export async function searchSubgraph(
   term: string,
@@ -86,14 +98,20 @@ export async function searchSubgraph(
              OR toLower(d.name) CONTAINS toLower($term))
       WITH p, r1, g, r2, d
       LIMIT $rankingPool
-      RETURN p, r1, g, r2, d
+      WITH p, r1, g, r2, d
       ${PATHWAY_ORDER}
       LIMIT $limit
+      OPTIONAL MATCH (g)-[u:USES_MECHANISM]->(m:Mechanism)
+      RETURN p, r1, g, r2, d, u, m, ${PATHWAY_KEY_COLUMNS}
     `,
     { ...toQueryParams(filters), term, limit, rankingPool },
   )
 
-  return graphResult(result.rows, result.elapsed_ms, limit)
+  return {
+    data: toGraphData(result.rows),
+    truncated: distinctPathwayCount(result.rows) === limit,
+    elapsedMs: result.elapsed_ms,
+  }
 }
 
 // Pathogens and genes carry HARBORS edges directly: drug-class/mechanism links come first,
@@ -149,9 +167,9 @@ export async function expandNodeNeighborhood(
 }
 
 /**
- * Loads the highest-ranked pathogen hubs and divides the pathway budget among them.
- * Elapsed time aggregates both ranking and pathway queries; any saturated per-hub
- * budget marks the combined result as truncated.
+ * Loads the highest-ranked pathogen hubs and divides the pathway budget among them,
+ * attaching mechanisms after each per-hub limit. Elapsed time aggregates both ranking and
+ * pathway queries; any saturated per-hub budget marks the combined result as truncated.
  */
 export async function getSuperbugHubs(
   filters: QueryFilters = DEFAULT_QUERY_FILTERS,
@@ -186,15 +204,17 @@ export async function getSuperbugHubs(
       `
         MATCH (p:Pathogen {id: $pathogenId})-[r1:HARBORS]->(g:ResistanceGene)-[r2:CONFERS_RESISTANCE_TO]->(d:DrugClass)
         WHERE ${harborsWhereClause('r1', 'p')}
-        RETURN p, r1, g, r2, d
+        WITH p, r1, g, r2, d
         ${PATHWAY_ORDER}
         LIMIT $limit
+        OPTIONAL MATCH (g)-[u:USES_MECHANISM]->(m:Mechanism)
+        RETURN p, r1, g, r2, d, u, m, ${PATHWAY_KEY_COLUMNS}
       `,
       { ...params, pathogenId, limit: perPathogenLimit },
     )
     rows.push(...pathways.rows)
     elapsedMs += pathways.elapsed_ms
-    truncated ||= pathways.rows.length === perPathogenLimit
+    truncated ||= distinctPathwayCount(pathways.rows) === perPathogenLimit
   }
 
   return { data: toGraphData(rows), truncated, elapsedMs }

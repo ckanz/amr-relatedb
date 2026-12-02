@@ -11,6 +11,7 @@ import {
   searchSubgraph,
   type GraphQueryResult,
 } from './db/queries'
+import { getPathogenFocusSubgraph } from './db/pathogenQueries'
 import { queryLimits } from './db/queryLimits'
 import type { QueryFilters } from './types/amr'
 
@@ -35,6 +36,7 @@ export type ActiveQuery =
   | { type: 'preset'; presetId: PresetId }
   | { type: 'hub'; hubId: string; hubName: string; dimension: AtlasDimension }
   | { type: 'browseHub'; nodeId: string; label: BrowseDimension; name: string }
+  | { type: 'pathogens'; pathogenIds: string[]; pathogenNames: string[] }
   | {
       type: 'pathway'
       pathogenId: string
@@ -90,6 +92,10 @@ export async function executeActiveQuery(
     return getHubSubgraph(query.nodeId, query.label, filters)
   }
 
+  if (query.type === 'pathogens') {
+    return getPathogenFocusSubgraph(query.pathogenIds, filters)
+  }
+
   if (query.type === 'pathway') {
     return getResistancePathway(query.pathogenId, query.drugClassId, filters)
   }
@@ -114,6 +120,16 @@ export function getActiveViewTitle(query: ActiveQuery): string {
   }
   if (query.type === 'browseHub') {
     return `Hub: ${query.name}`
+  }
+  if (query.type === 'pathogens') {
+    const [first, second] = query.pathogenNames
+    if (query.pathogenNames.length === 1) {
+      return `Pathogen: ${first}`
+    }
+    if (query.pathogenNames.length === 2) {
+      return `Compare: ${first} vs. ${second}`
+    }
+    return `Compare: ${query.pathogenNames.length} Pathogens`
   }
   if (query.type === 'pathway') {
     return `Pathway: ${query.pathogenName} → ${query.drugClassName}`
