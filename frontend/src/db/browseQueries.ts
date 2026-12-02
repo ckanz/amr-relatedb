@@ -1,7 +1,8 @@
-import type { QueryFilters, RelateWireNode } from '../types/amr'
+import type { QueryFilters } from '../types/amr'
 import { DEFAULT_QUERY_FILTERS } from '../types/amr'
 import type { AtlasDimension } from './atlasQueries'
 import { getAtlasHubSummaries } from './atlasQueries'
+import { fetchHubNodeGraph } from './cypherFragments'
 import { queryLimits } from './queryLimits'
 import { toQueryParams } from './queryParams'
 import type { GraphQueryResult } from './queries'
@@ -26,10 +27,6 @@ export interface BrowseEntity {
 /** Graph result that distinguishes an empty path from missing endpoint nodes. */
 export interface PathwayQueryResult extends GraphQueryResult {
   pathwayFound: boolean
-}
-
-interface HubNodeRow {
-  n: RelateWireNode
 }
 
 type PathwayRow = Record<string, unknown> & {
@@ -61,18 +58,6 @@ export async function listBrowseEntities(
   return entities
 }
 
-async function getHubNode(nodeId: string, label: BrowseDimension) {
-  const result = await runCypher<HubNodeRow>(`MATCH (n:${label} {id: $id}) RETURN n`, {
-    id: nodeId,
-  })
-  const data = toGraphData(result.rows)
-  if (data.nodes.length === 0) {
-    throw new Error(`Browse hub not found: ${label} ${nodeId}`)
-  }
-
-  return { data, elapsedMs: result.elapsed_ms }
-}
-
 /**
  * Loads a bounded hub neighborhood, fetching the hub separately when a zero limit or
  * filtering omitted it so the selected entity remains visible and selectable.
@@ -88,7 +73,7 @@ export async function getHubSubgraph(
     return neighborhood
   }
 
-  const hub = await getHubNode(nodeId, label)
+  const hub = await fetchHubNodeGraph(nodeId, label)
   return {
     data: mergeGraphData(hub.data, neighborhood.data),
     truncated: neighborhood.truncated,

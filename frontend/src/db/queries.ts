@@ -2,6 +2,12 @@ import type { NodeLabel, QueryFilters, RelateWireNode } from '../types/amr'
 import { DEFAULT_QUERY_FILTERS } from '../types/amr'
 import type { GraphQueryResult } from '../types/graphQuery'
 import type { NodeDetails, PrevalenceBreakdown, PrevalenceBreakdownRow } from '../types/inspector'
+import {
+  activePlasmidPctExpr,
+  activePrevalenceExpr,
+  harborsWhereClause,
+  LABELED_NODE_MATCH,
+} from './cypherFragments'
 import { queryLimits, UNLIMITED_ROWS } from './queryLimits'
 import { toQueryParams } from './queryParams'
 import { runCypher } from './relateClient'
@@ -33,32 +39,13 @@ interface TotalMatchingRow {
   totalMatching: number
 }
 
-const LABELED_NODE_MATCH: Record<NodeLabel, string> = {
-  Pathogen: 'MATCH (n:Pathogen {id: $id})',
-  ResistanceGene: 'MATCH (n:ResistanceGene {id: $id})',
-  DrugClass: 'MATCH (n:DrugClass {id: $id})',
-  Mechanism: 'MATCH (n:Mechanism {id: $id})',
-}
-
-function activePrevalence(rel: string): string {
-  return `CASE WHEN $includeStrictVariants THEN ${rel}.strictVariantPct ELSE ${rel}.perfectPct END`
-}
-
-function harborsFilter(rel: string, pathogen: string): string {
-  return `
-    ($priorityOnly = false OR ${pathogen}.isPriority = true)
-    AND (${activePrevalence(rel)}) >= $minPrevalence
-  `
-}
-
-const ACTIVE_PREVALENCE = activePrevalence('r')
-const ACTIVE_PLASMID_PREVALENCE =
-  'CASE WHEN $includeStrictVariants THEN r.strictVariantPlasmidPct ELSE r.perfectPlasmidPct END'
+const ACTIVE_PREVALENCE = activePrevalenceExpr('r')
+const ACTIVE_PLASMID_PREVALENCE = activePlasmidPctExpr('r')
 const HARBORS_PATHOGEN = 'CASE WHEN n:Pathogen THEN n ELSE m END'
-const HARBORS_FILTER = harborsFilter('r', 'p')
+const HARBORS_FILTER = harborsWhereClause('r', 'p')
 const PATHWAY_MATCH =
   'MATCH (p:Pathogen)-[r1:HARBORS]->(g:ResistanceGene)-[r2:CONFERS_RESISTANCE_TO]->(d:DrugClass)'
-const PATHWAY_ORDER = `ORDER BY (${activePrevalence('r1')}) DESC, p.name ASC, g.name ASC, d.name ASC`
+const PATHWAY_ORDER = `ORDER BY (${activePrevalenceExpr('r1')}) DESC, p.name ASC, g.name ASC, d.name ASC`
 // Search ranks at most this many matching pathways. Exact ranking needs a full scan of the
 // pathway product, which costs ~250 ms on the full seed (and ~650 ms for one-letter terms
 // because of the sort). The pool keeps the worst case at the cost of the full scan, while
@@ -93,7 +80,7 @@ export async function searchSubgraph(
   const result = await runCypher<Record<string, unknown>>(
     `
       ${PATHWAY_MATCH}
-      WHERE ${harborsFilter('r1', 'p')}
+      WHERE ${harborsWhereClause('r1', 'p')}
         AND (toLower(p.name) CONTAINS toLower($term)
              OR toLower(g.name) CONTAINS toLower($term)
              OR toLower(d.name) CONTAINS toLower($term))
@@ -130,8 +117,8 @@ function directNeighborhoodQuery(label: 'Pathogen' | 'ResistanceGene'): string {
 function geneHubNeighborhoodQuery(label: 'DrugClass' | 'Mechanism'): string {
   return `
     ${LABELED_NODE_MATCH[label]}<-[r]-(m:ResistanceGene)<-[h:HARBORS]-(p:Pathogen)
-    WHERE ${harborsFilter('h', 'p')}
-    WITH n, r, m, count(DISTINCT p) AS pathogenCount, max(${activePrevalence('h')}) AS topPrevalence
+    WHERE ${harborsWhereClause('h', 'p')}
+    WITH n, r, m, count(DISTINCT p) AS pathogenCount, max(${activePrevalenceExpr('h')}) AS topPrevalence
     ORDER BY pathogenCount DESC, topPrevalence DESC, m.name ASC
     LIMIT $limit
     RETURN n, r, m
@@ -174,7 +161,7 @@ export async function getSuperbugHubs(
   const ranking = await runCypher<PathogenIdRow>(
     `
       ${PATHWAY_MATCH}
-      WHERE ${harborsFilter('r1', 'p')}
+      WHERE ${harborsWhereClause('r1', 'p')}
       WITH p, count(DISTINCT d) AS drugClassCount
       ORDER BY drugClassCount DESC, p.name ASC
       LIMIT ${HUB_COUNT}
@@ -198,7 +185,7 @@ export async function getSuperbugHubs(
     const pathways = await runCypher<Record<string, unknown>>(
       `
         MATCH (p:Pathogen {id: $pathogenId})-[r1:HARBORS]->(g:ResistanceGene)-[r2:CONFERS_RESISTANCE_TO]->(d:DrugClass)
-        WHERE ${harborsFilter('r1', 'p')}
+        WHERE ${harborsWhereClause('r1', 'p')}
         RETURN p, r1, g, r2, d
         ${PATHWAY_ORDER}
         LIMIT $limit

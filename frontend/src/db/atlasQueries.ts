@@ -1,10 +1,16 @@
-import type { GraphData, QueryFilters, RelateWireNode } from '../types/amr'
+import type { GraphData, QueryFilters } from '../types/amr'
 import { DEFAULT_QUERY_FILTERS } from '../types/amr'
+import {
+  activePlasmidPctExpr,
+  activePrevalenceExpr,
+  fetchHubNodeGraph,
+  harborsWhereClause,
+} from './cypherFragments'
 import { toQueryParams } from './queryParams'
 import { expandNodeNeighborhood } from './queries'
 import { runCypher } from './relateClient'
 import { compareIds, compareNames } from './sorting'
-import { mergeGraphData, toGraphData } from './transform'
+import { mergeGraphData } from './transform'
 
 /** Node labels available as Atlas directory dimensions. */
 export type AtlasDimension = 'Pathogen' | 'DrugClass' | 'Mechanism'
@@ -56,19 +62,9 @@ interface AtlasDimensionCountRow {
   mechanismCount: number
 }
 
-interface HubNodeRow {
-  n: RelateWireNode
-}
-
-const ACTIVE_PREVALENCE =
-  'CASE WHEN $includeStrictVariants THEN h.strictVariantPct ELSE h.perfectPct END'
-const ACTIVE_PLASMID_PREVALENCE =
-  'CASE WHEN $includeStrictVariants THEN h.strictVariantPlasmidPct ELSE h.perfectPlasmidPct END'
-const MATCHING_HARBORS = `
-  ($priorityOnly = false OR p.isPriority = true)
-  AND (${ACTIVE_PREVALENCE}) >= $minPrevalence
-`
-const PLASMID_GENE = `CASE WHEN (${ACTIVE_PLASMID_PREVALENCE}) > 0 THEN g END`
+const ACTIVE_PREVALENCE = activePrevalenceExpr('h')
+const MATCHING_HARBORS = harborsWhereClause('h', 'p')
+const PLASMID_GENE = `CASE WHEN (${activePlasmidPctExpr('h')}) > 0 THEN g END`
 
 const DIRECTORY_QUERIES: Record<AtlasDimension, string> = {
   Pathogen: `
@@ -192,18 +188,6 @@ export async function getAtlasDimensionCounts(
   }
 }
 
-async function getHubGraph(hubId: string, dimension: AtlasDimension): Promise<GraphData> {
-  const result = await runCypher<HubNodeRow>(
-    `MATCH (n:${dimension} {id: $id}) RETURN n`,
-    { id: hubId },
-  )
-  const graph = toGraphData(result.rows)
-  if (graph.nodes.length === 0) {
-    throw new Error(`Atlas hub not found: ${dimension} ${hubId}`)
-  }
-  return graph
-}
-
 async function getBoundedHubGraph(
   hubId: string,
   dimension: AtlasDimension,
@@ -212,13 +196,13 @@ async function getBoundedHubGraph(
 ): Promise<GraphData> {
   const normalizedLimit = Math.max(0, Math.floor(limit))
   const [hub, neighborhood] = await Promise.all([
-    getHubGraph(hubId, dimension),
+    fetchHubNodeGraph(hubId, dimension),
     normalizedLimit === 0
       ? Promise.resolve(null)
       : expandNodeNeighborhood(hubId, dimension, filters, normalizedLimit),
   ])
 
-  return neighborhood === null ? hub : mergeGraphData(hub, neighborhood.data)
+  return neighborhood === null ? hub.data : mergeGraphData(hub.data, neighborhood.data)
 }
 
 /** Loads a hub and a bounded filtered neighborhood suitable for an Atlas preview card. */
