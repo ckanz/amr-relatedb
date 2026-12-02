@@ -2,7 +2,7 @@ import type { QueryFilters } from '../types/amr'
 import { DEFAULT_QUERY_FILTERS } from '../types/amr'
 import type { AtlasDimension } from './atlasQueries'
 import { getAtlasHubSummaries } from './atlasQueries'
-import { fetchHubNodeGraph } from './cypherFragments'
+import { activePrevalenceExpr, fetchHubNodeGraph, harborsWhereClause } from './cypherFragments'
 import { queryLimits } from './queryLimits'
 import { toQueryParams } from './queryParams'
 import type { GraphQueryResult } from './queries'
@@ -94,10 +94,9 @@ export async function getResistancePathway(
   const result = await runCypher<PathwayRow>(
     `
       MATCH (p:Pathogen {id: $pathogenId})-[h:HARBORS]->(g:ResistanceGene)-[c:CONFERS_RESISTANCE_TO]->(d:DrugClass {id: $drugClassId})
-      WHERE ($priorityOnly = false OR p.isPriority = true)
-        AND (CASE WHEN $includeStrictVariants THEN h.strictVariantPct ELSE h.perfectPct END) >= $minPrevalence
+      WHERE ${harborsWhereClause('h', 'p')}
       WITH DISTINCT p, h, g, c, d
-      ORDER BY (CASE WHEN $includeStrictVariants THEN h.strictVariantPct ELSE h.perfectPct END) DESC,
+      ORDER BY (${activePrevalenceExpr('h')}) DESC,
                g.name ASC, g.id ASC
       LIMIT $limit
       OPTIONAL MATCH (g)-[u:USES_MECHANISM]->(m:Mechanism)

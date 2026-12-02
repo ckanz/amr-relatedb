@@ -26,30 +26,24 @@ from cypher_guard import (
     ReadOnlyQueryError,
     QueryResult,
     _execute_readonly as _execute_readonly,
-    _lex_readonly as _lex_readonly,
     connect_readonly,
-    execute_readonly,
     run_readonly_cypher,
 )
 from formatting import (
     PREVALENCE_CAVEAT,
-    filter_summary as _filter_summary,
     gene_link as _gene_link,
     neighborhood_markdown as _neighborhood_markdown,
     pathway_markdown as _pathway_markdown,
 )
 from markdown import md as _md
-from markdown import markdown_value as _markdown_value
 from markdown import prop as _prop
 from query_builders import (
     ACTIVE_PLASMID_PREVALENCE,
     ACTIVE_PREVALENCE,
-    HARBORS_PATHOGEN,
     PATHWAY_MATCH,
     PATHWAY_ORDER,
     direct_neighborhood_query as _direct_neighborhood_query,
     gene_hub_neighborhood_query as _gene_hub_neighborhood_query,
-    labeled_node_match as _labeled_node_match,
 )
 from query_filters import (
     DEFAULT_QUERY_FILTERS,
@@ -59,11 +53,7 @@ from query_filters import (
 from wire import (
     HARBORS_PREVALENCE_PROPERTIES,
     NODE_LABELS,
-    field as _field,
-    numeric_id as _numeric_id,
     to_graph_data,
-    wire_node as _wire_node,
-    wire_relationship as _wire_relationship,
 )
 
 

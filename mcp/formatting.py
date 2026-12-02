@@ -14,7 +14,6 @@ from typing import Any
 
 from cypher_guard import QueryResult
 from markdown import (
-    ARO_ACCESSION,
     gene_link,
     markdown_cell,
     markdown_json_value,

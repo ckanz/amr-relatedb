@@ -5,17 +5,27 @@ import type { InspectorLoaders } from '../types/inspector'
 import GraphCanvas from './GraphCanvas'
 import InspectorDrawer from './InspectorDrawer'
 
+/** Props for the data-source-agnostic graph workspace shared by the app and MCP widget. */
 export interface GraphWorkspaceProps {
+  /** Active query filters used for styling, expansion, and inspector queries. */
   filters: QueryFilters
+  /** Whether the backing data source is ready (hides the empty/loading state). */
   isReady: boolean
+  /** Graph state store holding nodes, relationships, and selection. */
   graphState: GraphStateApi
+  /** Node expansion API for loading neighborhoods on demand. */
   expansion: NodeExpansionApi
   /** Data-source-specific inspector loaders (local Relate DB or MCP host snapshots). */
   loaders: InspectorLoaders
+  /** Current canvas layout mode. */
   layout: LayoutMode
+  /** Called when the user switches layout mode. */
   onLayoutChange: (layout: LayoutMode) => void
+  /** Canvas display options (e.g. gene-family grouping). */
   displayOptions: GraphDisplayOptions
+  /** Called when display options change (owned by the parent via `useState`). */
   onDisplayOptionsChange: (options: GraphDisplayOptions) => void
+  /** Optional copy shown when the canvas has no nodes. */
   emptyStateDescription?: string
   /** Landmark element; use `main` when the workspace is the page's primary content. */
   as?: 'main' | 'section'
