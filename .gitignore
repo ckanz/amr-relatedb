@@ -8,4 +8,5 @@ frontend/dist-mcp/
 *.rl
 .ralph-tui/*
 !.ralph-tui/config.toml
-.agents/
+frontend/public/data/amr_seed.json
+*.pyc
