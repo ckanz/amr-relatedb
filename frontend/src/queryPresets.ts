@@ -113,6 +113,26 @@ export async function executeActiveQuery(
   }
 }
 
+/**
+ * IDs of the nodes a query is "about" (an Atlas or Browse hub, or the efflux preset's
+ * mechanism) so display-layer toggles never hide the subject of the current view.
+ */
+export function getProtectedNodeIds(query: ActiveQuery | null): string[] {
+  if (query === null) {
+    return []
+  }
+  if (query.type === 'hub') {
+    return [query.hubId]
+  }
+  if (query.type === 'browseHub') {
+    return [query.nodeId]
+  }
+  if (query.type === 'preset' && query.presetId === 'efflux-pumps') {
+    return ['mech_antibiotic_efflux']
+  }
+  return []
+}
+
 /** Builds the workspace heading from query-specific names, terms, or preset labels. */
 export function getActiveViewTitle(query: ActiveQuery): string {
   if (query.type === 'search') {

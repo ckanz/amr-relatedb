@@ -383,6 +383,5 @@ _markdown_json_value = markdown_json_value
 _filter_summary = filter_summary
 _pathway_markdown = pathway_markdown
 _neighborhood_markdown = neighborhood_markdown
-_compare_markdown = compare_markdown
 _with_gene_citations = with_gene_citations
 _search_markdown = search_markdown

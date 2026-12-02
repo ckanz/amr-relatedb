@@ -18,7 +18,7 @@ type SidebarMode = 'pathogens' | 'browse' | 'pathway'
 export interface ExplorerSidebarProps {
   filters: QueryFilters
   disabled: boolean
-  activeQuery: ActiveQuery
+  activeQuery: ActiveQuery | null
   displayOptions: GraphDisplayOptions
   pathwayFound: boolean | null
   pathwaySummary?: PathwaySummary | null

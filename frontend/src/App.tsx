@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import init from '@relate/relate-wasm'
 import wasmUrl from '@relate/relate-wasm/relate_bg.wasm?url'
 import './styles/index.css'
@@ -18,6 +18,7 @@ import { useNodeExpansion } from './hooks/useNodeExpansion'
 import { usePersistentTheme } from './hooks/usePersistentTheme'
 import { useQueryRunner } from './hooks/useQueryRunner'
 import { useVisibleGraph } from './hooks/useVisibleGraph'
+import { getProtectedNodeIds } from './queryPresets'
 import {
   DEFAULT_GRAPH_DISPLAY_OPTIONS,
   DEFAULT_QUERY_FILTERS,
@@ -48,11 +49,13 @@ function App() {
     dismissQueryError,
     pathwaySummary,
   } = useQueryRunner({ isReady, filters, graphState })
+  const protectedNodeIds = useMemo(() => getProtectedNodeIds(activeQuery), [activeQuery])
   const visibleGraph = useVisibleGraph(
     graphState.nodes,
     graphState.relationships,
     filters,
     displayOptions,
+    protectedNodeIds,
   )
   const expansion = useNodeExpansion(
     graphState,
@@ -110,6 +113,7 @@ function App() {
               onLayoutChange={handleLayoutChange}
               displayOptions={displayOptions}
               onDisplayOptionsChange={setDisplayOptions}
+              protectedNodeIds={protectedNodeIds}
             />
           )}
         </main>

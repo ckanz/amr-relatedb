@@ -3,7 +3,8 @@ import { getActiveViewTitle, type ActiveQuery } from '../queryPresets'
 import type { ViewMode } from './TopNavBar'
 
 interface WorkspaceHeadingProps {
-  activeQuery: ActiveQuery
+  /** `null` while the landing view is still being resolved. */
+  activeQuery: ActiveQuery | null
   viewMode: ViewMode
   nodeCount: number
   relationshipCount: number
@@ -42,7 +43,11 @@ export function WorkspaceHeading({
           CURRENT VIEW
         </Typography>
         <Typography as="h2" variant="title-3">
-          {viewMode === 'atlas' ? 'Atlas' : getActiveViewTitle(activeQuery)}
+          {viewMode === 'atlas'
+            ? 'Atlas'
+            : activeQuery === null
+              ? 'Loading view…'
+              : getActiveViewTitle(activeQuery)}
         </Typography>
         <Typography variant="body-small" className="workspace-description">
           {viewMode === 'atlas'

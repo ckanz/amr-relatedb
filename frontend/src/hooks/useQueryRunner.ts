@@ -62,8 +62,8 @@ interface UseQueryRunnerOptions {
  * so later query transitions do not silently override the user's chosen arrangement.
  *
  * Until the user picks a query, the first ready render resolves the default landing pathogen
- * and focuses it (instead of the multi-hub preset). `activeQuery` reports
- * `DEFAULT_ACTIVE_QUERY` only while that resolution is pending or when no pathogen exists.
+ * and focuses it (instead of the multi-hub preset). `activeQuery` is `null` while that
+ * resolution is pending, and `DEFAULT_ACTIVE_QUERY` when no pathogen can be resolved.
  */
 export function useQueryRunner({ isReady, filters, graphState }: UseQueryRunnerOptions) {
   const [chosenQuery, setChosenQuery] = useState<ActiveQuery | null>(null)
@@ -72,7 +72,7 @@ export function useQueryRunner({ isReady, filters, graphState }: UseQueryRunnerO
   const [layoutMode, setLayoutMode] = useState<LayoutMode>('forceDirected')
   const [layoutPinned, setLayoutPinned] = useState(false)
   const { nodes, replace, setSelectedNodeId } = graphState
-  const activeQuery = chosenQuery ?? DEFAULT_ACTIVE_QUERY
+  const activeQuery = chosenQuery
 
   useEffect(() => {
     if (!isReady || chosenQuery !== null) {

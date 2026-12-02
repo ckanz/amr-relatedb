@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  getProtectedNodeIds,
   type ActiveQuery,
   DEFAULT_ACTIVE_QUERY,
   executeActiveQuery,
@@ -66,10 +67,7 @@ describe('active explorer queries', () => {
       DEFAULT_QUERY_FILTERS,
     )
 
-    expect(queryMocks.searchSubgraph).toHaveBeenCalledWith(
-      'carbapenem',
-      DEFAULT_QUERY_FILTERS,
-    )
+    expect(queryMocks.searchSubgraph).toHaveBeenCalledWith('carbapenem', DEFAULT_QUERY_FILTERS)
   })
 
   it('routes the efflux preset to the static mechanism expansion', async () => {
@@ -135,9 +133,7 @@ describe('active explorer queries', () => {
       filters,
     )
     expect(result).toBe(expectedResult)
-    expect(getActiveViewTitle(query)).toBe(
-      'Pathway: Klebsiella pneumoniae → carbapenem',
-    )
+    expect(getActiveViewTitle(query)).toBe('Pathway: Klebsiella pneumoniae → carbapenem')
   })
 
   it('routes pathogen focus and comparison queries and titles them by count', async () => {
@@ -229,5 +225,27 @@ describe('active explorer queries', () => {
       filters,
       UNLIMITED_ROWS,
     )
+  })
+})
+
+describe('getProtectedNodeIds', () => {
+  it('protects hub subjects and the efflux mechanism only', () => {
+    expect(getProtectedNodeIds(null)).toEqual([])
+    expect(
+      getProtectedNodeIds({ type: 'hub', hubId: 'drug_x', hubName: 'X', dimension: 'DrugClass' }),
+    ).toEqual(['drug_x'])
+    expect(
+      getProtectedNodeIds({
+        type: 'browseHub',
+        nodeId: 'gene_a',
+        label: 'Mechanism',
+        name: 'A',
+      }),
+    ).toEqual(['gene_a'])
+    expect(getProtectedNodeIds({ type: 'preset', presetId: 'efflux-pumps' })).toEqual([
+      'mech_antibiotic_efflux',
+    ])
+    expect(getProtectedNodeIds({ type: 'preset', presetId: 'superbug-hubs' })).toEqual([])
+    expect(getProtectedNodeIds({ type: 'search', term: 'kpc' })).toEqual([])
   })
 })

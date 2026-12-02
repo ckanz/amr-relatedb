@@ -13,7 +13,7 @@ type PathogensQuery = Extract<ActiveQuery, { type: 'pathogens' }>
 export interface PathogenExplorerPanelProps {
   filters: QueryFilters
   disabled: boolean
-  activeQuery: ActiveQuery
+  activeQuery: ActiveQuery | null
   onQueryChange: (query: ActiveQuery) => void
 }
 
@@ -55,7 +55,7 @@ export function PathogenExplorerPanel({
 
   const selection = useMemo(
     () =>
-      activeQuery.type === 'pathogens'
+      activeQuery?.type === 'pathogens'
         ? activeQuery.pathogenIds.map((id, index) => ({
             id,
             name: activeQuery.pathogenNames[index] ?? id,

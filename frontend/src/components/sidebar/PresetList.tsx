@@ -1,9 +1,5 @@
 import { FilledButton, Flex, OutlinedButton, StatusLabel } from '@neo4j-ndl/react'
-import {
-  BeakerOutlineIcon,
-  ShareOutlineIcon,
-  Squares2X2OutlineIcon,
-} from '@neo4j-ndl/react/icons'
+import { BeakerOutlineIcon, ShareOutlineIcon, Squares2X2OutlineIcon } from '@neo4j-ndl/react/icons'
 import { PRESET_QUERIES, type ActiveQuery, type PresetId } from '../../queryPresets'
 
 const PRESET_DETAILS: Record<
@@ -25,7 +21,7 @@ const PRESET_DETAILS: Record<
 }
 
 export interface PresetListProps {
-  activeQuery: ActiveQuery
+  activeQuery: ActiveQuery | null
   disabled: boolean
   onQueryChange: (query: ActiveQuery) => void
 }
@@ -36,7 +32,7 @@ export function PresetList({ activeQuery, disabled, onQueryChange }: PresetListP
     <>
       <Flex gap="8" className="preset-list">
         {PRESET_QUERIES.map((preset) => {
-          const isSelected = activeQuery.type === 'preset' && activeQuery.presetId === preset.id
+          const isSelected = activeQuery?.type === 'preset' && activeQuery.presetId === preset.id
           const details = PRESET_DETAILS[preset.id]
           const PresetIcon = details.icon
           const content = (
@@ -74,7 +70,7 @@ export function PresetList({ activeQuery, disabled, onQueryChange }: PresetListP
           )
         })}
       </Flex>
-      {activeQuery.type === 'search' && (
+      {activeQuery?.type === 'search' && (
         <StatusLabel variant="discovery" fill="semi-filled" size="small">
           Custom search · {activeQuery.term}
         </StatusLabel>

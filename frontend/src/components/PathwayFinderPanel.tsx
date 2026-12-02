@@ -1,9 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { Banner, FilledButton, Select, Typography } from '@neo4j-ndl/react'
-import {
-  listBrowseEntities,
-  type BrowseDimension,
-} from '../db/browseQueries'
+import { listBrowseEntities, type BrowseDimension } from '../db/browseQueries'
 import { useAsyncResource } from '../hooks/useAsyncResource'
 import type { ActiveQuery } from '../queryPresets'
 import type { QueryFilters } from '../types/amr'
@@ -23,7 +20,7 @@ export interface PathwaySummary {
 export interface PathwayFinderPanelProps {
   filters: QueryFilters
   disabled: boolean
-  activeQuery: ActiveQuery
+  activeQuery: ActiveQuery | null
   pathwayFound: boolean | null
   onTracePathway: (selection: PathwaySelection) => void
   pathwaySummary?: PathwaySummary | null
@@ -34,9 +31,7 @@ interface PathwayOption {
   label: string
 }
 
-type SubmittedFiltersAction =
-  | { type: 'clear' }
-  | { type: 'set'; filters: QueryFilters }
+type SubmittedFiltersAction = { type: 'clear' } | { type: 'set'; filters: QueryFilters }
 
 function submittedFiltersReducer(
   _state: QueryFilters | null,
@@ -60,10 +55,10 @@ function usePathwayOptions(dimension: BrowseDimension, filters: QueryFilters) {
 }
 
 function optionFromActiveQuery(
-  activeQuery: ActiveQuery,
+  activeQuery: ActiveQuery | null,
   dimension: 'pathogen' | 'drugClass',
 ): PathwayOption | null {
-  if (activeQuery.type !== 'pathway') {
+  if (activeQuery?.type !== 'pathway') {
     return null
   }
 
@@ -90,7 +85,7 @@ export function PathwayFinderPanel({
   )
   const [submittedFilters, dispatchSubmittedFilters] = useReducer(
     submittedFiltersReducer,
-    activeQuery.type === 'pathway' ? filters : null,
+    activeQuery?.type === 'pathway' ? filters : null,
   )
   const previousFiltersRef = useRef(filters)
 
@@ -108,7 +103,7 @@ export function PathwayFinderPanel({
   }, [filters, pathwayFound])
 
   const isCurrentPathway =
-    activeQuery.type === 'pathway' &&
+    activeQuery?.type === 'pathway' &&
     selectedPathogen?.value === activeQuery.pathogenId &&
     selectedDrugClass?.value === activeQuery.drugClassId &&
     submittedFilters === filters

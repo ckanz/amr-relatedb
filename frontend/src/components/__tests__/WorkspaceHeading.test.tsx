@@ -9,6 +9,15 @@ import { WorkspaceHeading } from '../WorkspaceHeading'
 afterEach(cleanup)
 
 describe('WorkspaceHeading', () => {
+  it('shows a neutral title while the landing view is still resolving', () => {
+    render(
+      <WorkspaceHeading activeQuery={null} viewMode="canvas" nodeCount={0} relationshipCount={0} />,
+    )
+
+    expect(screen.getByText('Loading view…')).toBeDefined()
+    expect(screen.queryByText('Superbug Hubs')).toBeNull()
+  })
+
   it('uses singular graph counts for one node and one relationship', () => {
     render(
       <WorkspaceHeading
