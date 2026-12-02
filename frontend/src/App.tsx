@@ -4,9 +4,8 @@ import wasmUrl from '@relate/relate-wasm/relate_bg.wasm?url'
 import './styles/index.css'
 import AtlasView from './components/AtlasView'
 import ExplorerSidebar from './components/ExplorerSidebar'
-import GraphCanvas from './components/GraphCanvas'
+import GraphWorkspace from './components/GraphWorkspace'
 import { HydrationErrorOverlay } from './components/HydrationErrorOverlay'
-import InspectorDrawer from './components/InspectorDrawer'
 import LoadingOverlay from './components/LoadingOverlay'
 import TopNavBar from './components/TopNavBar'
 import { WorkspaceHeading } from './components/WorkspaceHeading'
@@ -92,23 +91,17 @@ function App() {
           {viewMode === 'atlas' ? (
             <AtlasView filters={filters} isReady={isReady} onSelectHub={handleSelectHub} />
           ) : (
-            <section className="app-canvas-region">
-              <GraphCanvas
-                filters={filters}
-                isReady={isReady}
-                graphState={graphState}
-                expansion={expansion}
-                layout={layoutMode}
-                onLayoutChange={handleLayoutChange}
-                displayOptions={displayOptions}
-              />
-              <InspectorDrawer
-                filters={filters}
-                graphState={graphState}
-                expansion={expansion}
-                loaders={relateInspectorLoaders}
-              />
-            </section>
+            <GraphWorkspace
+              filters={filters}
+              isReady={isReady}
+              graphState={graphState}
+              expansion={expansion}
+              loaders={relateInspectorLoaders}
+              layout={layoutMode}
+              onLayoutChange={handleLayoutChange}
+              displayOptions={displayOptions}
+              onDisplayOptionsChange={setDisplayOptions}
+            />
           )}
         </main>
       </div>

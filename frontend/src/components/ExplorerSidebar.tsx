@@ -1,68 +1,18 @@
 import { useCallback, useState } from 'react'
-import {
-  Box,
-  Divider,
-  FilledButton,
-  Flex,
-  OutlinedButton,
-  Select,
-  StatusLabel,
-  Switch,
-  Tabs,
-  Typography,
-} from '@neo4j-ndl/react'
-import {
-  AdjustmentsHorizontalOutlineIcon,
-  BeakerOutlineIcon,
-  CommandLineOutlineIcon,
-  ShareOutlineIcon,
-  Squares2X2OutlineIcon,
-} from '@neo4j-ndl/react/icons'
+import { Box, Divider, Flex, StatusLabel, Tabs, Typography } from '@neo4j-ndl/react'
+import { CommandLineOutlineIcon, Squares2X2OutlineIcon } from '@neo4j-ndl/react/icons'
 import type { BrowseEntity } from '../db/browseQueries'
-import { PRESET_QUERIES, type ActiveQuery, type PresetId } from '../queryPresets'
-import {
-  MAX_NODES_OPTIONS,
-  MIN_PREVALENCE_OPTIONS,
-  type GraphDisplayOptions,
-  type QueryFilters,
-} from '../types/amr'
+import type { ActiveQuery } from '../queryPresets'
+import type { GraphDisplayOptions, QueryFilters } from '../types/amr'
 import EntityBrowserPanel from './EntityBrowserPanel'
 import PathwayFinderPanel, {
   type PathwaySelection,
   type PathwaySummary,
 } from './PathwayFinderPanel'
+import PresetList from './sidebar/PresetList'
+import SidebarRefineSection from './sidebar/SidebarRefineSection'
 
-const PREVALENCE_OPTIONS = MIN_PREVALENCE_OPTIONS.map((value) => ({
-  value,
-  label: value === 0 ? 'All relationships' : `At least ${value}%`,
-}))
-
-const MAX_NODES_SELECT_OPTIONS = MAX_NODES_OPTIONS.map((value) => ({
-  value,
-  label: value === 'max' ? 'Max' : value.toLocaleString('en-US'),
-}))
-
-type PrevalenceOption = (typeof PREVALENCE_OPTIONS)[number]
-type MaxNodesSelectOption = (typeof MAX_NODES_SELECT_OPTIONS)[number]
 type SidebarMode = 'presets' | 'browse' | 'pathway'
-
-const PRESET_DETAILS: Record<
-  PresetId,
-  { description: string; icon: typeof Squares2X2OutlineIcon }
-> = {
-  'superbug-hubs': {
-    description: 'High-impact pathogens and their resistance networks',
-    icon: Squares2X2OutlineIcon,
-  },
-  'carbapenem-resistance': {
-    description: 'Trace genes and organisms linked to carbapenems',
-    icon: BeakerOutlineIcon,
-  },
-  'efflux-pumps': {
-    description: 'Explore efflux mechanisms across pathogens',
-    icon: ShareOutlineIcon,
-  },
-}
 
 export interface ExplorerSidebarProps {
   filters: QueryFilters
@@ -88,12 +38,6 @@ export function ExplorerSidebar({
   onDisplayOptionsChange,
 }: ExplorerSidebarProps) {
   const [mode, setMode] = useState<SidebarMode>('presets')
-  const selectedPrevalence =
-    PREVALENCE_OPTIONS.find((option) => option.value === filters.minPrevalence) ??
-    PREVALENCE_OPTIONS[0]
-  const selectedMaxNodes =
-    MAX_NODES_SELECT_OPTIONS.find((option) => option.value === filters.maxNodes) ??
-    MAX_NODES_SELECT_OPTIONS[0]
   const handleSelectEntity = useCallback(
     (entity: BrowseEntity) => {
       onQueryChange({
@@ -145,52 +89,11 @@ export function ExplorerSidebar({
             </Tabs.Tab>
           </Tabs>
           <Tabs.TabPanel value={mode} tabId="presets" className="sidebar-mode-panel">
-            <Flex gap="8" className="preset-list">
-              {PRESET_QUERIES.map((preset) => {
-                const isSelected =
-                  activeQuery.type === 'preset' && activeQuery.presetId === preset.id
-                const details = PRESET_DETAILS[preset.id]
-                const PresetIcon = details.icon
-                const content = (
-                  <span className="preset-button-content">
-                    <span>{preset.label}</span>
-                    <span className="preset-description">{details.description}</span>
-                  </span>
-                )
-
-                return isSelected ? (
-                  <FilledButton
-                    key={preset.id}
-                    size="small"
-                    isFluid
-                    isDisabled={disabled}
-                    leadingVisual={<PresetIcon />}
-                    htmlAttributes={{ 'aria-pressed': true }}
-                    onClick={() => onQueryChange({ type: 'preset', presetId: preset.id })}
-                  >
-                    {content}
-                  </FilledButton>
-                ) : (
-                  <OutlinedButton
-                    key={preset.id}
-                    size="small"
-                    variant="neutral"
-                    isFluid
-                    isDisabled={disabled}
-                    leadingVisual={<PresetIcon />}
-                    htmlAttributes={{ 'aria-pressed': false }}
-                    onClick={() => onQueryChange({ type: 'preset', presetId: preset.id })}
-                  >
-                    {content}
-                  </OutlinedButton>
-                )
-              })}
-            </Flex>
-            {activeQuery.type === 'search' && (
-              <StatusLabel variant="discovery" fill="semi-filled" size="small">
-                Custom search · {activeQuery.term}
-              </StatusLabel>
-            )}
+            <PresetList
+              activeQuery={activeQuery}
+              disabled={disabled}
+              onQueryChange={onQueryChange}
+            />
           </Tabs.TabPanel>
           <Tabs.TabPanel value={mode} tabId="browse" className="sidebar-mode-panel">
             <EntityBrowserPanel
@@ -211,95 +114,13 @@ export function ExplorerSidebar({
           </Tabs.TabPanel>
         </Flex>
         <Divider />
-        <Flex gap="16">
-          <Flex flexDirection="row" alignItems="center" gap="8" className="sidebar-section-heading">
-            <AdjustmentsHorizontalOutlineIcon aria-hidden="true" />
-            <Typography as="h2" variant="subheading-medium">
-              Refine
-            </Typography>
-          </Flex>
-          <Flex gap="4">
-            <Switch
-              label="Priority pathogens only"
-              isChecked={filters.priorityOnly}
-              isDisabled={disabled}
-              isFluid
-              hasLeadingLabel
-              onChange={(event) =>
-                onFiltersChange({ ...filters, priorityOnly: event.target.checked })
-              }
-            />
-            <Typography variant="body-small" className="filter-help-text">
-              Focus on pathogens with the greatest clinical impact.
-            </Typography>
-          </Flex>
-          <Select<PrevalenceOption>
-            type="select"
-            label="Minimum prevalence"
-            helpText="Filter HARBORS relationships by prevalence."
-            size="small"
-            isDisabled={disabled}
-            isFluid
-            selectProps={{
-              options: PREVALENCE_OPTIONS,
-              value: selectedPrevalence,
-              isSearchable: false,
-              onChange: (option) => {
-                if (option !== null) {
-                  onFiltersChange({ ...filters, minPrevalence: option.value })
-                }
-              },
-            }}
-          />
-          <Select<MaxNodesSelectOption>
-            type="select"
-            label="Maximum nodes"
-            helpText="Approximate graph size; each pathway adds up to three nodes. Max returns every match and may be slow."
-            size="small"
-            isDisabled={disabled}
-            isFluid
-            selectProps={{
-              options: MAX_NODES_SELECT_OPTIONS,
-              value: selectedMaxNodes,
-              isSearchable: false,
-              onChange: (option) => {
-                if (option !== null) {
-                  onFiltersChange({ ...filters, maxNodes: option.value })
-                }
-              },
-            }}
-          />
-          <Flex gap="4">
-            <Switch
-              label="Include strict variants"
-              isChecked={filters.includeStrictVariants}
-              isDisabled={disabled}
-              isFluid
-              hasLeadingLabel
-              onChange={(event) =>
-                onFiltersChange({ ...filters, includeStrictVariants: event.target.checked })
-              }
-            />
-            <Typography variant="body-small" className="filter-help-text">
-              Include close matches in addition to perfect hits.
-            </Typography>
-          </Flex>
-          <Flex gap="4">
-            <Switch
-              label="Group genes by family"
-              isChecked={displayOptions.groupByGeneFamily}
-              isDisabled={disabled}
-              isFluid
-              hasLeadingLabel
-              onChange={(event) =>
-                onDisplayOptionsChange({ groupByGeneFamily: event.target.checked })
-              }
-            />
-            <Typography variant="body-small" className="filter-help-text">
-              Related resistance genes cluster together in the hierarchical layout.
-            </Typography>
-          </Flex>
-        </Flex>
+        <SidebarRefineSection
+          filters={filters}
+          disabled={disabled}
+          displayOptions={displayOptions}
+          onFiltersChange={onFiltersChange}
+          onDisplayOptionsChange={onDisplayOptionsChange}
+        />
       </Flex>
       <Box className="sidebar-data-note" padding="12" borderRadius="lg">
         <Flex flexDirection="row" alignItems="center" gap="8">
