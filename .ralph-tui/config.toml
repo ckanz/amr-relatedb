@@ -1,13 +1,13 @@
 configVersion = "2.1"
-maxIterations = 10
+maxIterations = 0
 agent = "opencode"
 tracker = "beads-rust"
 autoCommit = true
-subagentTracingDetail = "full"
+subagentTracingDetail = "off"
 
 [agentOptions]
-provider = "ollama"
-model = "nemotron-3.5-bolt:e4b"
+provider = "opencode"
+model = "big-pickle"
 
 [trackerOptions]
 beadsDir = ".beads"

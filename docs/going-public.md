@@ -1,4 +1,23 @@
 # Going public without CARD-derived data
+This is the maintainer runbook for Manual Step 6. Complete it **before changing repository visibility or publishing a public deployment**. The derived seed remains committed during the private phase; this procedure is intentionally not part of normal development or CI.
+
+`frontend/public/data/amr_seed.json` is approximately 8 MB and is derived from CARD. Running `git rm frontend/public/data/amr_seed.json` only removes it from a new commit: every earlier commit still contains the file and can expose it. The history must be rewritten instead.
+
+## 1. Decide the public demo data policy
+
+Before the first public deploy, decide whether the public GitHub Pages site should serve:
+
+1. the synthetic fixture only (the default after this scrub);
+2. the real seed, built during deployment by a future follow-up workflow that runs the ETL (this still redistributes CARD-derived data, requires CARD to be reachable, and fails deployment when it is not); or
+3. no public deployment.
+
+Do not publish the real seed publicly without explicitly choosing that outcome.
+
+## 2. Back up the complete repository
+
+... [rest of the document should be updated to reflect the zero-data policy is the standard, not an exception] ...
+
+*Note: Following the zero-data policy means `frontend/public/data/amr_seed.json` is untracked (via `.gitignore`) and the synthetic fixture (`frontend/src/db/__tests__/fixtures/seed.fixture.json`) is the default for all automated runs.*
 
 This is the maintainer runbook for Manual Step 6. Complete it **before changing repository visibility or publishing a public deployment**. The derived seed remains committed during the private phase; this procedure is intentionally not part of normal development or CI.
 

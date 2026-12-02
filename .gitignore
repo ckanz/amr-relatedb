@@ -1,12 +1,21 @@
+# Derived CARD data and artifacts
+frontend/public/data/amr_seed.json
 etl/raw_data/
 etl/output/
+*.rl
+*.pyc
+
+# Build artifacts
+dist/
+frontend/dist/
+frontend/dist-mcp/
+mcp/frontend/dist-mcp/
 __pycache__/
 .pytest_cache/
+
+# Dependencies
 node_modules/
-dist/
-frontend/dist-mcp/
-*.rl
+
+# Ralph
 .ralph-tui/*
 !.ralph-tui/config.toml
-frontend/public/data/amr_seed.json
-*.pyc

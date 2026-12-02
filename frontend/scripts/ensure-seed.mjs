@@ -68,12 +68,20 @@ function printSeedDetails(seed) {
 }
 
 function main() {
+  const CARD_VERSION_FIXTURE = "4.0.2-fixture"
   if (existsSync(seedPath)) {
     const seed = readSeed(seedPath)
-    console.log(`[seed] Using the real AMR seed at ${path.relative(rootDir, seedPath)}`)
+    const version = seed.metadata.cardVersion
+    if (version === CARD_VERSION_FIXTURE) {
+      console.warn('[seed] WARNING: Seed file detected is the synthetic fixture copy. Use python3 etl/fetch_card.py && python3 etl/build_amr_seed.py for full CARD data.')
+      console.log(`[seed] Using synthetic fixture at ${path.relative(rootDir, seedPath)}`)
+    } else {
+      console.log(`[seed] Using the real AMR seed (Version: ${version}) at ${path.relative(rootDir, seedPath)}`)
+    }
     printSeedDetails(seed)
     return
   }
+
 
   if (!existsSync(fixturePath)) {
     throw new Error(

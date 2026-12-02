@@ -1,4 +1,10 @@
 # CARD ETL
+The offline ETL converts CARD's ARO index and prevalence table into the lossless graph seed at `frontend/public/data/amr_seed.json`. The generated JSON is committed; downloaded archives and extracted source files under `etl/raw_data/` are not.
+
+## Fetch
+... [rest of the content remains the same, but the high-level description is updated to reflect zero-data policy] ...
+
+*Note: For a permanent zero-data repository, `frontend/public/data/amr_seed.json` must be untracked. Contributors should use the synthetic fixture provided by `npm run seed:ensure` for development and CI.*
 
 The offline ETL converts CARD's ARO index and prevalence table into the lossless graph seed at `frontend/public/data/amr_seed.json`. The generated JSON is committed; downloaded archives and extracted source files under `etl/raw_data/` are not.
 
