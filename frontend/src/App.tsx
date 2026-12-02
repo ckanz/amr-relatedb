@@ -17,6 +17,7 @@ import { useHydration } from './hooks/useHydration'
 import { useNodeExpansion } from './hooks/useNodeExpansion'
 import { usePersistentTheme } from './hooks/usePersistentTheme'
 import { useQueryRunner } from './hooks/useQueryRunner'
+import { useVisibleGraph } from './hooks/useVisibleGraph'
 import {
   DEFAULT_GRAPH_DISPLAY_OPTIONS,
   DEFAULT_QUERY_FILTERS,
@@ -47,6 +48,12 @@ function App() {
     dismissQueryError,
     pathwaySummary,
   } = useQueryRunner({ isReady, filters, graphState })
+  const visibleGraph = useVisibleGraph(
+    graphState.nodes,
+    graphState.relationships,
+    filters,
+    displayOptions,
+  )
   const expansion = useNodeExpansion(
     graphState,
     filters,
@@ -87,6 +94,8 @@ function App() {
             viewMode={viewMode}
             nodeCount={graphState.nodes.size}
             relationshipCount={graphState.relationships.size}
+            visibleNodeCount={visibleGraph.nodes.size}
+            visibleRelationshipCount={visibleGraph.relationships.size}
           />
           {viewMode === 'atlas' ? (
             <AtlasView filters={filters} isReady={isReady} onSelectHub={handleSelectHub} />

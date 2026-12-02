@@ -26,6 +26,7 @@ const nvlMocks = vi.hoisted(() => ({
   getScale: vi.fn(),
   setZoom: vi.fn(),
   restart: vi.fn(),
+  setNodePositions: vi.fn(),
   wrapper: vi.fn(),
 }))
 
@@ -44,6 +45,7 @@ vi.mock('@neo4j-nvl/react', async () => {
               getScale: nvlMocks.getScale,
               setZoom: nvlMocks.setZoom,
               restart: nvlMocks.restart,
+              setNodePositions: nvlMocks.setNodePositions,
             }) as unknown as NVL,
         )
         nvlMocks.wrapper(props)
@@ -78,6 +80,7 @@ function makeProps(overrides: Partial<GraphCanvasProps> = {}): GraphCanvasProps 
     layout: 'forceDirected',
     onLayoutChange: vi.fn(),
     displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS },
+    onDisplayOptionsChange: vi.fn(),
     ...overrides,
   }
 }
@@ -118,6 +121,7 @@ beforeEach(() => {
   nvlMocks.getScale.mockReset().mockReturnValue(1)
   nvlMocks.setZoom.mockReset()
   nvlMocks.restart.mockReset()
+  nvlMocks.setNodePositions.mockReset()
   nvlMocks.wrapper.mockClear()
 })
 
@@ -161,6 +165,156 @@ describe('GraphCanvas layouts', () => {
     expect(clusterBy?.('gene-2')).toBeUndefined()
     expect(clusterBy?.('pathogen-1')).toBeUndefined()
     expect(clusterBy?.('missing')).toBeUndefined()
+  })
+
+  it('passes typed force-directed clustering for resistance genes when grouping is enabled', () => {
+    const nodes = [
+      makeNode('gene-1', 'ResistanceGene', { geneFamily: 'beta-lactamase' }),
+      makeNode('gene-2', 'ResistanceGene', { geneFamily: '' }),
+      makeNode('pathogen-1', 'Pathogen', { geneFamily: 'beta-lactamase' }),
+      makeNode('drug-1', 'DrugClass', { geneFamily: 'beta-lactamase' }),
+      makeNode('mech-1', 'Mechanism', { geneFamily: 'beta-lactamase' }),
+    ]
+
+    renderCanvas({
+      layout: 'forceDirected',
+      graphState: makeGraphState(nodes),
+      displayOptions: {
+        ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
+        groupByGeneFamily: true,
+        showMechanisms: true,
+      },
+    })
+
+    expect(latestNvlOptions()).toMatchObject({ layout: 'forceDirected', disableWebWorkers: true })
+    const options = latestLayoutOptions()
+    const clusterBy = 'clustering' in options ? options.clustering?.clusterBy : undefined
+    expect(clusterBy).toBeDefined()
+    expect(clusterBy?.('gene-1')).toBe('beta-lactamase')
+    for (const id of ['gene-2', 'pathogen-1', 'drug-1', 'mech-1', 'missing']) {
+      expect(clusterBy?.(id)).toBeUndefined()
+    }
+  })
+
+  it('keeps clusterBy identity when a display layer toggles but the genes are unchanged', () => {
+    const props = makeProps({
+      layout: 'forceDirected',
+      graphState: makeGraphState([
+        makeNode('gene-1', 'ResistanceGene', { geneFamily: 'beta-lactamase' }),
+        makeNode('drug-1', 'DrugClass'),
+      ]),
+      displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS, groupByGeneFamily: true },
+    })
+    const { rerender } = render(<GraphCanvas {...props} />)
+    const firstLayoutOptions = latestLayoutOptions()
+
+    rerender(
+      <GraphCanvas
+        {...props}
+        displayOptions={{
+          ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
+          groupByGeneFamily: true,
+          showDrugClasses: false,
+        }}
+      />,
+    )
+
+    expect(latestLayoutOptions()).toBe(firstLayoutOptions)
+  })
+
+  it('never clusters the circular layout', () => {
+    renderCanvas({
+      layout: 'circular',
+      graphState: makeGraphState([
+        makeNode('gene-1', 'ResistanceGene', { geneFamily: 'beta-lactamase' }),
+      ]),
+      displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS, groupByGeneFamily: true },
+    })
+
+    expect(latestLayoutOptions()).toEqual({})
+  })
+
+  describe('pathogen pinning', () => {
+    const pathogens = (count: number) =>
+      Array.from({ length: count }, (_, index) => makeNode(`path-${index + 1}`))
+    const pinned = () =>
+      latestWrapperProps().nodes.filter((node) => node.pinned === true)
+
+    it('pins a single pathogen at the origin', () => {
+      renderCanvas({ graphState: makeGraphState([...pathogens(1), makeNode('gene-1', 'ResistanceGene')]) })
+
+      expect(pinned().map(({ id, x, y }) => ({ id, x, y }))).toEqual([
+        { id: 'path-1', x: 0, y: 0 },
+      ])
+    })
+
+    it('applies anchors through setNodePositions and wakes the layout', () => {
+      renderCanvas({ graphState: makeGraphState(pathogens(2)) })
+
+      expect(nvlMocks.setNodePositions).toHaveBeenCalledWith(
+        [
+          { id: 'path-1', x: -360, y: 0 },
+          { id: 'path-2', x: 360, y: 0 },
+        ],
+        true,
+      )
+    })
+
+    it('releases pins explicitly when pinning is turned off', () => {
+      const props = makeProps({ graphState: makeGraphState(pathogens(2)) })
+      const { rerender } = render(<GraphCanvas {...props} />)
+      nvlMocks.setNodePositions.mockClear()
+
+      rerender(
+        <GraphCanvas
+          {...props}
+          displayOptions={{ ...DEFAULT_GRAPH_DISPLAY_OPTIONS, pinPathogens: false }}
+        />,
+      )
+
+      expect(latestWrapperProps().nodes.map((node) => node.pinned)).toEqual([false, false])
+      expect(nvlMocks.setNodePositions).not.toHaveBeenCalled()
+    })
+
+    it('pins two pathogens at opposite horizontal poles', () => {
+      renderCanvas({ graphState: makeGraphState(pathogens(2)) })
+
+      expect(pinned().map(({ id, x, y }) => ({ id, x, y }))).toEqual([
+        { id: 'path-1', x: -360, y: 0 },
+        { id: 'path-2', x: 360, y: 0 },
+      ])
+    })
+
+    it('pins six pathogens on a ring and shows no pause notice', () => {
+      renderCanvas({ graphState: makeGraphState(pathogens(6)) })
+
+      expect(pinned()).toHaveLength(6)
+      expect(screen.queryByText(/Pinning pauses above 6/)).toBeNull()
+    })
+
+    it('pauses pinning above six pathogens and explains why', () => {
+      renderCanvas({ graphState: makeGraphState(pathogens(7)) })
+
+      expect(pinned()).toHaveLength(0)
+      expect(screen.getByText(/Pinning pauses above 6 bacteria/)).toBeDefined()
+    })
+
+    it.each(['hierarchical', 'circular'] as const)('does not pin in %s layout', (layout) => {
+      renderCanvas({ layout, graphState: makeGraphState(pathogens(2)) })
+
+      expect(pinned()).toHaveLength(0)
+      expect(screen.queryByText(/Pinning pauses above 6/)).toBeNull()
+    })
+
+    it('does not pin or warn when pinning is turned off', () => {
+      renderCanvas({
+        graphState: makeGraphState(pathogens(7)),
+        displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS, pinPathogens: false },
+      })
+
+      expect(pinned()).toHaveLength(0)
+      expect(screen.queryByText(/Pinning pauses above 6/)).toBeNull()
+    })
   })
 
   it('omits clusterBy when gene-family grouping is disabled', () => {
@@ -389,6 +543,7 @@ describe('GraphCanvas layouts', () => {
         ],
         { relationships },
       ),
+      displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS, showMechanisms: true },
     })
 
     expect(screen.getAllByTestId('nvl-wrapper')).toHaveLength(1)

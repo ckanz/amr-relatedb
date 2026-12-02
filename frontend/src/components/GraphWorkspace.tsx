@@ -25,6 +25,8 @@ export interface GraphWorkspaceProps {
   displayOptions: GraphDisplayOptions
   /** Called when display options change (owned by the parent via `useState`). */
   onDisplayOptionsChange: (options: GraphDisplayOptions) => void
+  /** IDs that layer toggles must never hide (e.g. a searched gene or hub). Memoize the value. */
+  protectedNodeIds?: ReadonlySet<string> | ReadonlyArray<string>
   /** Optional copy shown when the canvas has no nodes. */
   emptyStateDescription?: string
   /** Landmark element; use `main` when the workspace is the page's primary content. */
@@ -44,6 +46,8 @@ export function GraphWorkspace({
   layout,
   onLayoutChange,
   displayOptions,
+  onDisplayOptionsChange,
+  protectedNodeIds,
   emptyStateDescription,
   as: Container = 'section',
 }: GraphWorkspaceProps) {
@@ -57,6 +61,8 @@ export function GraphWorkspace({
         layout={layout}
         onLayoutChange={onLayoutChange}
         displayOptions={displayOptions}
+        onDisplayOptionsChange={onDisplayOptionsChange}
+        protectedNodeIds={protectedNodeIds}
         emptyStateDescription={emptyStateDescription}
       />
       <InspectorDrawer

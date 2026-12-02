@@ -7,6 +7,17 @@ interface WorkspaceHeadingProps {
   viewMode: ViewMode
   nodeCount: number
   relationshipCount: number
+  /** Nodes shown after display-layer toggles; omit when nothing is projected away. */
+  visibleNodeCount?: number
+  /** Relationships shown after display-layer toggles; omit when nothing is projected away. */
+  visibleRelationshipCount?: number
+}
+
+function countLabel(visible: number, loaded: number, singular: string, plural: string): string {
+  const noun = (count: number) => (count === 1 ? singular : plural)
+  return visible < loaded
+    ? `${visible} ${noun(visible)} visible · ${loaded} loaded`
+    : `${loaded} ${noun(loaded)}`
 }
 
 export function WorkspaceHeading({
@@ -14,6 +25,8 @@ export function WorkspaceHeading({
   viewMode,
   nodeCount,
   relationshipCount,
+  visibleNodeCount = nodeCount,
+  visibleRelationshipCount = relationshipCount,
 }: WorkspaceHeadingProps) {
   return (
     <Flex
@@ -40,10 +53,15 @@ export function WorkspaceHeading({
       {viewMode === 'canvas' && (
         <Flex flexDirection="row" alignItems="center" gap="8" className="workspace-summary">
           <ReadOnlyTag size="small">
-            {nodeCount} {nodeCount === 1 ? 'node' : 'nodes'}
+            {countLabel(visibleNodeCount, nodeCount, 'node', 'nodes')}
           </ReadOnlyTag>
           <ReadOnlyTag size="small">
-            {relationshipCount} {relationshipCount === 1 ? 'relationship' : 'relationships'}
+            {countLabel(
+              visibleRelationshipCount,
+              relationshipCount,
+              'relationship',
+              'relationships',
+            )}
           </ReadOnlyTag>
         </Flex>
       )}

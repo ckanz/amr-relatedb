@@ -36,4 +36,36 @@ describe('WorkspaceHeading', () => {
     expect(screen.getByText('2 nodes')).toBeDefined()
     expect(screen.getByText('0 relationships')).toBeDefined()
   })
+
+  it('shows visible vs loaded counts when a layer hides elements', () => {
+    render(
+      <WorkspaceHeading
+        activeQuery={DEFAULT_ACTIVE_QUERY}
+        viewMode="canvas"
+        nodeCount={38}
+        relationshipCount={50}
+        visibleNodeCount={24}
+        visibleRelationshipCount={1}
+      />,
+    )
+
+    expect(screen.getByText('24 nodes visible · 38 loaded')).toBeDefined()
+    expect(screen.getByText('1 relationship visible · 50 loaded')).toBeDefined()
+  })
+
+  it('keeps the plain copy when nothing is hidden', () => {
+    render(
+      <WorkspaceHeading
+        activeQuery={DEFAULT_ACTIVE_QUERY}
+        viewMode="canvas"
+        nodeCount={5}
+        relationshipCount={4}
+        visibleNodeCount={5}
+        visibleRelationshipCount={4}
+      />,
+    )
+
+    expect(screen.getByText('5 nodes')).toBeDefined()
+    expect(screen.getByText('4 relationships')).toBeDefined()
+  })
 })

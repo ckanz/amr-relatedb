@@ -1,14 +1,17 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import NVL, { type ExternalCallbacks, type Node } from '@neo4j-nvl/base'
 import { InteractiveNvlWrapper, type MouseEventCallbacks } from '@neo4j-nvl/react'
 import { Box, Typography } from '@neo4j-ndl/react'
 import { ShareOutlineIcon } from '@neo4j-ndl/react/icons'
+import { computePathogenPinMap } from '../graph/pathogenAnchors'
 import { toNvlNode, toNvlRelationship } from '../graph/nvlStyling'
 import { useGraphLayout } from '../hooks/useGraphLayout'
+import { useVisibleGraph } from '../hooks/useVisibleGraph'
 import type { GraphStateApi } from '../hooks/useGraphState'
 import type { NodeExpansionApi } from '../hooks/useNodeExpansion'
 import type { GraphDisplayOptions, LayoutMode, QueryFilters } from '../types/amr'
 import { GraphControls } from './graph/GraphControls'
+import { GraphLayerBar } from './graph/GraphLayerBar'
 import { GraphLegend } from './graph/GraphLegend'
 import { GraphNotices } from './graph/GraphNotices'
 
@@ -22,6 +25,9 @@ export interface GraphCanvasProps {
   layout: LayoutMode
   onLayoutChange: (layout: LayoutMode) => void
   displayOptions: GraphDisplayOptions
+  onDisplayOptionsChange: (options: GraphDisplayOptions) => void
+  /** IDs (e.g. a searched gene or hub) that layer toggles must never hide. */
+  protectedNodeIds?: ReadonlySet<string> | ReadonlyArray<string>
   emptyStateDescription?: string
 }
 
@@ -36,6 +42,8 @@ export function GraphCanvas({
   layout,
   onLayoutChange,
   displayOptions,
+  onDisplayOptionsChange,
+  protectedNodeIds,
   emptyStateDescription = DEFAULT_EMPTY_STATE_DESCRIPTION,
 }: GraphCanvasProps) {
   const { nodes, relationships, selectedNodeId, clear, setSelectedNodeId } = graphState
@@ -43,12 +51,42 @@ export function GraphCanvas({
   const [initializationError, setInitializationError] = useState<Error | null>(null)
   const [zoom, setZoom] = useState(1)
   const nvlRef = useRef<NVL>(null)
-  const { effectiveLayout, nvlOptions, useWebGL, isHierarchicalLimited } = useGraphLayout(
+  const visibleGraph = useVisibleGraph(
     nodes,
+    relationships,
+    filters,
+    displayOptions,
+    protectedNodeIds,
+  )
+  const { nodes: visibleNodes, relationships: visibleRelationships } = visibleGraph
+  const { effectiveLayout, nvlOptions, useWebGL, isHierarchicalLimited } = useGraphLayout(
+    visibleNodes,
     layout,
     displayOptions.groupByGeneFamily,
     zoom,
+    nodes,
   )
+  const { pinMap, isAutoUnpinned } = useMemo(
+    () =>
+      computePathogenPinMap(
+        Array.from(visibleNodes.values()),
+        effectiveLayout === 'forceDirected' && displayOptions.pinPathogens,
+      ),
+    [visibleNodes, effectiveLayout, displayOptions.pinPathogens],
+  )
+  const pathogenCount = useMemo(
+    () => Array.from(visibleNodes.values()).filter((node) => node.label === 'Pathogen').length,
+    [visibleNodes],
+  )
+  const layerCounts = useMemo(() => {
+    let drugClasses = 0
+    let mechanisms = 0
+    for (const node of nodes.values()) {
+      if (node.label === 'DrugClass') drugClasses += 1
+      else if (node.label === 'Mechanism') mechanisms += 1
+    }
+    return { drugClasses, mechanisms }
+  }, [nodes])
 
   // Keep tracked zoom in sync so the renderer follows NVL's actual viewport scale.
   // renderer switches never reset node positions (retainPositions = true).
@@ -79,8 +117,8 @@ export function GraphCanvas({
   )
 
   const handleFit = useCallback(() => {
-    nvlRef.current?.fit(Array.from(nodes.keys()))
-  }, [nodes])
+    nvlRef.current?.fit(Array.from(visibleNodes.keys()))
+  }, [visibleNodes])
 
   const handleZoom = useCallback((factor: number) => {
     const nvl = nvlRef.current
@@ -98,13 +136,33 @@ export function GraphCanvas({
     setInitializationError(null)
   }, [clear, invalidate])
 
+  // NVL only honors coordinates through `setNodePositions`; `x`/`y` on node inputs are ignored. The wrapper's node diff skips keys that disappear, so
+  // unpinned pathogens carry an explicit `pinned: false` to release a previous pin.
   const nvlNodes = useMemo<Node[]>(
-    () => Array.from(nodes.values(), (node) => toNvlNode(node, { selectedNodeId })),
-    [nodes, selectedNodeId],
+    () =>
+      Array.from(visibleNodes.values(), (node) => {
+        const pinPosition = pinMap.get(node.id)
+        const nvlNode = toNvlNode(node, { selectedNodeId, pinPosition })
+        return pinPosition === undefined && node.label === 'Pathogen'
+          ? { ...nvlNode, pinned: false }
+          : nvlNode
+      }),
+    [visibleNodes, selectedNodeId, pinMap],
   )
+  const pinnedPositions = useMemo<Node[]>(
+    () => Array.from(pinMap, ([id, { x, y }]) => ({ id, x, y })),
+    [pinMap],
+  )
+  // The wrapper's `positions` prop would not wake a settled force layout, so apply the anchors
+  // here with `updateLayout`. Child effects run first, so the nodes are already in NVL.
+  useEffect(() => {
+    if (pinnedPositions.length > 0) {
+      nvlRef.current?.setNodePositions(pinnedPositions, true)
+    }
+  }, [pinnedPositions])
   const nvlRelationships = useMemo(
-    () => Array.from(relationships.values(), (rel) => toNvlRelationship(rel, filters)),
-    [filters, relationships],
+    () => Array.from(visibleRelationships.values(), (rel) => toNvlRelationship(rel, filters)),
+    [filters, visibleRelationships],
   )
   const nvlCallbacks = useMemo<ExternalCallbacks>(
     () => ({
@@ -176,11 +234,21 @@ export function GraphCanvas({
         onZoom={handleZoom}
         onClear={handleClear}
       />
+      {nodes.size > 0 && (
+        <GraphLayerBar
+          displayOptions={displayOptions}
+          onDisplayOptionsChange={onDisplayOptionsChange}
+          effectiveLayout={effectiveLayout}
+          pathogenCount={pathogenCount}
+          counts={layerCounts}
+        />
+      )}
       {nodes.size > 0 && <GraphLegend filters={filters} />}
       <GraphNotices
         layout={layout}
-        nodeCount={nodes.size}
+        nodeCount={visibleNodes.size}
         isHierarchicalLimited={isHierarchicalLimited}
+        isPinningPaused={isAutoUnpinned}
         useWebGL={useWebGL}
         initializationError={initializationError}
         onDismissInitializationError={() => setInitializationError(null)}

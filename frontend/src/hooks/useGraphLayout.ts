@@ -24,12 +24,19 @@ const EMPTY_LAYOUT_OPTIONS: LayoutOptions = Object.freeze({})
  * (1x). Only graphs above {@link CANVAS_NODE_LIMIT} that are zoomed in beyond 1x use
  * `'webgl'`. Switching renderers does not reset node positions (`retainPositions = true`);
  * layout is left untouched.
+ *
+ * When `groupByGeneFamily` is on, `forceDirected` receives `{ clustering: { clusterBy } }` and
+ * `hierarchical` receives `{ direction: 'right', packing: 'bin', clusterBy }`; `circular` never
+ * clusters. `clusterSourceNodes` supplies the gene families (defaults to `nodes`); pass the
+ * unprojected graph so toggling display layers does not change `clusterBy` identity and re-run
+ * the layout.
  */
 export function useGraphLayout(
   nodes: ReadonlyMap<string, GraphNode>,
   layout: LayoutMode,
   groupByGeneFamily: boolean,
   zoom = 1,
+  clusterSourceNodes: ReadonlyMap<string, GraphNode> = nodes,
 ) {
   const renderer: Renderer =
     nodes.size <= CANVAS_NODE_LIMIT ? 'canvas' : zoom <= WEBGL_ZOOM_THRESHOLD ? 'canvas' : 'webgl'
@@ -40,7 +47,7 @@ export function useGraphLayout(
   const geneFamilyByNodeId = useMemo(() => {
     const families = new Map<string, string>()
 
-    for (const node of nodes.values()) {
+    for (const node of clusterSourceNodes.values()) {
       const geneFamily = node.properties.geneFamily
       if (
         node.label === 'ResistanceGene' &&
@@ -52,7 +59,7 @@ export function useGraphLayout(
     }
 
     return families
-  }, [nodes])
+  }, [clusterSourceNodes])
 
   const clusterBy = useCallback(
     (nodeId: string) => geneFamilyByNodeId.get(nodeId),
@@ -61,6 +68,12 @@ export function useGraphLayout(
   const activeClusterBy = groupByGeneFamily ? clusterBy : null
 
   const layoutOptions = useMemo<LayoutOptions>(() => {
+    if (effectiveLayout === 'forceDirected') {
+      return activeClusterBy === null
+        ? EMPTY_LAYOUT_OPTIONS
+        : { clustering: { clusterBy: activeClusterBy } }
+    }
+
     if (effectiveLayout !== 'hierarchical') {
       return EMPTY_LAYOUT_OPTIONS
     }
