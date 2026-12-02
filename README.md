@@ -138,11 +138,6 @@ python3 etl/build_relate_db.py
 cd frontend && npm run build:mcp
 ```
 
-```sh
-python3 etl/build_relate_db.py
-cd frontend && npm run build:mcp
-```
-
 The first command creates `etl/output/amr.rl`; the second creates `frontend/dist-mcp/mcp-widget.html`. Run `python3 etl/build_relate_db.py --help` for input, output, batch-size, and overwrite options. The builder refuses to overwrite an existing database unless `--force` is supplied. **`amr.rl` must be rebuilt after seed changes**, for example with `python3 etl/build_relate_db.py --force`.
 
 Both `etl/output/amr.rl` and `frontend/dist-mcp/` stay untracked; do not commit either generated asset. The widget build needs no CARD downloads and does not embed the seed.
