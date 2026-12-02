@@ -3,6 +3,7 @@
 The Cypher in this module is a deliberate hand-mirror of:
 - ``frontend/src/db/queries.ts`` (search and direct/gene-hub neighborhoods)
 - ``frontend/src/db/browseQueries.ts`` (strict resistance pathways)
+- ``frontend/src/db/pathogenQueries.ts`` (pathogen focus and multi-pathogen comparison)
 - ``frontend/src/db/filters.ts`` (active prevalence and plasmid semantics)
 - ``frontend/src/db/queryLimits.ts`` (browser budget concepts only)
 
@@ -17,8 +18,10 @@ public names below are re-exported for existing callers and tests.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
+
+from mcp.server.mcpserver.exceptions import ToolError
 
 from cypher_guard import (
     READONLY_ROW_CAP,
@@ -31,6 +34,7 @@ from cypher_guard import (
 )
 from formatting import (
     PREVALENCE_CAVEAT,
+    compare_markdown as _compare_markdown,
     gene_link as _gene_link,
     neighborhood_markdown as _neighborhood_markdown,
     pathway_markdown as _pathway_markdown,
@@ -43,7 +47,12 @@ from query_builders import (
     PATHWAY_MATCH,
     PATHWAY_ORDER,
     direct_neighborhood_query as _direct_neighborhood_query,
+    gene_drug_classes_query as _gene_drug_classes_query,
     gene_hub_neighborhood_query as _gene_hub_neighborhood_query,
+    gene_mechanisms_query as _gene_mechanisms_query,
+    pathogen_bridges_query as _pathogen_bridges_query,
+    pathogen_lookup_query as _pathogen_lookup_query,
+    pathogen_top_genes_query as _pathogen_top_genes_query,
 )
 from query_filters import (
     DEFAULT_QUERY_FILTERS,
@@ -58,6 +67,8 @@ from wire import (
 
 
 SEARCH_RANKING_POOL = 2000
+MAX_COMPARED_PATHOGENS = 6
+MAX_GENES_PER_PATHOGEN = 50
 
 
 def search_amr_entities(
@@ -191,6 +202,143 @@ def get_resistance_pathway(
     )
 
 
+def compare_pathogens_graph(
+    connection: Any,
+    pathogens: Sequence[str],
+    plasmid_only: bool = False,
+    limit_per_pathogen: int = 20,
+    filters: Mapping[str, Any] | None = None,
+    *,
+    priorityOnly: bool | None = None,
+    minPrevalence: float | None = None,
+    includeStrictVariants: bool | None = None,
+) -> QueryResult:
+    """Compare 1-6 pathogens by their top HARBORS genes and shared bridges.
+
+    Each selector (exact ID, exact case-insensitive name, else best name
+    match) resolves to one pathogen that is always kept in the graph. Each
+    pathogen contributes its top ``limit_per_pathogen`` genes by active
+    prevalence; every HARBORS edge from another selected pathogen to a returned
+    gene is then added, and drug classes and mechanisms are attached only after
+    the genes are limited.
+    """
+    selectors = _selectors(pathogens)
+    params = _filters(filters, priorityOnly, minPrevalence, includeStrictVariants)
+    if not isinstance(plasmid_only, bool):
+        raise ValueError("plasmid_only must be a boolean")
+    if (
+        isinstance(limit_per_pathogen, bool)
+        or not isinstance(limit_per_pathogen, int)
+        or not 1 <= limit_per_pathogen <= MAX_GENES_PER_PATHOGEN
+    ):
+        raise ValueError(
+            f"limit_per_pathogen must be an integer from 1 to {MAX_GENES_PER_PATHOGEN}"
+        )
+
+    elapsed_ms = 0.0
+    resolved: list[Any] = []
+    for selector in selectors:
+        execution = _execute_readonly(
+            connection, _pathogen_lookup_query(), {**params, "selector": selector}
+        )
+        elapsed_ms += execution.elapsed_ms
+        if not execution.rows:
+            raise ToolError(
+                f"Unknown pathogen {selector!r}. Use search_amr_graph to find a "
+                "valid pathogen name or ID, or change the selector."
+            )
+        pathogen = execution.rows[0]["p"]
+        if all(_prop(pathogen, "id") != _prop(known, "id") for known in resolved):
+            resolved.append(pathogen)
+    pathogen_ids = [_prop(pathogen, "id") for pathogen in resolved]
+
+    # Fetch one extra row per pathogen so truncation is exact, not a guess.
+    harbors_rows: dict[tuple[str, str], Any] = {}
+    gene_ids: list[str] = []
+    truncated = False
+    for pathogen_id in pathogen_ids:
+        execution = _execute_readonly(
+            connection,
+            _pathogen_top_genes_query(plasmid_only),
+            {**params, "pathogenId": pathogen_id, "limit": limit_per_pathogen + 1},
+        )
+        elapsed_ms += execution.elapsed_ms
+        rows = execution.rows
+        if len(rows) > limit_per_pathogen:
+            truncated = True
+            rows = rows[:limit_per_pathogen]
+        for row in rows:
+            gene_id = _prop(row["g"], "id")
+            harbors_rows[(pathogen_id, gene_id)] = row
+            if gene_id not in gene_ids:
+                gene_ids.append(gene_id)
+
+    drug_classes: dict[str, list[str]] = {}
+    attachments: list[Any] = []
+    if gene_ids:
+        if len(pathogen_ids) > 1:
+            execution = _execute_readonly(
+                connection,
+                _pathogen_bridges_query(plasmid_only),
+                {**params, "pathogenIds": pathogen_ids, "geneIds": gene_ids},
+            )
+            elapsed_ms += execution.elapsed_ms
+            truncated = truncated or execution.truncated
+            for row in execution.rows:
+                key = (_prop(row["p"], "id"), _prop(row["g"], "id"))
+                harbors_rows.setdefault(key, row)
+        for query in (_gene_drug_classes_query(), _gene_mechanisms_query()):
+            execution = _execute_readonly(connection, query, {"geneIds": gene_ids})
+            elapsed_ms += execution.elapsed_ms
+            truncated = truncated or execution.truncated
+            attachments.extend(execution.rows)
+        for row in attachments:
+            if "d" in row:
+                drug_classes.setdefault(_prop(row["g"], "id"), []).append(
+                    _prop(row["d"], "name")
+                )
+
+    graph = to_graph_data(
+        [{"p": pathogen} for pathogen in resolved]
+        + list(harbors_rows.values())
+        + attachments
+    )
+    return QueryResult(
+        markdown=_compare_markdown(
+            resolved,
+            list(harbors_rows.values()),
+            drug_classes,
+            params,
+            plasmid_only=plasmid_only,
+            limit_per_pathogen=limit_per_pathogen,
+            truncated=truncated,
+        ),
+        graph=graph,
+        truncated=truncated,
+        elapsed_ms=elapsed_ms,
+    )
+
+
+def _selectors(pathogens: Sequence[str]) -> list[str]:
+    if isinstance(pathogens, (str, bytes)) or not isinstance(pathogens, Sequence):
+        raise ValueError("pathogens must be a list of pathogen names or IDs")
+    selectors = []
+    for value in pathogens:
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("pathogens must contain only non-empty names or IDs")
+        selectors.append(value.strip())
+    if not selectors:
+        raise ValueError(
+            "Supply 1 to 6 pathogens. Use search_amr_graph to find valid names or IDs."
+        )
+    if len(selectors) > MAX_COMPARED_PATHOGENS:
+        raise ValueError(
+            f"At most {MAX_COMPARED_PATHOGENS} pathogens can be compared; "
+            f"received {len(selectors)}."
+        )
+    return selectors
+
+
 def expand_node_neighbors(
     connection: Any,
     node_id: str,
@@ -242,6 +390,7 @@ __all__ = [
     "Execution",
     "QueryResult",
     "ReadOnlyQueryError",
+    "compare_pathogens_graph",
     "connect_readonly",
     "expand_node_neighbors",
     "get_node_details",

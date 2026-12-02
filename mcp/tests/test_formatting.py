@@ -107,3 +107,41 @@ def test_filter_summary_includes_optional_plasmid_flag():
         == "priorityOnly=false, minPrevalence=0, "
         "includeStrictVariants=true, plasmidOnly=true"
     )
+
+
+def test_compare_markdown_shared_table_and_plasmid_highlight():
+    def pathogen(identifier, name, priority=True):
+        return {"properties": {"id": identifier, "name": name, "isPriority": priority}}
+
+    def harbors(pct, plasmid):
+        return {"properties": {"perfectPct": pct, "perfectPlasmidPct": plasmid}}
+
+    a, b = pathogen("p_a", "Alpha"), pathogen("p_b", "Beta", False)
+    gene = gene_node()["properties"]
+    gene = {"properties": gene}
+    rows = [
+        {"p": a, "h": harbors(5.0, 1.5), "g": gene},
+        {"p": b, "h": harbors(2.0, 0.0), "g": gene},
+    ]
+    text = formatting.compare_markdown(
+        [a, b],
+        rows,
+        {"gene_aro3002312": ["carbapenem"]},
+        {"priorityOnly": True, "minPrevalence": 0.25, "includeStrictVariants": False},
+    )
+    shared = text.split("## Shared Resistance Genes")[1].split("\n## ")[0]
+    assert "[KPC-2](https://card.mcmaster.ca/aro/3002312)" in shared
+    assert "carbapenem" in shared
+    assert "2 of 2" in shared
+    assert "**Yes** (Alpha)" in shared
+    assert "## Alpha (priority pathogen)" in text
+    assert "## Beta\n" in text
+    assert formatting.PREVALENCE_CAVEAT in text
+
+    single = formatting.compare_markdown(
+        [a],
+        rows[:1],
+        {},
+        {"priorityOnly": True, "minPrevalence": 0.25, "includeStrictVariants": False},
+    )
+    assert "Shared Resistance Genes" not in single

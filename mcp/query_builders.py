@@ -68,3 +68,82 @@ def gene_hub_neighborhood_query(label: str) -> str:
         LIMIT $limit
         RETURN n, r, m
     """
+
+
+def pathogen_lookup_query() -> str:
+    """Cypher resolving one selector to the best-matching pathogen.
+
+    Exact ID wins, then an exact case-insensitive name, then a name substring;
+    ties prefer priority pathogens and then alphabetical order.
+    """
+    return """
+        MATCH (p:Pathogen)
+        WHERE p.id = $selector
+           OR toLower(p.name) CONTAINS toLower($selector)
+        RETURN p
+        ORDER BY CASE WHEN p.id = $selector THEN 0
+                      WHEN toLower(p.name) = toLower($selector) THEN 1
+                      ELSE 2 END ASC,
+                 CASE WHEN p.isPriority = true THEN 0 ELSE 1 END ASC,
+                 p.name ASC,
+                 p.id ASC
+        LIMIT 1
+    """
+
+
+def _harbors_filter(plasmid_only: bool) -> str:
+    active = ACTIVE_PREVALENCE.format(rel="h")
+    active_plasmid = ACTIVE_PLASMID_PREVALENCE.format(rel="h")
+    plasmid_clause = f"AND ({active_plasmid}) > 0" if plasmid_only else ""
+    return (
+        "($priorityOnly = false OR p.isPriority = true) "
+        f"AND ({active}) >= $minPrevalence {plasmid_clause}"
+    )
+
+
+def pathogen_top_genes_query(plasmid_only: bool) -> str:
+    """Cypher for one pathogen's top-ranked HARBORS genes (mirrors US-002 focus)."""
+    active = ACTIVE_PREVALENCE.format(rel="h")
+    return f"""
+        MATCH (p:Pathogen {{id: $pathogenId}})-[h:HARBORS]->(g:ResistanceGene)
+        WHERE {_harbors_filter(plasmid_only)}
+        WITH p, h, g
+        ORDER BY ({active}) DESC, g.name ASC, g.id ASC
+        LIMIT $limit
+        RETURN p, h, g
+    """
+
+
+def pathogen_bridges_query(plasmid_only: bool) -> str:
+    """Cypher for every HARBORS edge from a selected pathogen to a returned gene.
+
+    Guarantees shared genes show all bridges among the compared pathogens even
+    when the gene ranks far lower for one of them.
+    """
+    return f"""
+        MATCH (p:Pathogen)-[h:HARBORS]->(g:ResistanceGene)
+        WHERE p.id IN $pathogenIds AND g.id IN $geneIds
+          AND {_harbors_filter(plasmid_only)}
+        RETURN p, h, g
+        ORDER BY p.name ASC, g.name ASC, g.id ASC
+    """
+
+
+def gene_drug_classes_query() -> str:
+    """Cypher attaching drug classes to already-limited genes."""
+    return """
+        MATCH (g:ResistanceGene)-[c:CONFERS_RESISTANCE_TO]->(d:DrugClass)
+        WHERE g.id IN $geneIds
+        RETURN g, c, d
+        ORDER BY g.name ASC, d.name ASC
+    """
+
+
+def gene_mechanisms_query() -> str:
+    """Cypher attaching mechanisms to already-limited genes."""
+    return """
+        MATCH (g:ResistanceGene)-[u:USES_MECHANISM]->(m:Mechanism)
+        WHERE g.id IN $geneIds
+        RETURN g, u, m
+        ORDER BY g.name ASC, m.name ASC
+    """

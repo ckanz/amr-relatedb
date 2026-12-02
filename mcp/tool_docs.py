@@ -33,6 +33,17 @@ PATHWAY_DESCRIPTION = (
     "(maximum 100). "
     + _FILTER_DOCUMENTATION
 )
+COMPARE_DESCRIPTION = (
+    "Visualize and compare 1 to 6 pathogens (names match case-insensitively, IDs "
+    "exactly) as a pinned, pathogen-centric graph: each pathogen's top resistance "
+    "genes by active prevalence, every HARBORS bridge among the selected pathogens "
+    "so shared genes (for example KPC-2 or OXA-48) connect them, and the drug "
+    "classes and mechanisms of those genes. Markdown lists the Shared Resistance "
+    "Genes (highlighting plasmid-borne jumpers) then per-pathogen summaries. "
+    "plasmidOnly defaults to false and limitPerPathogen defaults to 20 (1 to 50). "
+    "Use search_amr_graph to discover valid pathogens. "
+    + _FILTER_DOCUMENTATION
+)
 SEARCH_DESCRIPTION = (
     "Search AMR pathogens, resistance genes, drug classes, and mechanisms by "
     "case-insensitive name or exact ID. Returns a Markdown entity table without a "

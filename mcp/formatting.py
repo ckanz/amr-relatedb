@@ -112,6 +112,157 @@ def pathway_markdown(
     return "\n".join(lines)
 
 
+def _active_value(harbors: Any, filters: Mapping[str, Any], suffix: str) -> Any:
+    prefix = "strictVariant" if filters["includeStrictVariants"] else "perfect"
+    return prop(harbors, f"{prefix}{suffix}")
+
+
+def _is_plasmid_borne(harbors: Any, filters: Mapping[str, Any]) -> bool:
+    value = _active_value(harbors, filters, "PlasmidPct")
+    return value is not None and value > 0
+
+
+def compare_markdown(
+    pathogens: list[Any],
+    harbors_rows: list[Any],
+    drug_classes: Mapping[str, list[str]],
+    filters: Mapping[str, Any],
+    *,
+    plasmid_only: bool = False,
+    limit_per_pathogen: int = 20,
+    truncated: bool = False,
+) -> str:
+    """Render a pathogen comparison: shared genes table, then per-pathogen summaries.
+
+    ``harbors_rows`` hold ``p``/``h``/``g`` entities (one row per HARBORS edge);
+    ``drug_classes`` maps gene IDs to drug-class names. The Shared Resistance
+    Genes table appears only when two or more pathogens are compared.
+    """
+    names = [md(prop(pathogen, "name")) for pathogen in pathogens]
+    heading = "Pathogen comparison: " + " vs. ".join(f"**{name}**" for name in names)
+    if len(pathogens) == 1:
+        heading = f"Pathogen focus: **{names[0]}**"
+    selectors = ", ".join(f"pathogen={prop(pathogen, 'id')}" for pathogen in pathogens)
+    lines = [
+        heading,
+        "",
+        f"Filters applied: {filter_summary(filters, plasmid_only)}; selectors: {selectors}.",
+        f"Up to {limit_per_pathogen} top resistance gene(s) per pathogen, plus every "
+        "HARBORS bridge among the selected pathogens.",
+        "",
+    ]
+
+    by_pathogen: dict[str, list[tuple[Any, Any]]] = {
+        prop(pathogen, "id"): [] for pathogen in pathogens
+    }
+    by_gene: dict[str, dict[str, Any]] = {}
+    for row in harbors_rows:
+        pathogen_id, gene = prop(row["p"], "id"), row["g"]
+        by_pathogen.setdefault(pathogen_id, []).append((gene, row["h"]))
+        entry = by_gene.setdefault(prop(gene, "id"), {"gene": gene, "edges": {}})
+        entry["edges"][pathogen_id] = row["h"]
+
+    def prevalence_key(item: tuple[Any, Any]) -> tuple[float, str, str]:
+        gene, harbors = item
+        value = _active_value(harbors, filters, "Pct")
+        return (-(value if value is not None else -1), md(prop(gene, "name")), md(prop(gene, "id")))
+
+    pathogen_names = {
+        prop(pathogen, "id"): md(prop(pathogen, "name")) for pathogen in pathogens
+    }
+
+    def drugs_for(gene: Any) -> str:
+        return ", ".join(md(name) for name in drug_classes.get(prop(gene, "id"), [])) or "—"
+
+    if len(pathogens) >= 2:
+        shared = [
+            entry for entry in by_gene.values() if len(entry["edges"]) >= 2
+        ]
+        lines.extend(["## Shared Resistance Genes", ""])
+        if not shared:
+            lines.append(
+                "No resistance gene is shared by two or more of the selected "
+                "pathogens under the current filters."
+            )
+        else:
+            shared.sort(
+                key=lambda entry: (
+                    -len(entry["edges"]),
+                    md(prop(entry["gene"], "name")),
+                    md(prop(entry["gene"], "id")),
+                )
+            )
+            lines.extend(
+                [
+                    "| Gene | Drug classes | Pathogens | Active prevalence by pathogen | Plasmid-borne |",
+                    "| --- | --- | ---: | --- | --- |",
+                ]
+            )
+            for entry in shared:
+                edges = entry["edges"]
+                ordered = [pid for pid in pathogen_names if pid in edges]
+                prevalence = "; ".join(
+                    f"{pathogen_names[pid]}: "
+                    f"{percentage(_active_value(edges[pid], filters, 'Pct'))}"
+                    for pid in ordered
+                )
+                jumpers = [
+                    pathogen_names[pid]
+                    for pid in ordered
+                    if _is_plasmid_borne(edges[pid], filters)
+                ]
+                plasmid = "**Yes** (" + ", ".join(jumpers) + ")" if jumpers else "No"
+                lines.append(
+                    f"| {gene_link(entry['gene'])} | {drugs_for(entry['gene'])} | "
+                    f"{len(edges)} of {len(pathogens)} | {prevalence} | {plasmid} |"
+                )
+        lines.append("")
+
+    prefix = "strictVariant" if filters["includeStrictVariants"] else "perfect"
+    for pathogen in pathogens:
+        pathogen_id = prop(pathogen, "id")
+        entries = sorted(by_pathogen.get(pathogen_id, []), key=prevalence_key)
+        priority = " (priority pathogen)" if prop(pathogen, "isPriority") else ""
+        lines.extend([f"## {pathogen_names[pathogen_id]}{priority}", ""])
+        if not entries:
+            lines.extend(
+                [
+                    "No resistance genes matched the current filters.",
+                    "",
+                ]
+            )
+            continue
+        plasmid_count = sum(1 for _, edge in entries if _is_plasmid_borne(edge, filters))
+        lines.extend(
+            [
+                f"{len(entries)} resistance gene(s) shown; {plasmid_count} plasmid-borne.",
+                "",
+                "| Gene | Drug classes | Active prevalence | Plasmid % | Chromosome % | Source |",
+                "| --- | --- | ---: | ---: | ---: | --- |",
+            ]
+        )
+        for gene, edge in entries:
+            lines.append(
+                f"| {gene_link(gene)} | {drugs_for(gene)} | "
+                f"{percentage(prop(edge, f'{prefix}Pct'))} | "
+                f"{percentage(prop(edge, f'{prefix}PlasmidPct'))} | "
+                f"{percentage(prop(edge, f'{prefix}ChromosomePct'))} | "
+                f"{md(prop(edge, f'{prefix}Source'))} |"
+            )
+        lines.append("")
+
+    if truncated:
+        lines.extend(
+            [
+                "At least one pathogen had more matching genes than the per-pathogen "
+                "limit; the result may be truncated.",
+                "",
+            ]
+        )
+    lines.append(PREVALENCE_CAVEAT)
+    return "\n".join(lines)
+
+
 def neighborhood_markdown(
     graph: dict[str, list[dict[str, Any]]],
     node_id: str,
@@ -232,5 +383,6 @@ _markdown_json_value = markdown_json_value
 _filter_summary = filter_summary
 _pathway_markdown = pathway_markdown
 _neighborhood_markdown = neighborhood_markdown
+_compare_markdown = compare_markdown
 _with_gene_citations = with_gene_citations
 _search_markdown = search_markdown

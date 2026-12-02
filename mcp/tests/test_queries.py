@@ -1,6 +1,7 @@
 from dataclasses import asdict
 
 import pytest
+from mcp.server.mcpserver.exceptions import ToolError
 
 import queries
 
@@ -448,3 +449,98 @@ def test_query_result_contract(readonly_connection):
     assert all(
         rel["from"] in node_ids and rel["to"] in node_ids for rel in result.graph["rels"]
     )
+
+
+def test_compare_single_pathogen_focus_attaches_drugs_and_mechanisms(readonly_connection):
+    result = queries.compare_pathogens_graph(readonly_connection, ["klebsiella"])
+    assert rel_ids(result) == {
+        f"{KLEBSIELLA}|HARBORS|{KPC}",
+        f"{KPC}|CONFERS_RESISTANCE_TO|{CARBAPENEM}",
+        f"{KPC}|CONFERS_RESISTANCE_TO|drug_cephalosporin",
+        f"{KPC}|CONFERS_RESISTANCE_TO|drug_monobactam",
+        f"{KPC}|USES_MECHANISM|mech_antibiotic_inactivation",
+    }
+    assert "Shared Resistance Genes" not in result.markdown
+    assert "Pathogen focus: **Klebsiella pneumoniae**" in result.markdown
+    assert "https://card.mcmaster.ca/aro/3002312" in result.markdown
+    assert result.truncated is False
+
+
+def test_compare_two_pathogens_shares_kpc_with_plasmid_highlight(readonly_connection):
+    result = queries.compare_pathogens_graph(
+        readonly_connection,
+        ["Klebsiella Pneumoniae", ECOLI],
+        includeStrictVariants=True,
+        minPrevalence=0,
+    )
+    assert {f"{KLEBSIELLA}|HARBORS|{KPC}", f"{ECOLI}|HARBORS|{KPC}"} <= rel_ids(result)
+    assert f"{ECOLI}|HARBORS|{OXA}" in rel_ids(result)
+    shared = result.markdown.split("## Shared Resistance Genes")[1].split("\n## ")[0]
+    assert "[KPC-2](https://card.mcmaster.ca/aro/3002312)" in shared
+    assert "OXA-48" not in shared
+    assert "**Yes** (Klebsiella pneumoniae)" in shared
+    assert "## Klebsiella pneumoniae" in result.markdown
+    assert "## Escherichia coli" in result.markdown
+
+
+def test_compare_keeps_cross_pathogen_bridges_beyond_the_per_pathogen_limit(
+    readonly_connection,
+):
+    result = queries.compare_pathogens_graph(
+        readonly_connection,
+        [CITROBACTER, ECOLI],
+        limit_per_pathogen=1,
+        priorityOnly=False,
+        includeStrictVariants=True,
+        minPrevalence=0,
+    )
+    # OXA-48 is Citrobacter's top gene but E. coli's second; the bridge stays.
+    assert {
+        f"{CITROBACTER}|HARBORS|{OXA}",
+        f"{ECOLI}|HARBORS|{OXA}",
+        f"{ECOLI}|HARBORS|{KPC}",
+    } <= rel_ids(result)
+    assert result.truncated is True
+    shared = result.markdown.split("## Shared Resistance Genes")[1].split("\n## ")[0]
+    assert "OXA-48" in shared
+
+
+def test_compare_plasmid_only_and_zero_match_pathogen_is_retained(readonly_connection):
+    result = queries.compare_pathogens_graph(
+        readonly_connection,
+        [KLEBSIELLA, CITROBACTER],
+        plasmid_only=True,
+        priorityOnly=False,
+        minPrevalence=0,
+    )
+    assert f"{KLEBSIELLA}|HARBORS|{KPC}" in rel_ids(result)
+    assert f"{CITROBACTER}|HARBORS|{OXA}" not in rel_ids(result)
+    assert CITROBACTER in {node["id"] for node in result.graph["nodes"]}
+    assert "plasmidOnly=true" in result.markdown
+    assert "No resistance genes matched" in result.markdown
+    assert "No resistance gene is shared" in result.markdown
+
+
+def test_compare_resolves_exact_id_and_dedupes(readonly_connection):
+    result = queries.compare_pathogens_graph(
+        readonly_connection, [ECOLI, "ESCHERICHIA COLI", " escherichia "]
+    )
+    pathogens = [n["id"] for n in result.graph["nodes"] if n["label"] == "Pathogen"]
+    assert pathogens == [ECOLI]
+    assert "Shared Resistance Genes" not in result.markdown
+
+
+def test_compare_rejects_unknown_empty_and_too_many_pathogens(readonly_connection):
+    with pytest.raises(ToolError, match="search_amr_graph"):
+        queries.compare_pathogens_graph(readonly_connection, [KLEBSIELLA, "Nope"])
+    with pytest.raises(ValueError, match="1 to 6"):
+        queries.compare_pathogens_graph(readonly_connection, [])
+    with pytest.raises(ValueError, match="At most 6"):
+        queries.compare_pathogens_graph(readonly_connection, [f"p{i}" for i in range(7)])
+    with pytest.raises(ValueError, match="non-empty"):
+        queries.compare_pathogens_graph(readonly_connection, ["  "])
+    for bad in (0, 51, True):
+        with pytest.raises(ValueError, match="limit_per_pathogen"):
+            queries.compare_pathogens_graph(
+                readonly_connection, [KLEBSIELLA], limit_per_pathogen=bad
+            )

@@ -12,6 +12,13 @@ import server
 
 KPC = "gene_aro3002312"
 WIDGET_URI = "ui://amr-graph-explorer/widget.html"
+DISPLAY_OPTIONS = {
+    "showDrugClasses": True,
+    "showMechanisms": False,
+    "plasmidOnly": False,
+    "pinPathogens": True,
+    "groupByGeneFamily": False,
+}
 
 
 @pytest.fixture
@@ -62,6 +69,7 @@ async def test_tool_list_metadata_and_widget_resource(db_path):
         tools = {tool.name: tool for tool in (await session.list_tools()).tools}
         assert set(tools) == {
             "visualize_resistance_pathway",
+            "compare_pathogens",
             "search_amr_graph",
             "query_amr_cypher",
             "expand_node",
@@ -75,8 +83,11 @@ async def test_tool_list_metadata_and_widget_resource(db_path):
         assert "_meta" not in tools["search_amr_graph"].model_dump(
             by_alias=True, exclude_none=True
         )
+        compare_meta = tools["compare_pathogens"].model_dump(by_alias=True)["_meta"]
+        assert compare_meta["ui"]["resourceUri"] == WIDGET_URI
         for name in (
             "visualize_resistance_pathway",
+            "compare_pathogens",
             "search_amr_graph",
             "query_amr_cypher",
         ):
@@ -125,6 +136,77 @@ async def test_visualize_pathway_returns_citations_and_widget_graph(db_path):
             "plasmidOnly": False,
             "limit": 40,
         }
+        assert structured["layout"] == "forceDirected"
+        assert structured["displayOptions"] == DISPLAY_OPTIONS
+
+        hierarchical = await session.call_tool(
+            "visualize_resistance_pathway",
+            {
+                "pathogen": "klebsiella",
+                "drugClass": "carbapenem",
+                "plasmidOnly": True,
+            },
+        )
+        assert hierarchical.structured_content["layout"] == "hierarchical"
+        assert hierarchical.structured_content["displayOptions"] == {
+            **DISPLAY_OPTIONS,
+            "plasmidOnly": True,
+        }
+
+
+@pytest.mark.anyio
+async def test_compare_pathogens_returns_widget_graph_and_layout_hints(db_path):
+    async with connected_session(db_path) as session:
+        result = await session.call_tool(
+            "compare_pathogens",
+            {
+                "pathogens": ["Klebsiella pneumoniae", "escherichia coli"],
+                "includeStrictVariants": True,
+                "minPrevalence": 0,
+            },
+        )
+        assert result.is_error is False
+        assert "Shared Resistance Genes" in text_of(result)
+        assert "https://card.mcmaster.ca/aro/3002312" in text_of(result)
+        structured = result.structured_content
+        assert set(structured) >= {
+            "graph",
+            "nodeDetails",
+            "prevalence",
+            "filters",
+            "truncated",
+            "layout",
+            "displayOptions",
+        }
+        assert structured["layout"] == "forceDirected"
+        assert structured["displayOptions"] == DISPLAY_OPTIONS
+        assert structured["filters"]["includeStrictVariants"] is True
+        assert_graph_contract(structured["graph"])
+        rel_ids = {rel["id"] for rel in structured["graph"]["rels"]}
+        assert f"path_klebsiella_pneumoniae|HARBORS|{KPC}" in rel_ids
+        assert f"path_escherichia_coli|HARBORS|{KPC}" in rel_ids
+        assert structured["nodeDetails"]["path_escherichia_coli"]["node"]["id"]
+
+        single = await session.call_tool(
+            "compare_pathogens", {"pathogens": ["klebsiella"], "plasmidOnly": True}
+        )
+        assert single.structured_content["displayOptions"]["plasmidOnly"] is True
+        assert single.structured_content["layout"] == "forceDirected"
+
+
+@pytest.mark.anyio
+async def test_compare_pathogens_rejects_bad_selectors(db_path):
+    async with connected_session(db_path) as session:
+        unknown = await session.call_tool(
+            "compare_pathogens", {"pathogens": ["klebsiella", "not-a-pathogen"]}
+        )
+        assert unknown.is_error is True
+        assert "search_amr_graph" in text_of(unknown)
+        for pathogens in ([], [f"p{i}" for i in range(7)], ["  "]):
+            result = await session.call_tool(
+                "compare_pathogens", {"pathogens": pathogens}
+            )
+            assert result.is_error is True
 
 
 @pytest.mark.anyio

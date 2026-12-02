@@ -18,6 +18,7 @@ import queries
 import snapshots
 import tool_docs
 from tool_docs import (
+    COMPARE_DESCRIPTION as _COMPARE_DESCRIPTION,
     CYPHER_DESCRIPTION as _CYPHER_DESCRIPTION,
     DEFAULT_DB_PATH,
     DEFAULT_WIDGET_PATH,
@@ -32,6 +33,19 @@ from tool_docs import (
 
 
 PathwayLimit = Annotated[int, Field(ge=0, le=100)]
+GenesPerPathogenLimit = Annotated[int, Field(ge=1, le=50)]
+PathogenSelectors = Annotated[list[str], Field(min_length=1, max_length=6)]
+
+
+def _display_options(plasmid_only: bool) -> dict[str, bool]:
+    """Anti-hairball layer defaults handed to the widget as ``displayOptions``."""
+    return {
+        "showDrugClasses": True,
+        "showMechanisms": False,
+        "plasmidOnly": plasmid_only,
+        "pinPathogens": True,
+        "groupByGeneFamily": False,
+    }
 
 
 def _require_selector(value: str | None, name: str) -> str | None:
@@ -58,6 +72,9 @@ def _graph_result(
     connection: Any,
     result: queries.QueryResult,
     filters: dict[str, Any],
+    *,
+    layout: str | None = None,
+    display_options: dict[str, bool] | None = None,
 ) -> CallToolResult:
     node_details, prevalence = snapshots.inspector_snapshots(
         connection, result.graph, filters
@@ -71,6 +88,11 @@ def _graph_result(
         "truncated": result.truncated,
         "elapsedMs": result.elapsed_ms,
     }
+    # Optional widget hints are top-level so every existing key stays unchanged.
+    if layout is not None:
+        structured["layout"] = layout
+    if display_options is not None:
+        structured["displayOptions"] = display_options
     return _text_result(
         formatting.with_gene_citations(result.markdown, result.graph), structured
     )
@@ -169,11 +191,66 @@ def create_server(
                     "plasmidOnly": plasmidOnly,
                     "limit": limit,
                 },
+                layout=(
+                    "hierarchical"
+                    if pathogen is not None and drugClass is not None
+                    else "forceDirected"
+                ),
+                display_options=_display_options(plasmidOnly),
             )
         except ToolError:
             raise
         except Exception as exc:
             raise _tool_failure("Could not visualize the resistance pathway", exc) from exc
+
+    @server.tool(
+        meta={"ui": {"resourceUri": WIDGET_URI}},
+        description=_COMPARE_DESCRIPTION,
+        structured_output=False,
+    )
+    async def compare_pathogens(
+        pathogens: PathogenSelectors,
+        plasmidOnly: bool = False,
+        limitPerPathogen: GenesPerPathogenLimit = 20,
+        priorityOnly: bool = True,
+        minPrevalence: float = 0.25,
+        includeStrictVariants: bool = False,
+    ) -> CallToolResult:
+        try:
+            selectors = [
+                _require_selector(value, "pathogens entry") for value in pathogens
+            ]
+            if not 1 <= len(selectors) <= 6:
+                raise ToolError(
+                    "Supply 1 to 6 pathogens. Use search_amr_graph to discover "
+                    "valid names and IDs."
+                )
+            result = queries.compare_pathogens_graph(
+                connection,
+                [value for value in selectors if value is not None],
+                plasmid_only=plasmidOnly,
+                limit_per_pathogen=limitPerPathogen,
+                priorityOnly=priorityOnly,
+                minPrevalence=minPrevalence,
+                includeStrictVariants=includeStrictVariants,
+            )
+            return _graph_result(
+                connection,
+                result,
+                {
+                    "priorityOnly": priorityOnly,
+                    "minPrevalence": minPrevalence,
+                    "includeStrictVariants": includeStrictVariants,
+                    "plasmidOnly": plasmidOnly,
+                    "limit": limitPerPathogen,
+                },
+                layout="forceDirected",
+                display_options=_display_options(plasmidOnly),
+            )
+        except ToolError:
+            raise
+        except Exception as exc:
+            raise _tool_failure("Could not compare pathogens", exc) from exc
 
     @server.tool(description=_SEARCH_DESCRIPTION, structured_output=False)
     async def search_amr_graph(
