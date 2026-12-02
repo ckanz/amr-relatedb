@@ -21,9 +21,9 @@ const EMPTY_LAYOUT_OPTIONS: LayoutOptions = Object.freeze({})
  *
  * The renderer stays on `'canvas'` (captions visible) while the graph has at most
  * {@link CANVAS_NODE_LIMIT} nodes or the viewport is at/below {@link WEBGL_ZOOM_THRESHOLD}
- * (1x). Only graphs above {@link CANVAS_NODE_LIMIT} zoomed in beyond 1x use `'webgl'`.
- * Switching renderers does not reset node positions (`retainPositions = true`); layout is
- * left untouched.
+ * (1x). Only graphs above {@link CANVAS_NODE_LIMIT} that are zoomed in beyond 1x use
+ * `'webgl'`. Switching renderers does not reset node positions (`retainPositions = true`);
+ * layout is left untouched.
  */
 export function useGraphLayout(
   nodes: ReadonlyMap<string, GraphNode>,
@@ -32,7 +32,7 @@ export function useGraphLayout(
   zoom = 1,
 ) {
   const renderer: Renderer =
-    nodes.size <= CANVAS_NODE_LIMIT || zoom <= WEBGL_ZOOM_THRESHOLD ? 'canvas' : 'webgl'
+    nodes.size <= CANVAS_NODE_LIMIT ? 'canvas' : zoom <= WEBGL_ZOOM_THRESHOLD ? 'canvas' : 'webgl'
   const useWebGL = renderer === 'webgl'
   const isHierarchicalLimited = layout === 'hierarchical' && nodes.size > HIERARCHICAL_NODE_LIMIT
   const effectiveLayout = isHierarchicalLimited ? 'forceDirected' : layout
