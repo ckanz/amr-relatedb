@@ -8,6 +8,7 @@ import {
   type GraphRel,
   type QueryFilters,
 } from '../types/amr'
+import { NODE_ICONS } from './nodeIcons'
 
 /** Muted pathogen color distinguishing non-priority organisms. */
 export const NON_PRIORITY_PATHOGEN_COLOR = '#EF9A9A'
@@ -80,9 +81,10 @@ export function toHarborsPrevalence(rel: GraphRel): HarborsPrevalence {
 }
 
 /**
- * Maps domain identity and priority metadata to NVL captions, colors, sizes, and selection.
- * Non-compact sizes are role-based (pathogens and drug classes dominate, genes stay small);
- * compact sizes are fixed for Atlas thumbnails. A `pinPosition` pins the node at that position.
+ * Maps domain identity and priority metadata to NVL captions, colors, sizes, icons, and
+ * selection. Non-compact sizes are role-based (pathogens and drug classes dominate, genes stay
+ * small); compact sizes are fixed for Atlas thumbnails. A `pinPosition` pins the node at that
+ * position.
  */
 export function toNvlNode(
   node: GraphNode,
@@ -94,6 +96,7 @@ export function toNvlNode(
   return {
     id: node.id,
     color: isNonPriorityPathogen ? NON_PRIORITY_PATHOGEN_COLOR : LABEL_COLORS[node.label],
+    icon: NODE_ICONS[node.label],
     ...(compact ? {} : { caption: typeof name === 'string' ? name : node.id }),
     size: compact
       ? isNonPriorityPathogen

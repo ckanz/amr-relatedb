@@ -130,8 +130,14 @@ describe('GraphCanvas layouts', () => {
     renderCanvas({ layout })
 
     expect(latestNvlOptions()).toMatchObject({ layout, disableTelemetry: true })
-    expect(latestLayoutOptions()).toEqual({})
-    expect(Object.isFrozen(latestLayoutOptions())).toBe(true)
+    if (layout === 'forceDirected') {
+      // force-directed always carries a `clustering` key (even as undefined) so NVL's
+      // setLayoutOptions always routes through applyClusteringOptions
+      expect(latestLayoutOptions()).toEqual({ clustering: undefined })
+    } else {
+      expect(latestLayoutOptions()).toEqual({})
+      expect(Object.isFrozen(latestLayoutOptions())).toBe(true)
+    }
   })
 
   it('passes hierarchical direction and bin packing', () => {
@@ -450,6 +456,23 @@ describe('GraphCanvas layouts', () => {
     expect(nvlMocks.fit).toHaveBeenCalledWith(['node-1', 'node-2', 'node-3'])
   })
 
+  it('does not refit when the node set is unchanged, so drags track the cursor', () => {
+    nvlMocks.getNodes.mockReturnValue([{ id: 'node-1' }, { id: 'node-2' }])
+    renderCanvas({ layout: 'forceDirected' })
+
+    act(() => latestWrapperProps().nvlCallbacks?.onLayoutDone?.())
+    nvlMocks.fit.mockClear()
+
+    // A drag reheats the force layout, which fires onLayoutDone with the same nodes.
+    act(() => latestWrapperProps().nvlCallbacks?.onLayoutDone?.())
+    expect(nvlMocks.fit).not.toHaveBeenCalled()
+
+    // A real graph change (e.g. expansion) fits again.
+    nvlMocks.getNodes.mockReturnValue([{ id: 'node-1' }, { id: 'node-2' }, { id: 'node-3' }])
+    act(() => latestWrapperProps().nvlCallbacks?.onLayoutDone?.())
+    expect(nvlMocks.fit).toHaveBeenCalledWith(['node-1', 'node-2', 'node-3'])
+  })
+
   it('reports layout item selection without changing the graph', async () => {
     const user = userEvent.setup()
     const onLayoutChange = vi.fn()
@@ -634,30 +657,30 @@ describe('GraphCanvas layouts', () => {
     expect(dismissTruncationNotice).toHaveBeenCalledOnce()
   })
 
-  it('uses canvas at default zoom and switches large graphs to WebGL above 1x without resetting positions', () => {
+  it('uses WebGL at default zoom and switches large graphs to canvas above 1x without resetting positions', () => {
     renderCanvas({ graphState: makeGraphState(makeNodes(1001)) })
 
-    // A large graph at zoom <= 1x still uses the canvas renderer so captions stay visible.
-    expect(latestNvlOptions()).toMatchObject({ renderer: 'canvas' })
+    // A large graph at zoom <= 1x uses the WebGL renderer for performance.
+    expect(latestNvlOptions()).toMatchObject({ renderer: 'webgl' })
 
     const onZoomAndPan = latestWrapperProps().mouseEventCallbacks?.onZoomAndPan
     if (typeof onZoomAndPan !== 'function') {
       throw new Error('Expected onZoomAndPan to be a callback')
     }
 
-    // Zooming beyond 1x switches to WebGL.
+    // Zooming beyond 1x switches to canvas so captions stay visible.
     act(() => onZoomAndPan(2, 0, 0, new WheelEvent('wheel')))
-    expect(latestNvlOptions()).toMatchObject({ renderer: 'webgl' })
-    expect(screen.getByText(/Large-graph mode hides labels/)).toBeDefined()
-
-    // Zooming back to 1x returns to canvas; node positions are retained, not reset.
-    act(() => onZoomAndPan(1, 0, 0, new WheelEvent('wheel')))
     expect(latestNvlOptions()).toMatchObject({ renderer: 'canvas' })
+    expect(screen.queryByText(/Large-graph mode hides labels/)).toBeNull()
+
+    // Zooming back to 1x returns to WebGL; node positions are retained, not reset.
+    act(() => onZoomAndPan(1, 0, 0, new WheelEvent('wheel')))
+    expect(latestNvlOptions()).toMatchObject({ renderer: 'webgl' })
     expect(nvlMocks.restart).not.toHaveBeenCalled()
 
-    // Zooming below 1x keeps canvas.
+    // Zooming below 1x keeps WebGL.
     act(() => onZoomAndPan(0.5, 0, 0, new WheelEvent('wheel')))
-    expect(latestNvlOptions()).toMatchObject({ renderer: 'canvas' })
+    expect(latestNvlOptions()).toMatchObject({ renderer: 'webgl' })
     expect(nvlMocks.restart).not.toHaveBeenCalled()
   })
 
@@ -682,7 +705,7 @@ describe('GraphCanvas layouts', () => {
     if (typeof onZoomAndPan !== 'function') {
       throw new Error('Expected onZoomAndPan to be a callback')
     }
-    act(() => onZoomAndPan(2, 0, 0, new WheelEvent('wheel')))
+    act(() => onZoomAndPan(0.5, 0, 0, new WheelEvent('wheel')))
     expect(latestNvlOptions()).toMatchObject({ renderer: 'webgl' })
 
     act(() =>

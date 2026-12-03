@@ -84,14 +84,19 @@ describe('computePathogenPinMap', () => {
     })
   })
 
-  it('scales the ring radius with node count between 380 and 680', () => {
+  it('grows the ring radius with the square root of the node count', () => {
     const fillers = (count: number) =>
       Array.from({ length: count }, (_, index) => gene(`g${index}`))
     const mid = computePathogenPinMap([...pathogens(3), ...fillers(97)], true)
     const huge = computePathogenPinMap([...pathogens(3), ...fillers(997)], true)
 
-    expect(mid.pinMap.get('p0')!.y).toBeCloseTo(-(260 + 100 * 3))
-    expect(huge.pinMap.get('p0')!.y).toBeCloseTo(-680)
+    // radius = max(380, sqrt(nodeCount) * 100)
+    expect(mid.pinMap.get('p0')!.y).toBeCloseTo(-1000)
+    expect(huge.pinMap.get('p0')!.y).toBeCloseTo(-(Math.sqrt(1000) * 100))
+    // More nodes always produce a wider ring.
+    expect(Math.abs(huge.pinMap.get('p0')!.y)).toBeGreaterThan(
+      Math.abs(mid.pinMap.get('p0')!.y),
+    )
   })
 
   it('unpins everything and signals auto-unpin above six pathogens', () => {

@@ -6,9 +6,9 @@ export const MAX_PINNED_PATHOGENS = 6
 
 const TWO_POLE_OFFSET = 360
 const MIN_RING_RADIUS = 380
-const MAX_RING_RADIUS = 680
-const BASE_RING_RADIUS = 260
-const RING_RADIUS_PER_NODE = 3
+// Keep the area available per node roughly constant so the ring always encloses the
+// connected subgraph: radius grows with the square root of the total node count.
+const RING_RADIUS_PER_SQRT_NODE = 100
 
 /** Fixed layout coordinates for a pinned node. */
 export interface PinPosition {
@@ -29,7 +29,8 @@ export interface PathogenPinResult {
  * horizontal poles, and 3..6 evenly spaced on a circle starting at the top. Pathogens are
  * ordered by name then ID so positions are stable. Returns an empty map when disabled, when
  * no pathogens exist, or when more than six exist (flagged via `isAutoUnpinned`, which is
- * only true while `enabled`). The ring radius scales with the total node count.
+ * only true while `enabled`). The ring radius grows with the square root of the total node
+ * count, keeping pathogen anchors on the outside while the connected nodes settle inside.
  */
 export function computePathogenPinMap(
   nodes: ReadonlyArray<GraphNode>,
@@ -57,7 +58,7 @@ export function computePathogenPinMap(
   } else {
     const radius = Math.max(
       MIN_RING_RADIUS,
-      Math.min(MAX_RING_RADIUS, BASE_RING_RADIUS + nodes.length * RING_RADIUS_PER_NODE),
+      Math.sqrt(nodes.length) * RING_RADIUS_PER_SQRT_NODE,
     )
     pathogens.forEach((pathogen, index) => {
       const angle = -Math.PI / 2 + (2 * Math.PI * index) / pathogens.length

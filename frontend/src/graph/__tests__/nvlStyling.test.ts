@@ -10,6 +10,7 @@ import {
   toNvlNode,
   toNvlRelationship,
 } from '../nvlStyling'
+import { NODE_ICONS } from '../nodeIcons'
 
 const filters = (overrides: Partial<QueryFilters> = {}): QueryFilters => ({
   ...DEFAULT_QUERY_FILTERS,
@@ -197,16 +198,36 @@ describe('toNvlNode', () => {
     expect(toNvlNode(nonPriorityPathogen, { compact: true })).toEqual({
       id: nonPriorityPathogen.id,
       color: NON_PRIORITY_PATHOGEN_COLOR,
+      icon: NODE_ICONS.Pathogen,
       size: 10,
       selected: false,
     })
     expect(toNvlNode(resistanceGene, { compact: true })).toEqual({
       id: resistanceGene.id,
       color: LABEL_COLORS.ResistanceGene,
+      icon: NODE_ICONS.ResistanceGene,
       size: 15,
       selected: false,
     })
     expect('caption' in toNvlNode(resistanceGene, { compact: true })).toBe(false)
+  })
+
+  it('attaches a distinct black SVG data-URL icon per label', () => {
+    const labelOf: Record<GraphNode['label'], string> = {
+      Pathogen: NODE_ICONS.Pathogen,
+      ResistanceGene: NODE_ICONS.ResistanceGene,
+      DrugClass: NODE_ICONS.DrugClass,
+      Mechanism: NODE_ICONS.Mechanism,
+    }
+
+    for (const [label, icon] of Object.entries(labelOf)) {
+      const node = toNvlNode({ id: `${label}_1`, label: label as GraphNode['label'], properties: {} })
+      expect(node.icon).toBe(icon)
+      expect(icon.startsWith('data:image/svg+xml')).toBe(true)
+      expect(decodeURIComponent(icon)).toContain('stroke="#000"')
+    }
+
+    expect(new Set(Object.values(labelOf)).size).toBe(4)
   })
 })
 
@@ -271,6 +292,7 @@ describe('canvas-equivalent NVL objects', () => {
     const expectedNode = {
       id: 'path_klebsiella_pneumoniae',
       color: '#E53935',
+      icon: NODE_ICONS.Pathogen,
       caption: 'Klebsiella pneumoniae',
       size: 38,
       selected: true,
@@ -300,6 +322,7 @@ describe('canvas-equivalent NVL objects', () => {
     const expectedNode = {
       id: 'path_escherichia_coli',
       color: '#EF9A9A',
+      icon: NODE_ICONS.Pathogen,
       caption: 'Escherichia coli',
       size: 28,
       selected: false,

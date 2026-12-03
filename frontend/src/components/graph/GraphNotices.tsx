@@ -9,7 +9,6 @@ interface GraphNoticesProps {
   nodeCount: number
   isHierarchicalLimited: boolean
   isPinningPaused?: boolean
-  useWebGL: boolean
   initializationError: Error | null
   onDismissInitializationError: () => void
   expansion: NodeExpansionApi
@@ -21,14 +20,12 @@ export function GraphNotices({
   nodeCount,
   isHierarchicalLimited,
   isPinningPaused = false,
-  useWebGL,
   initializationError,
   onDismissInitializationError,
   expansion,
   onLayoutChange,
 }: GraphNoticesProps) {
   if (
-    !useWebGL &&
     !isHierarchicalLimited &&
     !isPinningPaused &&
     initializationError === null &&
@@ -50,11 +47,6 @@ export function GraphNotices({
       {isPinningPaused && (
         <Banner variant="info" hasIcon htmlAttributes={{ role: 'status' }}>
           Pinning pauses above {MAX_PINNED_PATHOGENS} bacteria, so they are free to move.
-        </Banner>
-      )}
-      {useWebGL && (
-        <Banner variant="info" hasIcon htmlAttributes={{ role: 'status' }}>
-          Large-graph mode hides labels to keep navigation smooth. Select a node to inspect it.
         </Banner>
       )}
       {initializationError !== null && (

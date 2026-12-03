@@ -51,6 +51,8 @@ export function GraphCanvas({
   const [initializationError, setInitializationError] = useState<Error | null>(null)
   const [zoom, setZoom] = useState(1)
   const nvlRef = useRef<NVL>(null)
+  // Signature of the node ids last auto-fitted, so drag-induced layout reheats don't refit.
+  const fittedNodeSignatureRef = useRef<string | null>(null)
   const visibleGraph = useVisibleGraph(
     nodes,
     relationships,
@@ -59,7 +61,7 @@ export function GraphCanvas({
     protectedNodeIds,
   )
   const { nodes: visibleNodes, relationships: visibleRelationships } = visibleGraph
-  const { effectiveLayout, nvlOptions, useWebGL, isHierarchicalLimited } = useGraphLayout(
+  const { effectiveLayout, nvlOptions, isHierarchicalLimited } = useGraphLayout(
     visibleNodes,
     layout,
     displayOptions.groupByGeneFamily,
@@ -131,6 +133,7 @@ export function GraphCanvas({
   }, [])
 
   const handleClear = useCallback(() => {
+    fittedNodeSignatureRef.current = null
     invalidate()
     clear()
     setInitializationError(null)
@@ -173,9 +176,20 @@ export function GraphCanvas({
         }
 
         const nodeIds = nvl.getNodes().map((node) => node.id)
-        if (nodeIds.length > 0) {
-          nvl.fit(nodeIds)
+        if (nodeIds.length === 0) {
+          return
         }
+
+        // Force-directed drags reheat the layout, which fires `onLayoutDone` mid-drag.
+        // Refitting then would move the viewport out from under the cursor, so only fit
+        // when the set of nodes actually changed (new graph, expansion, removal).
+        const signature = [...nodeIds].sort().join('\u0000')
+        if (fittedNodeSignatureRef.current === signature) {
+          return
+        }
+
+        fittedNodeSignatureRef.current = signature
+        nvl.fit(nodeIds)
       },
       onError: (renderError) => {
         setInitializationError(
@@ -249,7 +263,6 @@ export function GraphCanvas({
         nodeCount={visibleNodes.size}
         isHierarchicalLimited={isHierarchicalLimited}
         isPinningPaused={isAutoUnpinned}
-        useWebGL={useWebGL}
         initializationError={initializationError}
         onDismissInitializationError={() => setInitializationError(null)}
         expansion={expansion}

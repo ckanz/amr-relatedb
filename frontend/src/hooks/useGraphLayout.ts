@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import type { LayoutOptions, NvlOptions, Renderer } from '@neo4j-nvl/base'
-import { CANVAS_NODE_LIMIT, HIERARCHICAL_NODE_LIMIT } from '../graph/layoutConstants'
+import { HIERARCHICAL_NODE_LIMIT } from '../graph/layoutConstants'
 import type { GraphNode, LayoutMode } from '../types/amr'
 
 /**
@@ -19,17 +19,14 @@ const EMPTY_LAYOUT_OPTIONS: LayoutOptions = Object.freeze({})
  * stable domain node IDs and returns undefined for non-genes or blank families;
  * memoized callbacks/options preserve identity unless layout or clustering inputs change.
  *
- * The renderer stays on `'canvas'` (captions visible) while the graph has at most
- * {@link CANVAS_NODE_LIMIT} nodes or the viewport is at/below {@link WEBGL_ZOOM_THRESHOLD}
- * (1x). Only graphs above {@link CANVAS_NODE_LIMIT} that are zoomed in beyond 1x use
- * `'webgl'`. Switching renderers does not reset node positions (`retainPositions = true`);
- * layout is left untouched.
+ * The renderer stays on `'canvas'` (captions visible) while the viewport is at or below
+ * {@link WEBGL_ZOOM_THRESHOLD} (1x), keeping captions readable. Above 1x the canvas renderer
+ * is used regardless of graph size. Switching renderers does not reset node positions
+ * (`retainPositions = true`); layout is left untouched.
  *
- * When `groupByGeneFamily` is on, `forceDirected` receives `{ clustering: { clusterBy } }` and
- * `hierarchical` receives `{ direction: 'right', packing: 'bin', clusterBy }`; `circular` never
- * clusters. `clusterSourceNodes` supplies the gene families (defaults to `nodes`); pass the
- * unprojected graph so toggling display layers does not change `clusterBy` identity and re-run
- * the layout.
+ * When `groupByGeneFamily` is on, `forceDirected` receives `{ clustering: { clusterBy, drawOutline: true } }` so
+ * gene-family clusters are drawn with convex-hull overlays; `hierarchical` receives
+ * `{ direction: 'right', packing: 'bin', clusterBy }`; `circular` never clusters.
  */
 export function useGraphLayout(
   nodes: ReadonlyMap<string, GraphNode>,
@@ -39,7 +36,7 @@ export function useGraphLayout(
   clusterSourceNodes: ReadonlyMap<string, GraphNode> = nodes,
 ) {
   const renderer: Renderer =
-    nodes.size <= CANVAS_NODE_LIMIT ? 'canvas' : zoom <= WEBGL_ZOOM_THRESHOLD ? 'canvas' : 'webgl'
+    zoom > WEBGL_ZOOM_THRESHOLD ? 'canvas' : 'webgl'
   const useWebGL = renderer === 'webgl'
   const isHierarchicalLimited = layout === 'hierarchical' && nodes.size > HIERARCHICAL_NODE_LIMIT
   const effectiveLayout = isHierarchicalLimited ? 'forceDirected' : layout
@@ -69,9 +66,16 @@ export function useGraphLayout(
 
   const layoutOptions = useMemo<LayoutOptions>(() => {
     if (effectiveLayout === 'forceDirected') {
-      return activeClusterBy === null
-        ? EMPTY_LAYOUT_OPTIONS
-        : { clustering: { clusterBy: activeClusterBy } }
+      // Always include `clustering` (even as undefined) so NVL's setLayoutOptions always
+      // routes through applyClusteringOptions, which clears/sets clusterBy and calls setData
+      // to trigger a re-layout. Omitting the key leaves a stale clusterBy in place.
+      // `drawOutline: true` shows convex-hull overlays around each gene-family cluster.
+      return {
+        clustering:
+          activeClusterBy === null
+            ? undefined
+            : { clusterBy: activeClusterBy, drawOutline: true },
+      }
     }
 
     if (effectiveLayout !== 'hierarchical') {
