@@ -156,7 +156,7 @@ By default, the server resolves `etl/output/amr.rl` and `frontend/dist-mcp/mcp-w
 | `query_amr_cypher` | Runs a read-only, guarded openCypher query against the Relate database. |
 | `expand_node` | App-only tool the widget calls on double-click to add a node's one-hop neighborhood. |
 
-`visualize_resistance_pathway` and `compare_pathogens` also send a `layout` and `displayOptions` hint in `structuredContent`. The widget uses them as the starting layout and layer toggles for each new result, then lets you change them with the layer bar (**Antibiotics**, **How it resists**, **Spreadable only**, **Gene families**, **Pin bacteria**) and the layout controls. Malformed hints fall back to the force-directed layout and the default layers, and `expand_node` results never reset your choices.
+`visualize_resistance_pathway` and `compare_pathogens` also send a `layout` and `displayOptions` hint in `structuredContent`. The widget uses them as the starting layout and layer toggles for each new result, then lets you change them with the layer bar (**Antibiotics**, **How it resists**, **Spreadable only**, **Pin bacteria**) and the layout controls. Malformed hints fall back to the force-directed layout and the default layers, and `expand_node` results never reset your choices.
 
 ### Claude Desktop: `claude_desktop_config.json`
 
@@ -264,13 +264,14 @@ The seed follows Epic 1's [Output Schema](tasks/prd-amr-graph-explorer-epic-1-of
 
 Each pathogen–gene `HARBORS` edge retains the maximum and all four NCBI percentage cells for both CARD criteria. `perfect*` comes from `Criteria == "perfect"`; `strictVariant*` comes from `Criteria == "perfect_strict"`. Missing criteria or cells remain JSON `null` and are not converted to zero.
 
-**Keep all data in Relate, filter in Cypher.** The ETL does not pre-filter the graph and the frontend does not pre-filter the seed before hydration. Parameterized Cypher queries apply three shared `QueryFilters` controls:
+**Keep all data in Relate, filter in Cypher.** The ETL does not pre-filter the graph and the frontend does not pre-filter the seed before hydration. Parameterized Cypher queries use four shared `QueryFilters` values. The explorer no longer exposes Refine controls and always uses:
 
-| Control | Default | Exact semantics |
+| Filter | Explorer value | Exact semantics |
 | --- | --- | --- |
-| **Priority pathogens only** (`priorityOnly`) | On | Restricts pathogen results to `isPriority = true`; turn it off to include non-priority pathogens. |
-| **Min prevalence** (`minPrevalence`) | `0.25%` | Requires the active prevalence percentage to be greater than or equal to the selected value. Options are 0%, 0.25%, 1%, and 5%. |
-| **Include strict variants** (`includeStrictVariants`) | Off | Off thresholds on `perfectPct`; on thresholds on `strictVariantPct`. The corresponding plasmid field determines plasmid-borne styling. |
+| **Priority pathogens only** (`priorityOnly`) | Off | Includes non-priority pathogens as well as priority ones. |
+| **Min prevalence** (`minPrevalence`) | `0%` | Requires the active prevalence percentage to be greater than or equal to 0. |
+| **Include strict variants** (`includeStrictVariants`) | On | Thresholds and plasmid-borne styling use the `strictVariant*` fields. |
+| **Maximum nodes** (`maxNodes`) | Max | Removes the practical row caps so every match is returned. |
 
 A missing active-mode value fails the Cypher comparison and excludes that edge, **even at a 0% threshold**. Missing values are never treated as zero. Strict-variant results therefore include strict-only relationships that perfect-only mode excludes; source data guarantees that strict values are at least their corresponding perfect values when both exist.
 

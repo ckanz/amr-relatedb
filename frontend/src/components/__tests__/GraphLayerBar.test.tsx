@@ -104,7 +104,6 @@ describe('GraphLayerBar', () => {
     expect(pressed(/Antibiotics/)).toBe('true')
     expect(pressed(/How it resists/)).toBe('false')
     expect(pressed(/Spreadable only/)).toBe('true')
-    expect(pressed(/Gene families/)).toBe('false')
     expect(pressed(/Pin bacteria/)).toBe('true')
     expect(screen.getByRole('button', { name: /Antibiotics/ }).textContent).toContain('3')
   })
@@ -116,14 +115,6 @@ describe('GraphLayerBar', () => {
     await user.click(screen.getByRole('button', { name: /Spreadable only/ }))
 
     expect(onChange).toHaveBeenCalledWith({ ...DEFAULT_GRAPH_DISPLAY_OPTIONS, plasmidOnly: true })
-  })
-
-  it('disables gene families in circular layout', () => {
-    renderBar({ effectiveLayout: 'circular' })
-
-    expect(
-      (screen.getByRole('button', { name: /Gene families/ }) as HTMLButtonElement).disabled,
-    ).toBe(true)
   })
 
   it.each([
@@ -198,17 +189,14 @@ describe('GraphCanvas layer toggling', () => {
     expect(graphState.relationships.size).toBe(RELATIONSHIPS.size)
   })
 
-  it('toggles gene-family clustering and unpins bacteria through the bar', async () => {
+  it('unpins bacteria through the bar', async () => {
     const user = userEvent.setup()
     render(<Harness />)
 
     expect(latestProps().nodes.find((n) => n.id === 'p1')?.pinned).toBe(true)
     await user.click(screen.getByRole('button', { name: /Pin bacteria/ }))
     expect(latestProps().nodes.some((n) => n.pinned === true)).toBe(false)
-
     expect(latestProps().nvlOptions?.layoutOptions).toEqual({})
-    await user.click(screen.getByRole('button', { name: /Gene families/ }))
-    expect(latestProps().nvlOptions?.layoutOptions).toHaveProperty('clustering')
   })
 
   it('does not render the bar for an empty graph', () => {

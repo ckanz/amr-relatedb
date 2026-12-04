@@ -18,7 +18,6 @@ const DISPLAY_OPTION_KEYS = [
   'showDrugClasses',
   'showMechanisms',
   'plasmidOnly',
-  'groupByGeneFamily',
   'pinPathogens',
 ] as const satisfies ReadonlyArray<keyof GraphDisplayOptions>
 

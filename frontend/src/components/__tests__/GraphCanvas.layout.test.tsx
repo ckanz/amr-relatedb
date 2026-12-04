@@ -18,7 +18,7 @@ import {
   makeExpansion,
   makeGraphState,
 } from '../../test/componentTestUtils'
-import { GraphCanvas, type GraphCanvasProps, HIERARCHICAL_NODE_LIMIT } from '../GraphCanvas'
+import { GraphCanvas, type GraphCanvasProps } from '../GraphCanvas'
 
 const nvlMocks = vi.hoisted(() => ({
   fit: vi.fn(),
@@ -130,114 +130,25 @@ describe('GraphCanvas layouts', () => {
     renderCanvas({ layout })
 
     expect(latestNvlOptions()).toMatchObject({ layout, disableTelemetry: true })
-    if (layout === 'forceDirected') {
-      // force-directed always carries a `clustering` key (even as undefined) so NVL's
-      // setLayoutOptions always routes through applyClusteringOptions
-      expect(latestLayoutOptions()).toEqual({ clustering: undefined })
-    } else {
-      expect(latestLayoutOptions()).toEqual({})
-      expect(Object.isFrozen(latestLayoutOptions())).toBe(true)
-    }
+    expect(latestLayoutOptions()).toEqual({})
+    expect(Object.isFrozen(latestLayoutOptions())).toBe(true)
   })
 
-  it('passes hierarchical direction and bin packing', () => {
+  it('passes hierarchical direction down and bin packing', () => {
     renderCanvas({ layout: 'hierarchical' })
 
     expect(latestNvlOptions()).toMatchObject({
       layout: 'hierarchical',
       disableWebWorkers: true,
     })
-    expect(latestLayoutOptions()).toEqual({ direction: 'right', packing: 'bin' })
+    expect(latestLayoutOptions()).toEqual({ direction: 'down', packing: 'bin' })
   })
 
-  it('clusters only resistance genes with non-empty families when enabled', () => {
-    const nodes = [
-      makeNode('gene-1', 'ResistanceGene', { geneFamily: 'beta-lactamase' }),
-      makeNode('gene-2', 'ResistanceGene', { geneFamily: '   ' }),
-      makeNode('pathogen-1', 'Pathogen', { geneFamily: 'beta-lactamase' }),
-    ]
+  it('keeps hierarchical layout for graphs larger than the old node cap', () => {
+    renderCanvas({ layout: 'hierarchical', graphState: makeGraphState(makeNodes(500)) })
 
-    renderCanvas({
-      layout: 'hierarchical',
-      graphState: makeGraphState(nodes),
-      displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS, groupByGeneFamily: true },
-    })
-
-    const options = latestLayoutOptions()
-    expect(options).toMatchObject({ direction: 'right', packing: 'bin' })
-    const clusterBy = 'clusterBy' in options ? options.clusterBy : undefined
-    expect(clusterBy).toBeDefined()
-    expect(clusterBy?.('gene-1')).toBe('beta-lactamase')
-    expect(clusterBy?.('gene-2')).toBeUndefined()
-    expect(clusterBy?.('pathogen-1')).toBeUndefined()
-    expect(clusterBy?.('missing')).toBeUndefined()
-  })
-
-  it('passes typed force-directed clustering for resistance genes when grouping is enabled', () => {
-    const nodes = [
-      makeNode('gene-1', 'ResistanceGene', { geneFamily: 'beta-lactamase' }),
-      makeNode('gene-2', 'ResistanceGene', { geneFamily: '' }),
-      makeNode('pathogen-1', 'Pathogen', { geneFamily: 'beta-lactamase' }),
-      makeNode('drug-1', 'DrugClass', { geneFamily: 'beta-lactamase' }),
-      makeNode('mech-1', 'Mechanism', { geneFamily: 'beta-lactamase' }),
-    ]
-
-    renderCanvas({
-      layout: 'forceDirected',
-      graphState: makeGraphState(nodes),
-      displayOptions: {
-        ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
-        groupByGeneFamily: true,
-        showMechanisms: true,
-      },
-    })
-
-    expect(latestNvlOptions()).toMatchObject({ layout: 'forceDirected', disableWebWorkers: true })
-    const options = latestLayoutOptions()
-    const clusterBy = 'clustering' in options ? options.clustering?.clusterBy : undefined
-    expect(clusterBy).toBeDefined()
-    expect(clusterBy?.('gene-1')).toBe('beta-lactamase')
-    for (const id of ['gene-2', 'pathogen-1', 'drug-1', 'mech-1', 'missing']) {
-      expect(clusterBy?.(id)).toBeUndefined()
-    }
-  })
-
-  it('keeps clusterBy identity when a display layer toggles but the genes are unchanged', () => {
-    const props = makeProps({
-      layout: 'forceDirected',
-      graphState: makeGraphState([
-        makeNode('gene-1', 'ResistanceGene', { geneFamily: 'beta-lactamase' }),
-        makeNode('drug-1', 'DrugClass'),
-      ]),
-      displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS, groupByGeneFamily: true },
-    })
-    const { rerender } = render(<GraphCanvas {...props} />)
-    const firstLayoutOptions = latestLayoutOptions()
-
-    rerender(
-      <GraphCanvas
-        {...props}
-        displayOptions={{
-          ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
-          groupByGeneFamily: true,
-          showDrugClasses: false,
-        }}
-      />,
-    )
-
-    expect(latestLayoutOptions()).toBe(firstLayoutOptions)
-  })
-
-  it('never clusters the circular layout', () => {
-    renderCanvas({
-      layout: 'circular',
-      graphState: makeGraphState([
-        makeNode('gene-1', 'ResistanceGene', { geneFamily: 'beta-lactamase' }),
-      ]),
-      displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS, groupByGeneFamily: true },
-    })
-
-    expect(latestLayoutOptions()).toEqual({})
+    expect(latestNvlOptions()).toMatchObject({ layout: 'hierarchical' })
+    expect(latestLayoutOptions()).toEqual({ direction: 'down', packing: 'bin' })
   })
 
   describe('pathogen pinning', () => {
@@ -323,26 +234,12 @@ describe('GraphCanvas layouts', () => {
     })
   })
 
-  it('omits clusterBy when gene-family grouping is disabled', () => {
-    renderCanvas({
-      layout: 'hierarchical',
-      graphState: makeGraphState([
-        makeNode('gene-1', 'ResistanceGene', { geneFamily: 'beta-lactamase' }),
-      ]),
-      displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS, groupByGeneFamily: false },
-    })
-
-    expect(latestLayoutOptions()).toEqual({ direction: 'right', packing: 'bin' })
-    expect('clusterBy' in latestLayoutOptions()).toBe(false)
-  })
-
-  it('keeps unclustered hierarchical options stable across graph replacements', () => {
+  it('keeps hierarchical options stable across graph replacements', () => {
     const props = makeProps({
       layout: 'hierarchical',
       graphState: makeGraphState([
         makeNode('gene-1', 'ResistanceGene', { geneFamily: 'beta-lactamase' }),
       ]),
-      displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS, groupByGeneFamily: false },
     })
     const { rerender } = render(<GraphCanvas {...props} />)
     const firstOptions = latestNvlOptions()
@@ -362,77 +259,21 @@ describe('GraphCanvas layouts', () => {
     expect(latestLayoutOptions()).toBe(firstLayoutOptions)
   })
 
-  it('keeps layout options and clusterBy stable when nodes and display options are unchanged', () => {
+  it('keeps layout options stable when nodes and display options are unchanged', () => {
     const props = makeProps({
       layout: 'hierarchical',
       graphState: makeGraphState([
         makeNode('gene-1', 'ResistanceGene', { geneFamily: 'beta-lactamase' }),
       ]),
-      displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS, groupByGeneFamily: true },
     })
     const { rerender } = render(<GraphCanvas {...props} />)
     const firstOptions = latestNvlOptions()
     const firstLayoutOptions = latestLayoutOptions()
-    const firstClusterBy = 'clusterBy' in firstLayoutOptions ? firstLayoutOptions.clusterBy : null
 
     rerender(<GraphCanvas {...props} />)
 
     expect(latestNvlOptions()).toBe(firstOptions)
     expect(latestLayoutOptions()).toBe(firstLayoutOptions)
-    const nextLayoutOptions = latestLayoutOptions()
-    const nextClusterBy = 'clusterBy' in nextLayoutOptions ? nextLayoutOptions.clusterBy : null
-    expect(nextClusterBy).toBe(firstClusterBy)
-  })
-
-  it('falls back above 250 nodes, shows the guardrail, and offers circular layout', async () => {
-    const user = userEvent.setup()
-    const onLayoutChange = vi.fn()
-    renderCanvas({
-      layout: 'hierarchical',
-      graphState: makeGraphState(makeNodes(HIERARCHICAL_NODE_LIMIT + 1)),
-      onLayoutChange,
-    })
-
-    expect(latestNvlOptions()).toMatchObject({ layout: 'forceDirected' })
-    expect(latestLayoutOptions()).toEqual({})
-    expect(screen.getByText(/Hierarchical layout is paused above 250 nodes/)).toBeDefined()
-    expect(screen.getByText(/This graph has 251 nodes/)).toBeDefined()
-
-    await user.click(screen.getByRole('button', { name: 'Switch to circular' }))
-    expect(onLayoutChange).toHaveBeenCalledWith('circular')
-  })
-
-  it('does not show the guardrail at exactly 250 nodes', () => {
-    renderCanvas({
-      layout: 'hierarchical',
-      graphState: makeGraphState(makeNodes(HIERARCHICAL_NODE_LIMIT)),
-    })
-
-    expect(latestNvlOptions()).toMatchObject({ layout: 'hierarchical' })
-    expect(screen.queryByText(/Hierarchical layout is paused/)).toBeNull()
-  })
-
-  it('resets guardrail dismissal when the node count or requested layout changes', async () => {
-    const user = userEvent.setup()
-    const props = makeProps({
-      layout: 'hierarchical',
-      graphState: makeGraphState(makeNodes(HIERARCHICAL_NODE_LIMIT + 1)),
-    })
-    const { rerender } = render(<GraphCanvas {...props} />)
-
-    await user.click(screen.getByRole('button', { name: 'Close' }))
-    expect(screen.queryByText(/Hierarchical layout is paused/)).toBeNull()
-
-    const largerGraphState = makeGraphState(makeNodes(HIERARCHICAL_NODE_LIMIT + 2))
-    rerender(<GraphCanvas {...props} graphState={largerGraphState} />)
-    expect(screen.getByText(/Hierarchical layout is paused/)).toBeDefined()
-
-    await user.click(screen.getByRole('button', { name: 'Close' }))
-    rerender(<GraphCanvas {...props} graphState={largerGraphState} layout="circular" />)
-    expect(screen.queryByText(/Hierarchical layout is paused/)).toBeNull()
-
-    rerender(<GraphCanvas {...props} graphState={largerGraphState} />)
-    expect(screen.getByText(/Hierarchical layout is paused/)).toBeDefined()
   })
 
   it('announces the empty state with context-specific guidance', () => {

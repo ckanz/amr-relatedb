@@ -173,9 +173,7 @@ describe('PathwayFinderPanel', () => {
       pathwayFound: false,
     })
 
-    expect(await screen.findByText(/No resistance gene under the current filters/)).toBeDefined()
-    expect(screen.getByText(/lower\s+Minimum prevalence/)).toBeDefined()
-    expect(screen.getByText(/Priority pathogens only/)).toBeDefined()
+    expect(await screen.findByText(/No resistance gene bridges these two entities/)).toBeDefined()
 
     rerender(
       <PathwayFinderPanel
@@ -184,18 +182,18 @@ describe('PathwayFinderPanel', () => {
       />,
     )
 
-    expect(screen.queryByText(/No resistance gene under the current filters/)).toBeNull()
+    expect(screen.queryByText(/No resistance gene bridges these two entities/)).toBeNull()
   })
 
   it('clears the empty-pathway banner when the selection changes', async () => {
     const user = userEvent.setup()
     renderPanel({ activeQuery: ACTIVE_PATHWAY, pathwayFound: false })
     await waitForOptions()
-    expect(screen.getByText(/No resistance gene under the current filters/)).toBeDefined()
+    expect(screen.getByText(/No resistance gene bridges these two entities/)).toBeDefined()
 
     await selectOption(user, 'Pathogen', 'Escherichia coli')
 
-    expect(screen.queryByText(/No resistance gene under the current filters/)).toBeNull()
+    expect(screen.queryByText(/No resistance gene bridges these two entities/)).toBeNull()
   })
 
   it('clears a stale empty-pathway banner when filters change', async () => {
@@ -203,12 +201,12 @@ describe('PathwayFinderPanel', () => {
       activeQuery: ACTIVE_PATHWAY,
       pathwayFound: false,
     })
-    expect(await screen.findByText(/No resistance gene under the current filters/)).toBeDefined()
+    expect(await screen.findByText(/No resistance gene bridges these two entities/)).toBeDefined()
 
     const nextFilters = { ...props.filters, minPrevalence: 0 }
     rerender(<PathwayFinderPanel {...props} filters={nextFilters} />)
 
-    expect(screen.queryByText(/No resistance gene under the current filters/)).toBeNull()
+    expect(screen.queryByText(/No resistance gene bridges these two entities/)).toBeNull()
 
     rerender(
       <PathwayFinderPanel {...props} filters={nextFilters} pathwayFound={null} />,
@@ -217,7 +215,7 @@ describe('PathwayFinderPanel', () => {
       <PathwayFinderPanel {...props} filters={nextFilters} pathwayFound={false} />,
     )
 
-    expect(screen.getByText(/No resistance gene under the current filters/)).toBeDefined()
+    expect(screen.getByText(/No resistance gene bridges these two entities/)).toBeDefined()
   })
 
   it('shows deterministic graph counts for a found pathway', async () => {
@@ -228,7 +226,7 @@ describe('PathwayFinderPanel', () => {
     })
 
     expect(await screen.findByText('3 resistance genes · 2 mechanisms')).toBeDefined()
-    expect(screen.queryByText(/No resistance gene under the current filters/)).toBeNull()
+    expect(screen.queryByText(/No resistance gene bridges these two entities/)).toBeNull()
   })
 
   it('uses singular summary counts for a single gene and mechanism', async () => {

@@ -5,7 +5,6 @@ import { cleanup, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_ACTIVE_QUERY } from '../../queryPresets'
-import { DEFAULT_GRAPH_DISPLAY_OPTIONS } from '../../types/amr'
 import { makeDefaultFilters, renderWithProps } from '../../test/componentTestUtils'
 import { ExplorerSidebar, type ExplorerSidebarProps } from '../ExplorerSidebar'
 
@@ -41,11 +40,8 @@ function makeProps(overrides: Partial<ExplorerSidebarProps> = {}): ExplorerSideb
     filters: makeDefaultFilters(),
     disabled: false,
     activeQuery: DEFAULT_ACTIVE_QUERY,
-    displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS },
     pathwayFound: null,
     onQueryChange: vi.fn(),
-    onFiltersChange: vi.fn(),
-    onDisplayOptionsChange: vi.fn(),
     ...overrides,
   }
 }
@@ -186,79 +182,11 @@ describe('ExplorerSidebar', () => {
     })
   })
 
-  it('exposes five maximum-node options and emits merged filters on change', async () => {
-    const user = userEvent.setup()
-    const { props } = renderSidebar()
-
-    await user.click(screen.getByRole('combobox', { name: 'Maximum nodes' }))
-
-    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
-      '100',
-      '250',
-      '500',
-      '1,000',
-      'Max',
-    ])
-
-    await user.click(screen.getByRole('option', { name: 'Max' }))
-
-    expect(props.onFiltersChange).toHaveBeenCalledExactlyOnceWith({
-      ...props.filters,
-      maxNodes: 'max',
-    })
-    expect(props.onQueryChange).not.toHaveBeenCalled()
-    expect(props.onDisplayOptionsChange).not.toHaveBeenCalled()
-  })
-
-  it('describes gene-family grouping as working in both force-directed and hierarchical layouts', () => {
-    renderSidebar()
-
-    expect(
-      screen.getByText(/cluster together in the Force-Directed and Hierarchical layouts/),
-    ).toBeDefined()
-  })
-
-  it('reflects gene-family grouping and emits only display options when toggled', async () => {
-    const user = userEvent.setup()
-    const { props, rerender } = renderSidebar()
-    const familySwitch = screen.getByRole('switch', { name: 'Group genes by family' })
-
-    expect((familySwitch as HTMLInputElement).checked).toBe(false)
-
-    await user.click(familySwitch)
-
-    expect(props.onDisplayOptionsChange).toHaveBeenCalledExactlyOnceWith({
-      ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
-      groupByGeneFamily: true,
-    })
-    expect(props.onFiltersChange).not.toHaveBeenCalled()
-
-    rerender(
-      <ExplorerSidebar {...props} displayOptions={{ ...DEFAULT_GRAPH_DISPLAY_OPTIONS, groupByGeneFamily: true }} />,
-    )
-    expect(
-      (screen.getByRole('switch', { name: 'Group genes by family' }) as HTMLInputElement)
-        .checked,
-    ).toBe(true)
-  })
-
   it('disables every control when disabled', () => {
     renderSidebar({ disabled: true })
 
     for (const name of ['Pathogens', 'Browse', 'Pathway']) {
       expect(screen.getByRole('tab', { name }).getAttribute('aria-disabled')).toBe('true')
-    }
-
-    for (const label of ['Minimum prevalence', 'Maximum nodes']) {
-      expect((screen.getByRole('combobox', { name: label }) as HTMLInputElement).disabled).toBe(true)
-    }
-
-    for (const label of [
-      'Priority pathogens only',
-      'Include strict variants',
-      'Group genes by family',
-    ]) {
-      expect((screen.getByRole('switch', { name: label }) as HTMLInputElement).disabled).toBe(true)
     }
   })
 })

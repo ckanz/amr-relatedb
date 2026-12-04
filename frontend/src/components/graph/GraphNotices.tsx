@@ -1,32 +1,21 @@
 import { Banner } from '@neo4j-ndl/react'
 import type { NodeExpansionApi } from '../../hooks/useNodeExpansion'
 import { MAX_PINNED_PATHOGENS } from '../../graph/pathogenAnchors'
-import type { LayoutMode } from '../../types/amr'
-import { HierarchicalLimitNotice } from './HierarchicalLimitNotice'
 
 interface GraphNoticesProps {
-  layout: LayoutMode
-  nodeCount: number
-  isHierarchicalLimited: boolean
   isPinningPaused?: boolean
   initializationError: Error | null
   onDismissInitializationError: () => void
   expansion: NodeExpansionApi
-  onLayoutChange: (layout: LayoutMode) => void
 }
 
 export function GraphNotices({
-  layout,
-  nodeCount,
-  isHierarchicalLimited,
   isPinningPaused = false,
   initializationError,
   onDismissInitializationError,
   expansion,
-  onLayoutChange,
 }: GraphNoticesProps) {
   if (
-    !isHierarchicalLimited &&
     !isPinningPaused &&
     initializationError === null &&
     expansion.error === null &&
@@ -37,13 +26,6 @@ export function GraphNotices({
 
   return (
     <div className="graph-notices">
-      {isHierarchicalLimited && (
-        <HierarchicalLimitNotice
-          key={`${layout}:${nodeCount}`}
-          nodeCount={nodeCount}
-          onLayoutChange={onLayoutChange}
-        />
-      )}
       {isPinningPaused && (
         <Banner variant="info" hasIcon htmlAttributes={{ role: 'status' }}>
           Pinning pauses above {MAX_PINNED_PATHOGENS} bacteria, so they are free to move.

@@ -11,7 +11,7 @@ import { getDefaultLandingPathogen } from '../db/pathogenQueries'
 import { hydrateDatabase, loadSeed } from '../db/seedLoader'
 import { executeActiveQuery } from '../queryPresets'
 import { deferred, makeDefaultFilters } from '../test/componentTestUtils'
-import type { AmrSeed } from '../types/amr'
+import { EXPLORER_QUERY_FILTERS, type AmrSeed } from '../types/amr'
 import type { GraphQueryResult } from '../types/graphQuery'
 
 vi.mock('@relate/relate-wasm', () => ({ default: vi.fn() }))
@@ -154,7 +154,7 @@ describe('App hydration and query composition', () => {
           pathogenIds: [LANDING_PATHOGEN.id],
           pathogenNames: [LANDING_PATHOGEN.name],
         },
-        makeDefaultFilters(),
+        EXPLORER_QUERY_FILTERS,
       ),
     )
     expect(getDefaultLandingPathogen).toHaveBeenCalledWith(makeDefaultFilters())

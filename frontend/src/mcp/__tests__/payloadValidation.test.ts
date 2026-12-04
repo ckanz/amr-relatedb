@@ -66,7 +66,6 @@ describe('parseDisplayOptions', () => {
         showDrugClasses: false,
         showMechanisms: true,
         plasmidOnly: true,
-        groupByGeneFamily: false,
         pinPathogens: true,
         extra: true,
       }),
@@ -74,7 +73,6 @@ describe('parseDisplayOptions', () => {
       showDrugClasses: false,
       showMechanisms: true,
       plasmidOnly: true,
-      groupByGeneFamily: false,
       pinPathogens: true,
     })
   })

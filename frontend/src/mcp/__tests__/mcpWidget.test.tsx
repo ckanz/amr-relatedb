@@ -214,7 +214,6 @@ describe('MCP widget', () => {
           showMechanisms: false,
           plasmidOnly: true,
           pinPathogens: true,
-          groupByGeneFamily: false,
         },
       },
     })

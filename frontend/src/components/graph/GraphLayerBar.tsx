@@ -60,15 +60,6 @@ export function GraphLayerBar({
       className: 'graph-layer-pill-plasmid',
     },
     {
-      key: 'groupByGeneFamily',
-      label: 'Gene families',
-      disabled: effectiveLayout === 'circular',
-      hint:
-        effectiveLayout === 'circular'
-          ? 'Gene family grouping is not available in the circular layout'
-          : 'Group related resistance genes together',
-    },
-    {
       key: 'pinPathogens',
       label: 'Pin bacteria',
       disabled: !canPin,

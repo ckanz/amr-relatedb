@@ -21,7 +21,7 @@ import { useVisibleGraph } from './hooks/useVisibleGraph'
 import { getProtectedNodeIds } from './queryPresets'
 import {
   DEFAULT_GRAPH_DISPLAY_OPTIONS,
-  DEFAULT_QUERY_FILTERS,
+  EXPLORER_QUERY_FILTERS,
   type QueryFilters,
 } from './types/amr'
 
@@ -30,7 +30,7 @@ configureRelateInit(async () => {
 })
 
 function App() {
-  const [filters, setFilters] = useState<QueryFilters>(DEFAULT_QUERY_FILTERS)
+  const filters: QueryFilters = EXPLORER_QUERY_FILTERS
   const [displayOptions, setDisplayOptions] = useState(DEFAULT_GRAPH_DISPLAY_OPTIONS)
   const { status, progress, error: hydrationError, startHydration } = useHydration()
   const { theme, changeTheme } = usePersistentTheme()
@@ -84,12 +84,9 @@ function App() {
           filters={filters}
           disabled={!isReady}
           activeQuery={activeQuery}
-          displayOptions={displayOptions}
           pathwayFound={queryUi.pathwayFound}
           pathwaySummary={pathwaySummary}
           onQueryChange={handleQueryChange}
-          onFiltersChange={setFilters}
-          onDisplayOptionsChange={setDisplayOptions}
         />
         <main className="app-main">
           <WorkspaceHeading

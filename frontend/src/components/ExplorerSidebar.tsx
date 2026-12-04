@@ -1,9 +1,9 @@
 import { useCallback, useState } from 'react'
-import { Box, Divider, Flex, StatusLabel, Tabs, Typography } from '@neo4j-ndl/react'
+import { Box, Flex, StatusLabel, Tabs, Typography } from '@neo4j-ndl/react'
 import { CommandLineOutlineIcon, Squares2X2OutlineIcon } from '@neo4j-ndl/react/icons'
 import type { BrowseEntity } from '../db/browseQueries'
 import type { ActiveQuery } from '../queryPresets'
-import type { GraphDisplayOptions, QueryFilters } from '../types/amr'
+import type { QueryFilters } from '../types/amr'
 import EntityBrowserPanel from './EntityBrowserPanel'
 import PathogenExplorerPanel from './PathogenExplorerPanel'
 import PathwayFinderPanel, {
@@ -11,7 +11,6 @@ import PathwayFinderPanel, {
   type PathwaySummary,
 } from './PathwayFinderPanel'
 import PresetList from './sidebar/PresetList'
-import SidebarRefineSection from './sidebar/SidebarRefineSection'
 
 type SidebarMode = 'pathogens' | 'browse' | 'pathway'
 
@@ -19,24 +18,18 @@ export interface ExplorerSidebarProps {
   filters: QueryFilters
   disabled: boolean
   activeQuery: ActiveQuery | null
-  displayOptions: GraphDisplayOptions
   pathwayFound: boolean | null
   pathwaySummary?: PathwaySummary | null
   onQueryChange: (query: ActiveQuery) => void
-  onFiltersChange: (filters: QueryFilters) => void
-  onDisplayOptionsChange: (options: GraphDisplayOptions) => void
 }
 
 export function ExplorerSidebar({
   filters,
   disabled,
   activeQuery,
-  displayOptions,
   pathwayFound,
   pathwaySummary = null,
   onQueryChange,
-  onFiltersChange,
-  onDisplayOptionsChange,
 }: ExplorerSidebarProps) {
   const [mode, setMode] = useState<SidebarMode>('pathogens')
   const handleSelectEntity = useCallback(
@@ -125,14 +118,6 @@ export function ExplorerSidebar({
             />
           </Tabs.TabPanel>
         </Flex>
-        <Divider />
-        <SidebarRefineSection
-          filters={filters}
-          disabled={disabled}
-          displayOptions={displayOptions}
-          onFiltersChange={onFiltersChange}
-          onDisplayOptionsChange={onDisplayOptionsChange}
-        />
       </Flex>
       <Box className="sidebar-data-note" padding="12" borderRadius="lg">
         <Flex flexDirection="row" alignItems="center" gap="8">

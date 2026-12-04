@@ -197,8 +197,7 @@ export function PathwayFinderPanel({
           htmlAttributes={{ role: 'status' }}
         >
           <Banner.Description>
-            No resistance gene under the current filters bridges these two entities. Try a lower
-            Minimum prevalence or turn off Priority pathogens only.
+            No resistance gene bridges these two entities in the current dataset.
           </Banner.Description>
         </Banner>
       )}

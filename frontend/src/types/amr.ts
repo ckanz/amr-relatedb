@@ -93,10 +93,6 @@ export type LayoutMode = 'forceDirected' | 'hierarchical' | 'circular'
 /** Selectable graph-size tier; `'max'` removes the practical row caps. */
 export type MaxNodesOption = 100 | 250 | 500 | 1000 | 'max'
 
-export const MAX_NODES_OPTIONS = [100, 250, 500, 1000, 'max'] as const
-
-export const DEFAULT_MAX_NODES: MaxNodesOption = 100
-
 export interface GraphDisplayOptions {
   /** Shows `:DrugClass` nodes and `:CONFERS_RESISTANCE_TO` edges. */
   showDrugClasses: boolean
@@ -104,8 +100,6 @@ export interface GraphDisplayOptions {
   showMechanisms: boolean
   /** Restricts `:HARBORS` edges to plasmid-borne measurements under the active filters. */
   plasmidOnly: boolean
-  /** Clusters resistance genes by `geneFamily` in supported layouts. */
-  groupByGeneFamily: boolean
   /** Pins pathogens to deterministic anchor positions in the force-directed layout. */
   pinPathogens: boolean
 }
@@ -114,7 +108,6 @@ export const DEFAULT_GRAPH_DISPLAY_OPTIONS: GraphDisplayOptions = {
   showDrugClasses: true,
   showMechanisms: false,
   plasmidOnly: false,
-  groupByGeneFamily: false,
   pinPathogens: true,
 }
 
@@ -129,10 +122,20 @@ export const DEFAULT_QUERY_FILTERS: QueryFilters = {
   priorityOnly: true,
   minPrevalence: 0.25,
   includeStrictVariants: false,
-  maxNodes: DEFAULT_MAX_NODES,
+  maxNodes: 100,
 }
 
-export const MIN_PREVALENCE_OPTIONS = [0, 0.25, 1, 5] as const
+/**
+ * Filters the explorer always uses now that the Refine controls are gone: every
+ * relationship, all pathogens (priority and non-priority), strict variants included, and
+ * no practical node cap.
+ */
+export const EXPLORER_QUERY_FILTERS: QueryFilters = {
+  priorityOnly: false,
+  minPrevalence: 0,
+  includeStrictVariants: true,
+  maxNodes: 'max',
+}
 
 export type NodeLabel = 'Pathogen' | 'ResistanceGene' | 'DrugClass' | 'Mechanism'
 

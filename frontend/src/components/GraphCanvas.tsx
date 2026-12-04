@@ -15,8 +15,6 @@ import { GraphLayerBar } from './graph/GraphLayerBar'
 import { GraphLegend } from './graph/GraphLegend'
 import { GraphNotices } from './graph/GraphNotices'
 
-export { HIERARCHICAL_NODE_LIMIT } from '../graph/layoutConstants'
-
 export interface GraphCanvasProps {
   filters: QueryFilters
   isReady: boolean
@@ -61,20 +59,14 @@ export function GraphCanvas({
     protectedNodeIds,
   )
   const { nodes: visibleNodes, relationships: visibleRelationships } = visibleGraph
-  const { effectiveLayout, nvlOptions, isHierarchicalLimited } = useGraphLayout(
-    visibleNodes,
-    layout,
-    displayOptions.groupByGeneFamily,
-    zoom,
-    nodes,
-  )
+  const { nvlOptions } = useGraphLayout(layout, zoom)
   const { pinMap, isAutoUnpinned } = useMemo(
     () =>
       computePathogenPinMap(
         Array.from(visibleNodes.values()),
-        effectiveLayout === 'forceDirected' && displayOptions.pinPathogens,
+        layout === 'forceDirected' && displayOptions.pinPathogens,
       ),
-    [visibleNodes, effectiveLayout, displayOptions.pinPathogens],
+    [visibleNodes, layout, displayOptions.pinPathogens],
   )
   const pathogenCount = useMemo(
     () => Array.from(visibleNodes.values()).filter((node) => node.label === 'Pathogen').length,
@@ -242,7 +234,7 @@ export function GraphCanvas({
       <GraphControls
         isReady={isReady}
         nodeCount={nodes.size}
-        effectiveLayout={effectiveLayout}
+        effectiveLayout={layout}
         onLayoutChange={onLayoutChange}
         onFit={handleFit}
         onZoom={handleZoom}
@@ -252,21 +244,17 @@ export function GraphCanvas({
         <GraphLayerBar
           displayOptions={displayOptions}
           onDisplayOptionsChange={onDisplayOptionsChange}
-          effectiveLayout={effectiveLayout}
+          effectiveLayout={layout}
           pathogenCount={pathogenCount}
           counts={layerCounts}
         />
       )}
       {nodes.size > 0 && <GraphLegend filters={filters} />}
       <GraphNotices
-        layout={layout}
-        nodeCount={visibleNodes.size}
-        isHierarchicalLimited={isHierarchicalLimited}
         isPinningPaused={isAutoUnpinned}
         initializationError={initializationError}
         onDismissInitializationError={() => setInitializationError(null)}
         expansion={expansion}
-        onLayoutChange={onLayoutChange}
       />
     </section>
   )
