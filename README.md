@@ -23,13 +23,10 @@ frontend/public/data/amr_seed.json
 Vite build  →  frontend/dist/
     │
     ▼
-GitHub Actions CI
-    │
-    ▼
-GitHub Pages
+GitHub Actions CI  →  PR preview artifact (no public deployment)
 ```
 
-The deployed app needs no backend, authentication, or persistent server. Raw CARD archives and TSVs remain local and are never committed or deployed.
+The built app needs no backend, authentication, or persistent server. Raw CARD archives and TSVs remain local and are never committed.
 
 ## Prerequisites
 
@@ -295,7 +292,7 @@ python3 etl/verify_seed_fidelity.py --check-kpc2
 3. Review all printed collection counts, skipped accessions, version metadata, and the KPC-2 spot-check.
 4. Run every command in [Quality gates](#quality-gates).
 
-The seed is always gitignored and must never be committed, in every phase of this repository's life. Each contributor builds it locally, while `npm run seed:ensure` supplies the synthetic fixture when it is absent. A public deployment uses that fixture by default; serving real CARD-derived data publicly is a separate maintainer decision.
+The seed is always gitignored and must never be committed, in every phase of this repository's life. Each contributor builds it locally, while `npm run seed:ensure` supplies the synthetic fixture when it is absent. There is no public deployment; serving real CARD-derived data publicly would be a separate maintainer decision.
 
 ## CI
 
@@ -304,20 +301,16 @@ The seed is always gitignored and must never be committed, in every phase of thi
 - The `etl` job installs Python dependencies, checks Python syntax, and runs pytest.
 - The `mcp` job installs `mcp/requirements.txt`, compiles the ETL and MCP Python sources, and runs the Relate-dependent builder test together with the MCP tests. It needs no database, seed, widget build, or artifact from another job.
 - The `frontend` job runs `npm ci`, selects or reports the seed with `npm run seed:ensure`, then runs all frontend quality gates including the standalone build, MCP widget build and artifact assertions, budgets, and the production-preview smoke check.
-- A failure in any job fails the workflow and prevents deployment.
-- Pull requests receive a seven-day `frontend-dist` build artifact for manual preview; they do not deploy to Pages.
+- A failure in any job fails the workflow and prevents publishing a build artifact.
+- Pull requests receive a seven-day `frontend-dist` build artifact for manual preview. There is no Pages deployment.
 
 No CI job needs CARD network access or the untracked raw inputs. CI uses the real seed when present and otherwise uses the synthetic fixture without requiring workflow changes.
 
 ## Deployment
 
-The site is deployed to **GitHub Pages** by `.github/workflows/ci.yml`. As a one-time repository setting, a maintainer must select **Settings → Pages → Source: GitHub Actions**. Creating the remote, changing repository settings, and observing the live site are manual maintainer steps.
+**There is no public deployment.** The repository is public as source code only; the decision is recorded in [Going public](docs/going-public.md#2-decide-the-public-data-policy). Do not configure **Settings → Pages → Source: GitHub Actions** for this repository.
 
-On every push to `main`, the ETL and frontend jobs run all quality gates. After they pass, the frontend job uploads `frontend/dist` with `actions/upload-pages-artifact`, and the `deploy` job publishes it with `actions/deploy-pages`. The deploy job then runs `node frontend/scripts/smoke-static.mjs` against the live URL, retrying up to five times ten seconds apart to verify `index.html`, the Relate WASM asset with `Content-Type: application/wasm`, and the seed JSON. Deployment never commits build output.
-
-Live site: `https://<owner>.github.io/<repo>/`
-
-Replace the placeholder after the first successful deployment. A public deployment serves whichever seed CI selected; after the public-history scrub, that is the synthetic fixture unless the maintainer explicitly chooses another data policy.
+On every push to `main` and pull request, CI runs the ETL, MCP, and frontend quality gates. The frontend job uploads a fixture-based `frontend/dist` artifact for pull-request previews; no Pages artifact is uploaded and no deployment job runs. Each user generates their own seed locally with `npm run seed:ensure` (synthetic fixture) or the ETL scripts (real CARD data, subject to CARD's terms and attribution requirements).
 
 For a pull request preview, download and extract the `frontend-dist` artifact from the CI workflow run. From `frontend/`, serve the extracted directory with Vite:
 
@@ -338,7 +331,7 @@ That preview requires a downloaded artifact and is therefore a manual verificati
 | Raw WASM assets | — | Over 9 MiB |
 | Gzipped JavaScript assets | — | Over 600 KiB |
 
-The gzip measurements reflect the compressed payload downloaded from hosts such as GitHub Pages. Warnings report approaching seed growth without failing CI; exceeding any failure budget exits non-zero and fails the workflow. All budgets use binary units (1 KiB = 1,024 bytes; 1 MiB = 1,048,576 bytes).
+The gzip measurements reflect the compressed payload downloaded by static hosts. Warnings report approaching seed growth without failing CI; exceeding any failure budget exits non-zero and fails the workflow. All budgets use binary units (1 KiB = 1,024 bytes; 1 MiB = 1,048,576 bytes).
 
 To tune the budgets, edit the documented constants at the top of `frontend/scripts/check-budgets.mjs`. When adjusting the JavaScript budget, gzip each `dist/assets/*.js` asset separately and sum the results, add approximately 25% headroom, and round up to the nearest 100 KiB. Record the new measurement beside the constant.
 
@@ -379,4 +372,4 @@ These are the orchestration commands used to build the project, not normal contr
 - **NVL:** `@neo4j-nvl/*` packages use a custom Neo4j license; consult `LICENSE.txt` in the installed packages.
 - **This project:** no project license has been selected yet. The maintainer must choose one compatible with the dependency licenses, particularly Needle's GPL-3.0, and the CARD data terms, then add `LICENSE` (Epic 3 Manual Step 5).
 
-Raw CARD archives, TSVs, and any derived artifacts are never committed or deployed: **zero raw or derived CARD data is stored in Git**. `frontend/public/data/amr_seed.json`, `etl/raw_data/`, and `etl/output/` are gitignored, and the maintainer must additionally purge historical copies from Git history before publication using [docs/going-public.md](docs/going-public.md). The deployed site is another copy of the data: whether a public deployment serves the real seed is the maintainer's explicit decision, with the synthetic fixture as the permanent default.
+Raw CARD archives, TSVs, and any derived artifacts are never committed or deployed: **zero raw or derived CARD data is stored in Git**. `frontend/public/data/amr_seed.json`, `etl/raw_data/`, and `etl/output/` are gitignored, and the maintainer must additionally purge historical copies from Git history before publication using [docs/going-public.md](docs/going-public.md). There is no public deployment; the repository is published as source code only.

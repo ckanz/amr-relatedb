@@ -1,6 +1,6 @@
 # Going public without CARD-derived data
 
-**This is a manual maintainer runbook, not part of normal development or CI.** Automated agent tasks must never run `git filter-repo`, `git push --force`, or rewrite Git history: doing so breaks `ralph-tui` session tracking. Complete these steps once, by hand, before changing repository visibility or publishing a public deployment.
+**This is a manual maintainer runbook, not part of normal development or CI.** Automated agent tasks must never run `git filter-repo`, `git push --force`, or rewrite Git history: doing so breaks `ralph-tui` session tracking. Complete these steps once, by hand, before changing repository visibility.
 
 The working tree already follows the permanent zero-data policy: `.gitignore` covers every CARD artifact and the synthetic fixture is the clean-clone default. This runbook removes data that **already exists in the commit history** and verifies the result.
 
@@ -30,10 +30,9 @@ Expected: the seed (if present on disk), `etl/raw_data/`, and `etl/output/` are 
 
 ## 2. Decide the public data policy
 
-The repository stores **zero** raw or derived CARD data. Before the first public deploy, decide what the GitHub Pages site should serve:
+**Decision (2026-12-07): no public deployment.** The repository is published as source code only. GitHub Pages must not be enabled: do not set **Settings → Pages → Source** to GitHub Actions, and the Pages configuration, artifact upload, and `deploy` job have been removed from `.github/workflows/ci.yml`. CI still runs every quality gate and uploads a fixture-based `frontend-dist` artifact for pull-request previews.
 
-1. the synthetic fixture only (the permanent default); or
-2. no public deployment.
+The repository stores **zero** raw or derived CARD data. Each user generates their own seed locally with `npm run seed:ensure` (synthetic fixture) or the ETL scripts (real CARD data, subject to CARD's terms and attribution requirements).
 
 Serving the real seed publicly would redistribute CARD-derived data and is a separate, explicit maintainer decision. Do not publish the real seed publicly without making that choice deliberately.
 
@@ -130,4 +129,4 @@ GitHub may keep unreferenced objects reachable by commit SHA even after a force-
 
 The root README already documents the permanent workflow: the seed stays gitignored, each contributor builds it locally, and `npm run seed:ensure` falls back to the synthetic fixture when it is absent. ETL runs remain manual.
 
-Keep the mirror backup private, re-run the full local gates, and confirm the zero-data policy before triggering the first public deployment.
+Keep the mirror backup private, re-run the full local gates, and confirm the zero-data policy before switching the repository to public.
