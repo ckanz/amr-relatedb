@@ -19,3 +19,7 @@ node_modules/
 # Ralph
 .ralph-tui/*
 !.ralph-tui/config.toml
+
+# Local agent tooling
+frontend/.agents/
+frontend/.claude/
