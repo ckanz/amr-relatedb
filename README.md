@@ -308,7 +308,7 @@ No CI job needs CARD network access or the untracked raw inputs. CI uses the rea
 
 ## Deployment
 
-**There is no public deployment.** The repository is public as source code only; the decision is recorded in [Going public](docs/going-public.md#2-decide-the-public-data-policy). Do not configure **Settings → Pages → Source: GitHub Actions** for this repository.
+**There is no public deployment.** The repository is published as source code only. Do not configure **Settings → Pages → Source: GitHub Actions** for this repository.
 
 On every push to `main` and pull request, CI runs the ETL, MCP, and frontend quality gates. The frontend job uploads a fixture-based `frontend/dist` artifact for pull-request previews; no Pages artifact is uploaded and no deployment job runs. Each user generates their own seed locally with `npm run seed:ensure` (synthetic fixture) or the ETL scripts (real CARD data, subject to CARD's terms and attribution requirements).
 
@@ -372,4 +372,4 @@ These are the orchestration commands used to build the project, not normal contr
 - **NVL:** `@neo4j-nvl/*` packages use a custom Neo4j license; consult `LICENSE.txt` in the installed packages.
 - **This project:** no project license has been selected yet. The maintainer must choose one compatible with the dependency licenses, particularly Needle's GPL-3.0, and the CARD data terms, then add `LICENSE` (Epic 3 Manual Step 5).
 
-Raw CARD archives, TSVs, and any derived artifacts are never committed or deployed: **zero raw or derived CARD data is stored in Git**. `frontend/public/data/amr_seed.json`, `etl/raw_data/`, and `etl/output/` are gitignored, and the maintainer must additionally purge historical copies from Git history before publication using [docs/going-public.md](docs/going-public.md). There is no public deployment; the repository is published as source code only.
+Raw CARD archives, TSVs, and any derived artifacts are never committed or deployed: **zero raw or derived CARD data is stored in Git**. `frontend/public/data/amr_seed.json`, `etl/raw_data/`, and `etl/output/` are gitignored, and historical copies have been purged from Git history. There is no public deployment; the repository is published as source code only.
