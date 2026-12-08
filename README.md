@@ -20,10 +20,7 @@ etl/build_amr_seed.py
 frontend/public/data/amr_seed.json
     │
     ▼
-Vite build  →  frontend/dist/
-    │
-    ▼
-GitHub Actions CI  →  PR preview artifact (no public deployment)
+Vite build  →  frontend/dist/  (no public deployment)
 ```
 
 The built app needs no backend, authentication, or persistent server. Raw CARD archives and TSVs remain local and are never committed.
@@ -50,7 +47,7 @@ The ETL itself uses only the Python standard library; the requirements file supp
 
 ### Quickstart (Synthetic Fixture)
 
-The default clean-clone workflow needs no network access and is what CI uses. `predev`/`prebuild`/`pretest` materialize the seed automatically, or you can run the helper explicitly:
+The default clean-clone workflow needs no network access. `predev`/`prebuild`/`pretest` materialize the seed automatically, or you can run the helper explicitly:
 
 ```sh
 cd frontend
@@ -214,7 +211,7 @@ Merge this server into the existing configuration rather than replacing unrelate
 
 ### Manual verification checklist (outside agent gates)
 
-These host and iframe checks are **manual** and are not part of CI or automated agent gates:
+These host and iframe checks are **manual** and are not part of the automated gates:
 
 - [ ] Connect MCPJam or Claude Desktop to the server and ask: **“Show plasmid-borne carbapenem resistance in Klebsiella pneumoniae.”** Confirm that the response includes cited Markdown and the interactive graph.
 - [ ] Confirm that resistance genes in the result have ARO citations linking to `https://card.mcmaster.ca/aro/<digits>`.
@@ -257,7 +254,7 @@ After deployment, use the browser-based [production smoke checklist](frontend/RE
 
 ## Data model
 
-The seed follows Epic 1's [Output Schema](tasks/prd-amr-graph-explorer-epic-1-offline-etl-pipeline-card-amr_seedjson.md#output-schema-contract-for-epic-2). Its data-fidelity principle is a **lossless copy of the CARD graph source, minus sequence-level fields**. It retains every unique gene accession, drug class, mechanism, pathogen, and known-accession pathogen–gene pair. Prevalence accessions absent from the ARO index are listed in `metadata.skippedPrevalenceAccessions`, not silently discarded.
+The seed follows a stable output schema. Its data-fidelity principle is a **lossless copy of the CARD graph source, minus sequence-level fields**. It retains every unique gene accession, drug class, mechanism, pathogen, and known-accession pathogen–gene pair. Prevalence accessions absent from the ARO index are listed in `metadata.skippedPrevalenceAccessions`, not silently discarded.
 
 Each pathogen–gene `HARBORS` edge retains the maximum and all four NCBI percentage cells for both CARD criteria. `perfect*` comes from `Criteria == "perfect"`; `strictVariant*` comes from `Criteria == "perfect_strict"`. Missing criteria or cells remain JSON `null` and are not converted to zero.
 
@@ -296,33 +293,25 @@ The seed is always gitignored and must never be committed, in every phase of thi
 
 ## CI
 
-`.github/workflows/ci.yml` runs on pushes to `main`, every pull request, and manual workflow dispatches.
-
-- The `etl` job installs Python dependencies, checks Python syntax, and runs pytest.
-- The `mcp` job installs `mcp/requirements.txt`, compiles the ETL and MCP Python sources, and runs the Relate-dependent builder test together with the MCP tests. It needs no database, seed, widget build, or artifact from another job.
-- The `frontend` job runs `npm ci`, selects or reports the seed with `npm run seed:ensure`, then runs all frontend quality gates including the standalone build, MCP widget build and artifact assertions, budgets, and the production-preview smoke check.
-- A failure in any job fails the workflow and prevents publishing a build artifact.
-- Pull requests receive a seven-day `frontend-dist` build artifact for manual preview. There is no Pages deployment.
-
-No CI job needs CARD network access or the untracked raw inputs. CI uses the real seed when present and otherwise uses the synthetic fixture without requiring workflow changes.
+This repository has no hosted CI: there is no workflow file and GitHub Actions is disabled. Run the [Quality gates](#quality-gates) locally before pushing. A clean clone needs no CARD network access or untracked raw inputs; the synthetic fixture is used automatically when the real seed is absent.
 
 ## Deployment
 
 **There is no public deployment.** The repository is published as source code only. Do not configure **Settings → Pages → Source: GitHub Actions** for this repository.
 
-On every push to `main` and pull request, CI runs the ETL, MCP, and frontend quality gates. The frontend job uploads a fixture-based `frontend/dist` artifact for pull-request previews; no Pages artifact is uploaded and no deployment job runs. Each user generates their own seed locally with `npm run seed:ensure` (synthetic fixture) or the ETL scripts (real CARD data, subject to CARD's terms and attribution requirements).
+Each user generates their own seed locally with `npm run seed:ensure` (synthetic fixture) or the ETL scripts (real CARD data, subject to CARD's terms and attribution requirements).
 
-For a pull request preview, download and extract the `frontend-dist` artifact from the CI workflow run. From `frontend/`, serve the extracted directory with Vite:
+To preview a production build locally, run `npm run build` in `frontend/`, then serve the output with Vite:
 
 ```sh
-npx vite preview --outDir <dir>
+npx vite preview --outDir dist
 ```
 
-That preview requires a downloaded artifact and is therefore a manual verification step. Any static HTTP server can serve the same directory instead.
+Any static HTTP server can serve `frontend/dist/` instead.
 
 ## Size budgets
 
-`npm run budgets` checks the production build in `frontend/dist/` and prints the raw and gzipped size of the seed JSON, all JavaScript assets combined, and all WASM assets combined. Run it after `npm run build`; CI runs the same check after every frontend build.
+`npm run budgets` checks the production build in `frontend/dist/` and prints the raw and gzipped size of the seed JSON, all JavaScript assets combined, and all WASM assets combined. Run it after `npm run build`.
 
 | Measurement | Warning | Failure budget |
 | --- | --- | --- |
@@ -331,7 +320,7 @@ That preview requires a downloaded artifact and is therefore a manual verificati
 | Raw WASM assets | — | Over 9 MiB |
 | Gzipped JavaScript assets | — | Over 600 KiB |
 
-The gzip measurements reflect the compressed payload downloaded by static hosts. Warnings report approaching seed growth without failing CI; exceeding any failure budget exits non-zero and fails the workflow. All budgets use binary units (1 KiB = 1,024 bytes; 1 MiB = 1,048,576 bytes).
+The gzip measurements reflect the compressed payload downloaded by static hosts. Warnings report approaching seed growth without failing the check; exceeding any failure budget exits non-zero. All budgets use binary units (1 KiB = 1,024 bytes; 1 MiB = 1,048,576 bytes).
 
 To tune the budgets, edit the documented constants at the top of `frontend/scripts/check-budgets.mjs`. When adjusting the JavaScript budget, gzip each `dist/assets/*.js` asset separately and sum the results, add approximately 25% headroom, and round up to the nearest 100 KiB. Record the new measurement beside the constant.
 
@@ -353,17 +342,9 @@ Results from the live deployment (the maintainer records these after the first d
 
 The targets apply on a standard laptop. Node measured approximately 2.6 s for full-dataset hydration during development, and browsers are typically somewhat slower. Queries should remain under 300 ms in every filter combination. Browser measurements and console inspection are manual; the synthetic fixture's timings do not represent full-dataset performance.
 
-## Working with ralph-tui
+## Project tracking
 
-The three source PRDs are the `tasks/prd-*.md` documents, with machine-readable conversions in `tasks/prd-epic-1.json`, `tasks/prd-epic-2.json`, and `tasks/prd-epic-3.json`. The epics were run in dependency order:
-
-```sh
-ralph-tui run --prd tasks/prd-epic-1.json
-ralph-tui run --prd tasks/prd-epic-2.json
-ralph-tui run --prd tasks/prd-epic-3.json
-```
-
-These are the orchestration commands used to build the project, not normal contributor setup commands; rerunning them starts another ralph-tui implementation session. `.ralph-tui/progress.md` carries implementation context, verification results, and reusable codebase patterns between epics.
+Work is tracked in [GitHub Issues](https://github.com/ckanz/amr-relatedb/issues). There are no local task databases or orchestration files; open an issue for bugs, feature requests, and planned work.
 
 ## Licensing & attribution
 
