@@ -15,21 +15,18 @@ python3 etl/fetch_card.py
 # 2. Build deterministic JSON seed at frontend/public/data/amr_seed.json
 python3 etl/build_amr_seed.py
 
-# 3. (Optional) Verify lossless cell-by-cell fidelity against the raw TSVs
-python3 etl/verify_seed_fidelity.py --check-kpc2
-
-# 4. (Optional, requires `pip install relate-db==1.2.0`) Build amr.rl for the MCP server
+# 3. (Optional, requires `pip install relate-db==1.2.0`) Build amr.rl for the MCP server
 python3 etl/build_relate_db.py --force
 ```
 
-Pass `--help` to any script for custom paths, CARD version overrides (`--version`, `--prevalence-version`), or `--force` rebuild flags.
+Pass `--help` to any script for custom paths. `fetch_card.py` skips files that already exist; pass `--force` to re-download them.
 
 ## Data Mapping Notes
 
 * **Nodes:** `Pathogen`, `ResistanceGene`, `DrugClass`, `Mechanism`.
 * **Relationships:** `(:Pathogen)-[:HARBORS]->(:ResistanceGene)`, `(:ResistanceGene)-[:CONFERS_RESISTANCE_TO]->(:DrugClass)`, and `(:ResistanceGene)-[:USES_MECHANISM]->(:Mechanism)`.
 * **Lossless prevalence:** Each `HARBORS` edge preserves all four NCBI percentage columns (Chromosome, Plasmid, WGS, Genomic Island) plus the maximum value and source for both `perfect` and `perfect_strict` criteria. Missing values stay `null` (never coerced to `0`).
-* **Omitted sequence fields:** Sequence-only columns (`Model Sequence ID`, `Protein Accession`, `DNA Accession`) are excluded to keep the browser seed under 10 MiB. See `etl/relate_schema.py` for the exact Cypher ingestion statements.
+* **Omitted sequence fields:** Sequence-only columns (`Model Sequence ID`, `Protein Accession`, `DNA Accession`) are excluded to keep the browser seed under 10 MiB. See `etl/build_relate_db.py` for the exact Cypher ingestion statements.
 
 ## Tests
 
