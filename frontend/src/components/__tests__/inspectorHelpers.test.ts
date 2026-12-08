@@ -14,17 +14,17 @@ const breakdownRow: PrevalenceBreakdownRow = {
   counterpartId: 'path_klebsiella_pneumoniae',
   counterpartName: 'Klebsiella pneumoniae',
   isPriority: true,
-  perfectPct: 12.38,
+  perfectPct: 11.5,
   perfectSource: 'NCBI WGS',
-  perfectChromosomePct: 0.65,
-  perfectPlasmidPct: 5.66,
-  perfectWgsPct: 12.38,
+  perfectChromosomePct: 0.5,
+  perfectPlasmidPct: 5.25,
+  perfectWgsPct: 11.5,
   perfectGenomicIslandPct: 0,
-  strictVariantPct: 12.41,
+  strictVariantPct: 12.5,
   strictVariantSource: 'NCBI WGS',
   strictVariantChromosomePct: 0.7,
-  strictVariantPlasmidPct: 5.68,
-  strictVariantWgsPct: 12.41,
+  strictVariantPlasmidPct: 5.75,
+  strictVariantWgsPct: 12.5,
   strictVariantGenomicIslandPct: 0.1,
 }
 
@@ -33,7 +33,7 @@ describe('inspector helpers', () => {
     expect(formatPercent(null)).toBe(MISSING_VALUE)
     expect(formatPercent(undefined)).toBe(MISSING_VALUE)
     expect(formatPercent(0)).toBe('0%')
-    expect(formatPercent(12.38)).toBe('12.38%')
+    expect(formatPercent(11.5)).toBe('11.5%')
   })
 
   it('builds CARD ARO links only for numeric ARO accessions', () => {
@@ -80,15 +80,15 @@ describe('inspector helpers', () => {
 
   it('selects the distribution columns for the active prevalence mode', () => {
     expect(breakdownDistribution(breakdownRow, false)).toEqual({
-      chromosome: 0.65,
-      plasmid: 5.66,
-      wgs: 12.38,
+      chromosome: 0.5,
+      plasmid: 5.25,
+      wgs: 11.5,
       genomicIsland: 0,
     })
     expect(breakdownDistribution(breakdownRow, true)).toEqual({
       chromosome: 0.7,
-      plasmid: 5.68,
-      wgs: 12.41,
+      plasmid: 5.75,
+      wgs: 12.5,
       genomicIsland: 0.1,
     })
   })

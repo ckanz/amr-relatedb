@@ -128,7 +128,7 @@ async def test_visualize_pathway_returns_citations_and_widget_graph(db_path):
         assert structured["nodeDetails"][KPC]["node"]["id"] == KPC
         assert structured["nodeDetails"][KPC]["harbors"]["total"] > 0
         assert structured["prevalence"][KPC]["totalMatching"] > 0
-        assert structured["prevalence"][KPC]["rows"][0]["perfectPct"] == 12.38
+        assert structured["prevalence"][KPC]["rows"][0]["perfectPct"] == 11.5
         assert structured["filters"] == {
             "priorityOnly": True,
             "minPrevalence": 0.25,

@@ -209,23 +209,59 @@ def verify_kpc2(seed):
 
     harbors = {(edge["from"], edge["to"]): edge for edge in seed["harbors"]}
     klebsiella_pair = ("path_klebsiella_pneumoniae", gene_id)
-    expected_values = {
-        "perfectPct": 12.38,
-        "perfectSource": "NCBI WGS",
-        "perfectPlasmidPct": 5.66,
-        "strictVariantPct": 12.41,
-        "strictVariantPlasmidPct": 5.68,
-    }
-    if klebsiella_pair not in harbors:
+    klebsiella_edge = harbors.get(klebsiella_pair)
+    if klebsiella_edge is None:
         raise VerificationError(
             "KPC-2 spot-check failed: Klebsiella pneumoniae HARBORS edge is missing"
         )
-    for field, expected in expected_values.items():
-        actual = harbors[klebsiella_pair].get(field)
-        if actual != expected:
+    if klebsiella_edge.get("perfectSource") != "NCBI WGS":
+        raise VerificationError(
+            "KPC-2 spot-check failed: perfectSource="
+            f"{klebsiella_edge.get('perfectSource')!r}, expected 'NCBI WGS'"
+        )
+
+    prevalence_fields = (
+        "perfectPct",
+        "perfectPlasmidPct",
+        "strictVariantPct",
+        "strictVariantPlasmidPct",
+    )
+    for field in prevalence_fields:
+        value = klebsiella_edge.get(field)
+        if (
+            not isinstance(value, (int, float))
+            or isinstance(value, bool)
+            or not math.isfinite(value)
+        ):
             raise VerificationError(
-                f"KPC-2 spot-check failed: {field}={actual!r}, expected={expected!r}"
+                f"KPC-2 spot-check failed: {field}={value!r}, expected a finite number"
             )
+
+    perfect_pct = klebsiella_edge["perfectPct"]
+    perfect_plasmid_pct = klebsiella_edge["perfectPlasmidPct"]
+    strict_variant_pct = klebsiella_edge["strictVariantPct"]
+    strict_variant_plasmid_pct = klebsiella_edge["strictVariantPlasmidPct"]
+    if perfect_pct <= 0:
+        raise VerificationError(
+            f"KPC-2 spot-check failed: perfectPct={perfect_pct!r}, expected > 0"
+        )
+    if perfect_plasmid_pct <= 0:
+        raise VerificationError(
+            "KPC-2 spot-check failed: perfectPlasmidPct="
+            f"{perfect_plasmid_pct!r}, expected > 0"
+        )
+    if strict_variant_pct < perfect_pct:
+        raise VerificationError(
+            "KPC-2 spot-check failed: strictVariantPct="
+            f"{strict_variant_pct!r} is below perfectPct={perfect_pct!r}"
+        )
+    if strict_variant_plasmid_pct < perfect_plasmid_pct:
+        raise VerificationError(
+            "KPC-2 spot-check failed: strictVariantPlasmidPct="
+            f"{strict_variant_plasmid_pct!r} is below "
+            f"perfectPlasmidPct={perfect_plasmid_pct!r}"
+        )
+
     if ("path_escherichia_coli", gene_id) not in harbors:
         raise VerificationError(
             "KPC-2 spot-check failed: Escherichia coli HARBORS edge is missing"

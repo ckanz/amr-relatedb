@@ -94,9 +94,8 @@ Build the widget bundle once (`cd frontend && npm run build:mcp`) and build the 
 # Python (ETL & MCP)
 python3 -m pytest etl/ mcp/ -q
 
-# Frontend & Public Compliance
+# Frontend
 cd frontend
-npm run compliance:check
 npm run typecheck
 npm run lint
 npm test

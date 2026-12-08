@@ -23,7 +23,7 @@ const relationship: GraphRel = {
   from: pathogen.id,
   to: gene.id,
   type: 'HARBORS',
-  properties: { perfectPct: 12.38 },
+  properties: { perfectPct: 11.5 },
 }
 
 function populatedState(): GraphState {

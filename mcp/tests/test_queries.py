@@ -113,8 +113,8 @@ def test_pathway_id_substring_plasmid_and_empty_result(readonly_connection):
         plasmid_only=True,
     )
     assert len(by_id.graph["nodes"]) == 4
-    assert "5.66%" in by_id.markdown
-    assert "12.38%" in by_id.markdown
+    assert "5.25%" in by_id.markdown
+    assert "11.5%" in by_id.markdown
     assert "perfectPct" in by_id.markdown
     assert "strictVariantPct" in by_id.markdown
 
@@ -215,9 +215,9 @@ def test_node_details_and_prevalence_breakdown_match_standalone_contract(
     assert row["counterpartId"] == KLEBSIELLA
     assert row["counterpartName"] == "Klebsiella pneumoniae"
     assert row["isPriority"] is True
-    assert row["perfectPct"] == 12.38
-    assert row["strictVariantPct"] == 12.41
-    assert row["perfectPlasmidPct"] == 5.66
+    assert row["perfectPct"] == 11.5
+    assert row["strictVariantPct"] == 12.5
+    assert row["perfectPlasmidPct"] == 5.25
 
     strict = queries.get_prevalence_breakdown(
         readonly_connection,

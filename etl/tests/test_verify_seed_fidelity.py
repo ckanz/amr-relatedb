@@ -80,3 +80,106 @@ def test_cli_exits_nonzero_for_mismatched_seed(tmp_path, capsys):
 
     assert result == 1
     assert "mechanisms count mismatch" in capsys.readouterr().err
+
+
+def synthetic_kpc2_seed():
+    return {
+        "genes": [{"id": "gene_aro3002312", "cvtermId": "38712"}],
+        "confersResistance": [
+            {"from": "gene_aro3002312", "to": "drug_carbapenem"}
+        ],
+        "harbors": [
+            {
+                "from": "path_klebsiella_pneumoniae",
+                "to": "gene_aro3002312",
+                "perfectPct": 11.5,
+                "perfectSource": "NCBI WGS",
+                "perfectPlasmidPct": 5.25,
+                "strictVariantPct": 12.5,
+                "strictVariantPlasmidPct": 5.75,
+            },
+            {"from": "path_escherichia_coli", "to": "gene_aro3002312"},
+        ],
+        "pathogens": [
+            {"id": "path_klebsiella_pneumoniae", "isPriority": True},
+            *[
+                {"id": f"path_priority_{index}", "isPriority": True}
+                for index in range(8)
+            ],
+            {"id": "path_escherichia_coli", "isPriority": False},
+        ],
+    }
+
+
+def test_verify_kpc2_accepts_structural_invariants():
+    assert verify_seed_fidelity.verify_kpc2(synthetic_kpc2_seed()) == 9
+
+
+def test_verify_kpc2_rejects_missing_gene():
+    seed = synthetic_kpc2_seed()
+    seed["genes"] = []
+
+    with pytest.raises(
+        verify_seed_fidelity.VerificationError, match="gene_aro3002312 is missing"
+    ):
+        verify_seed_fidelity.verify_kpc2(seed)
+
+
+def test_verify_kpc2_rejects_missing_klebsiella_harbors_edge():
+    seed = synthetic_kpc2_seed()
+    seed["harbors"] = [
+        edge
+        for edge in seed["harbors"]
+        if edge["from"] != "path_klebsiella_pneumoniae"
+    ]
+
+    with pytest.raises(
+        verify_seed_fidelity.VerificationError,
+        match="Klebsiella pneumoniae HARBORS edge is missing",
+    ):
+        verify_seed_fidelity.verify_kpc2(seed)
+
+
+def test_verify_kpc2_rejects_non_positive_plasmid_prevalence():
+    seed = synthetic_kpc2_seed()
+    klebsiella = next(
+        edge
+        for edge in seed["harbors"]
+        if edge["from"] == "path_klebsiella_pneumoniae"
+    )
+    klebsiella["perfectPlasmidPct"] = 0
+
+    with pytest.raises(
+        verify_seed_fidelity.VerificationError, match="perfectPlasmidPct=0"
+    ):
+        verify_seed_fidelity.verify_kpc2(seed)
+
+
+def test_verify_kpc2_rejects_strict_variant_below_perfect():
+    seed = synthetic_kpc2_seed()
+    klebsiella = next(
+        edge
+        for edge in seed["harbors"]
+        if edge["from"] == "path_klebsiella_pneumoniae"
+    )
+    klebsiella["strictVariantPct"] = klebsiella["perfectPct"] - 0.1
+
+    with pytest.raises(
+        verify_seed_fidelity.VerificationError, match="strictVariantPct"
+    ):
+        verify_seed_fidelity.verify_kpc2(seed)
+
+
+def test_verify_kpc2_rejects_wrong_priority_pathogen_count():
+    seed = synthetic_kpc2_seed()
+    seed["pathogens"] = [
+        pathogen
+        for pathogen in seed["pathogens"]
+        if pathogen["id"] != "path_priority_0"
+    ]
+
+    with pytest.raises(
+        verify_seed_fidelity.VerificationError,
+        match="Priority pathogen count mismatch",
+    ):
+        verify_seed_fidelity.verify_kpc2(seed)

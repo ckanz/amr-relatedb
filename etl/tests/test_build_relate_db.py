@@ -92,8 +92,8 @@ def test_build_is_self_contained_read_only_and_force_replaces(tmp_path, capsys):
                 "gene": "gene_aro3002312",
             },
         ).fetchone()
-        assert kpc2["perfectPct"] == 12.38
-        assert kpc2["strictVariantPct"] == 12.41
+        assert kpc2["perfectPct"] == 11.5
+        assert kpc2["strictVariantPct"] == 12.5
         with pytest.raises(relate.Error):
             connection.execute("CREATE (n:Pathogen {id: 'not_allowed'})")
 

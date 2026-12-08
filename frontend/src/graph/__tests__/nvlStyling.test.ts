@@ -36,17 +36,17 @@ const resistanceGene: GraphNode = {
 }
 
 const harborsProperties: GraphRel['properties'] = {
-  perfectPct: 12.38,
+  perfectPct: 11.5,
   perfectSource: 'NCBI WGS',
-  perfectChromosomePct: 0.65,
-  perfectPlasmidPct: 5.66,
-  perfectWgsPct: 12.38,
+  perfectChromosomePct: 0.5,
+  perfectPlasmidPct: 5.25,
+  perfectWgsPct: 11.5,
   perfectGenomicIslandPct: 0,
-  strictVariantPct: 12.41,
+  strictVariantPct: 12.5,
   strictVariantSource: 'NCBI WGS',
-  strictVariantChromosomePct: 0.65,
+  strictVariantChromosomePct: 0.5,
   strictVariantPlasmidPct: 0,
-  strictVariantWgsPct: 12.41,
+  strictVariantWgsPct: 12.5,
   strictVariantGenomicIslandPct: 0,
 }
 
@@ -77,17 +77,17 @@ const confersResistance: GraphRel = {
 describe('toHarborsPrevalence', () => {
   it('maps the prevalence properties onto the typed edge shape', () => {
     expect(toHarborsPrevalence(plasmidHarbors)).toEqual({
-      perfectPct: 12.38,
+      perfectPct: 11.5,
       perfectSource: 'NCBI WGS',
-      perfectChromosomePct: 0.65,
-      perfectPlasmidPct: 5.66,
-      perfectWgsPct: 12.38,
+      perfectChromosomePct: 0.5,
+      perfectPlasmidPct: 5.25,
+      perfectWgsPct: 11.5,
       perfectGenomicIslandPct: 0,
-      strictVariantPct: 12.41,
+      strictVariantPct: 12.5,
       strictVariantSource: 'NCBI WGS',
-      strictVariantChromosomePct: 0.65,
+      strictVariantChromosomePct: 0.5,
       strictVariantPlasmidPct: 0,
-      strictVariantWgsPct: 12.41,
+      strictVariantWgsPct: 12.5,
       strictVariantGenomicIslandPct: 0,
     })
   })
@@ -98,7 +98,7 @@ describe('toHarborsPrevalence', () => {
       from: 'a',
       to: 'b',
       type: 'HARBORS',
-      properties: { perfectPct: '12.38', perfectSource: 42 },
+      properties: { perfectPct: '11.5', perfectSource: 42 },
     }
 
     expect(toHarborsPrevalence(rel)).toEqual({

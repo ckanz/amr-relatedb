@@ -6,17 +6,17 @@ import { DEFAULT_QUERY_FILTERS } from '../../types/amr'
 const edge: HarborsEdge = {
   from: 'path_klebsiella_pneumoniae',
   to: 'gene_aro3002312',
-  perfectPct: 12.38,
+  perfectPct: 11.5,
   perfectSource: 'NCBI WGS',
-  perfectChromosomePct: 0.65,
-  perfectPlasmidPct: 5.66,
-  perfectWgsPct: 12.38,
+  perfectChromosomePct: 0.5,
+  perfectPlasmidPct: 5.25,
+  perfectWgsPct: 11.5,
   perfectGenomicIslandPct: 0,
-  strictVariantPct: 12.41,
+  strictVariantPct: 12.5,
   strictVariantSource: 'NCBI WGS',
-  strictVariantChromosomePct: 0.65,
+  strictVariantChromosomePct: 0.5,
   strictVariantPlasmidPct: 0,
-  strictVariantWgsPct: 12.41,
+  strictVariantWgsPct: 12.5,
   strictVariantGenomicIslandPct: 0,
 }
 
@@ -27,15 +27,15 @@ const filters = (overrides: Partial<QueryFilters> = {}): QueryFilters => ({
 
 describe('activePrevalence', () => {
   it('selects the prevalence for the active mode', () => {
-    expect(activePrevalence(edge, filters())).toBe(12.38)
-    expect(activePrevalence(edge, filters({ includeStrictVariants: true }))).toBe(12.41)
+    expect(activePrevalence(edge, filters())).toBe(11.5)
+    expect(activePrevalence(edge, filters({ includeStrictVariants: true }))).toBe(12.5)
   })
 
   it('returns null when the active mode has no prevalence', () => {
     const strictOnly = { ...edge, perfectPct: null }
 
     expect(activePrevalence(strictOnly, filters())).toBeNull()
-    expect(activePrevalence(strictOnly, filters({ includeStrictVariants: true }))).toBe(12.41)
+    expect(activePrevalence(strictOnly, filters({ includeStrictVariants: true }))).toBe(12.5)
   })
 })
 
@@ -62,7 +62,7 @@ describe('passesFilters', () => {
   })
 
   it('includes values at the threshold and excludes values below it', () => {
-    expect(passesFilters(edge, { isPriority: true }, filters({ minPrevalence: 12.38 }))).toBe(true)
+    expect(passesFilters(edge, { isPriority: true }, filters({ minPrevalence: 11.5 }))).toBe(true)
     expect(passesFilters(edge, { isPriority: true }, filters({ minPrevalence: 12.39 }))).toBe(false)
   })
 

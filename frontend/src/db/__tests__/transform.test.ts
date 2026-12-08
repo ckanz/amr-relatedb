@@ -29,7 +29,7 @@ const harbors: RelateWireRelationship = {
   type: 'HARBORS',
   start_node: 101,
   end_node: 202,
-  properties: { perfectPct: 12.38 },
+  properties: { perfectPct: 11.5 },
 }
 
 const confersResistance: RelateWireRelationship = {
@@ -64,7 +64,7 @@ describe('toGraphData', () => {
           from: 'path_klebsiella_pneumoniae',
           to: 'gene_aro3002312',
           type: 'HARBORS',
-          properties: { perfectPct: 12.38 },
+          properties: { perfectPct: 11.5 },
         },
       ],
     })

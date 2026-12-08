@@ -105,7 +105,7 @@ describe('getPathogenFocusSubgraph', () => {
   it('keeps every bridge between compared pathogens even when a gene ranks low for one', async () => {
     const result = await getPathogenFocusSubgraph([KLEBSIELLA, ECOLI], LENIENT, 1)
 
-    // With a budget of one gene, Klebsiella keeps KPC-2 (12.41%) and E. coli keeps KPC-2 (3.2%),
+    // With a budget of one gene, Klebsiella keeps KPC-2 (12.5%) and E. coli keeps KPC-2 (3.2%),
     // so OXA-48 is dropped from both, yet the E. coli -> KPC-2 bridge must still exist.
     expect(relIds(result.data, 'HARBORS')).toEqual(
       [`${ECOLI}|HARBORS|${KPC_2}`, `${KLEBSIELLA}|HARBORS|${KPC_2}`].sort(),
