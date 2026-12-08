@@ -1,356 +1,118 @@
 # AMR Graph Explorer
 
-An interactive, zero-backend browser application for exploring antimicrobial resistance knowledge from the Comprehensive Antibiotic Resistance Database (CARD). A Python ETL builds a deterministic JSON seed; Vite packages a React and TypeScript frontend that hydrates an in-browser Relate WASM Cypher engine.
+Explore antimicrobial resistance (AMR) networks locally in your browser or inline inside AI coding assistants—powered by **Relate** (WebAssembly & Python openCypher engine), **Neo4j Visualization Library (NVL)**, and the **Comprehensive Antibiotic Resistance Database (CARD)**.
 
-## Architecture
+- **Zero-backend Web App:** Hydrates the entire ~6,900-node CARD knowledge graph in-browser via `@relate/relate-wasm`. No data leaves your device.
+- **Pathogen-Centric Canvas & Atlas:** Compare 1–6 superbugs side-by-side with pinned anchors, gene-family clustering, plain-English layer toggles, and a small-multiples Atlas grid.
+- **Embedded MCP Server:** Exposes read-only graph tools and an interactive NVL UI widget to Claude Desktop, VS Code, OpenCode, and other MCP hosts.
 
-```text
-CARD archives
-    │
-    ▼
-etl/fetch_card.py
-    │
-    ▼
-etl/raw_data/  (untracked TSV inputs and version metadata)
-    │
-    ▼
-etl/build_amr_seed.py
-    │
-    ▼
-frontend/public/data/amr_seed.json
-    │
-    ▼
-Vite build  →  frontend/dist/  (no public deployment)
-```
+---
 
-The built app needs no backend, authentication, or persistent server. Raw CARD archives and TSVs remain local and are never committed.
+## Quickstart
 
-## Prerequisites
+### Option A: Instant Demo (Zero Network / Synthetic Fixture)
+Try the UI immediately using the bundled synthetic fixture—no Python or CARD download required:
 
-- Python 3.11 or newer (`python3` may be named `python` on some systems)
-- Node.js 22 or newer, including npm
-
-Install the development dependencies from the repository root:
-
-```sh
-python3 -m pip install -r etl/requirements-dev.txt
-cd frontend
-npm ci
-cd ..
-```
-
-The ETL itself uses only the Python standard library; the requirements file supplies pytest for its tests.
-
-## Getting the data
-
-**Zero raw or derived CARD data is stored in Git.** All historical and current artifacts (`amr_seed.json`, `etl/raw_data/`, `etl/output/`, `*.rl`, `*.pyc`) are gitignored and must never be committed. A fresh clone therefore contains no seed at all; pick one of the two workflows below.
-
-### Quickstart (Synthetic Fixture)
-
-The default clean-clone workflow needs no network access. `predev`/`prebuild`/`pretest` materialize the seed automatically, or you can run the helper explicitly:
-
-```sh
+```bash
 cd frontend
 npm ci
 npm run dev
 ```
 
-`frontend/src/db/__tests__/fixtures/seed.fixture.json` is copied to `frontend/public/data/amr_seed.json` when it is absent. `ensure-seed.mjs` detects an existing synthetic copy and prints which data is in use, so the logs never claim to be running the full CARD seed when they are not.
+### Option B: Full CARD Dataset (Web App + MCP Server)
+Zero raw or derived CARD data is stored in Git. Build the full dataset locally in three commands:
 
-### Quickstart (Full CARD Data)
+```bash
+# 1. Install Python dependencies (Python 3.11+)
+python3 -m pip install -r mcp/requirements.txt
 
-Run these three commands from the repository root, in order. They require network access and produce gitignored artifacts only:
-
-```sh
+# 2. Download CARD data and build the browser seed + local Relate DB
 python3 etl/fetch_card.py
 python3 etl/build_amr_seed.py
 python3 etl/build_relate_db.py --force
-```
 
-1. `etl/fetch_card.py` downloads and extracts the CARD ARO index and prevalence table into `etl/raw_data/`.
-2. `etl/build_amr_seed.py` writes the full seed to `frontend/public/data/amr_seed.json`.
-3. `etl/build_relate_db.py --force` builds the persistent Relate database (`etl/output/amr.rl`) used by the MCP server. Skip it if you only need the standalone Web Explorer.
-
-The synthetic fixture supports development and automated gates, but it is not a substitute for the full CARD dataset when evaluating real-world results or performance.
-
-## CARD data acquisition
-Run the automated fetcher from the repository root:
-
-```sh
-python3 etl/fetch_card.py
-```
-
-It discovers the Broad Street and prevalence versions independently on the [CARD download page](https://card.mcmaster.ca/download), falling back to version 4.0.2 when discovery fails. Existing outputs are reused unless `--force` is supplied. Use `--version` and `--prevalence-version` to select versions explicitly.
-
-Only two extracted inputs are needed:
-
-- `aro_index.tsv` from the Broad Street archive
-- `card_prevalence.txt`, decompressed from `card_prevalence.txt.gz` in the prevalence archive
-
-The prevalence archive is approximately **1.8 GB**, but the fetcher streams it and stops after extracting the small gzip member near the start of the archive. It does not download the remaining archive contents.
-
-### Manual download fallback
-
-If automated retrieval fails, the script prints these instructions using the selected versions. For CARD 4.0.2, download and extract:
-
-1. [Broad Street archive](https://card.mcmaster.ca/download/0/broadstreet-v4.0.2.tar.bz2): extract `aro_index.tsv` to `etl/raw_data/aro_index.tsv`.
-2. [Prevalence archive](https://card.mcmaster.ca/download/6/prevalence-v4.0.2.tar.bz2): extract `card_prevalence.txt.gz`, decompress it, and place the result at `etl/raw_data/card_prevalence.txt`. The `/6/` path segment is intentional.
-
-These downloads require network access and are manual when the fetcher cannot complete them. After placing the files, record their versions or update existing version metadata by running:
-
-```sh
-python3 etl/fetch_card.py --version 4.0.2 --prevalence-version 4.0.2
-```
-
-See [the ETL README](etl/README.md#data-fidelity) and [Verification](etl/README.md#verify) for the exact rules.
-
-## Frontend development
-
-From `frontend/`:
-
-```sh
+# 3. Launch the Web Explorer (and/or build the single-file MCP widget)
+cd frontend
 npm ci
+npm run build:mcp
 npm run dev
 ```
 
-`npm run dev` (like `npm test` and `npm run build`) runs `scripts/ensure-seed.mjs` first, so a clean clone automatically uses the synthetic fixture. Run the [Full CARD Quickstart](#quickstart-full-card-data) and rebuild the seed first if you need the real dataset. Vite prints the local development URL. The frontend loads the selected seed, Relate engine, and visualization entirely in the browser.
+---
 
-## Using as an MCP Server & Interactive AI Widget
-The MCP server exposes read-only AMR graph tools and a self-contained interactive widget to compatible AI hosts. It requires Python 3.11 or newer, Node.js 22 or newer, and a local AMR seed as described in [Getting the data](#getting-the-data). Install the MCP and frontend dependencies from the repository root:
+## Graph Schema
 
-```sh
-python3 -m pip install -r mcp/requirements.txt
-cd frontend && npm ci
+Every node and relationship drawn on the canvas maps 1:1 to records stored in Relate:
+
+```text
+(:Pathogen)-[:HARBORS {perfectPct, plasmidPct, ...}]->(:ResistanceGene)
+(:ResistanceGene)-[:CONFERS_RESISTANCE_TO]->(:DrugClass)
+(:ResistanceGene)-[:USES_MECHANISM]->(:Mechanism)
 ```
 
-If no seed is available, the three-command [Full CARD Quickstart](#quickstart-full-card-data) fetches and builds one; `etl/build_relate_db.py --force` replaces the separate builder step below. For a quick smoke test without network access, run `cd frontend && npm run seed:ensure` to install the synthetic development fixture first.
+---
 
-Then build the database and widget from the repository root:
+## Using the MCP Server
 
-```sh
-python3 etl/build_relate_db.py
-cd frontend && npm run build:mcp
-```
-
-The first command creates `etl/output/amr.rl`; the second creates `frontend/dist-mcp/mcp-widget.html`. Run `python3 etl/build_relate_db.py --help` for input, output, batch-size, and overwrite options. The builder refuses to overwrite an existing database unless `--force` is supplied. **`amr.rl` must be rebuilt after seed changes**, for example with `python3 etl/build_relate_db.py --force`.
-
-Both `etl/output/amr.rl` and `frontend/dist-mcp/` stay untracked; do not commit either generated asset. The widget build needs no CARD downloads and does not embed the seed.
-
-Run the server with `python3 mcp/server.py`, or configure a host using one of the examples below. Replace every `<repo>` with the repository's absolute path. The server uses **stdio only**—there is no HTTP/SSE listener, authentication, or remote transport—and opens the database **read-only**, with no write tool or mutation path. It makes no network calls or filesystem writes at runtime.
-
-By default, the server resolves `etl/output/amr.rl` and `frontend/dist-mcp/mcp-widget.html` from the repository root. The `AMR_DB_PATH` and `AMR_WIDGET_PATH` environment entries shown below are optional: omit the entire environment object to use those defaults, or set either entry to an absolute path or a path relative to the repository root. Startup fails with an actionable message if either asset is missing.
-
-### MCP tools
-
-| Tool | Purpose |
-|------|---------|
-| `visualize_resistance_pathway` | Renders a pathogen → resistance gene → drug class pathway in the widget (hierarchical when both a pathogen and a drug class are given, force-directed otherwise). |
-| `compare_pathogens` | Compares 1–6 pathogens side by side in the widget: each pathogen's top resistance genes, the genes they share (with plasmid-borne ones highlighted), and their drug classes and mechanisms. Supports `plasmidOnly` and `limit_per_pathogen`. |
-| `search_amr_graph` | Finds pathogens, resistance genes, drug classes, or mechanisms by name or ID and returns a Markdown entity table (no widget). |
-| `query_amr_cypher` | Runs a read-only, guarded openCypher query against the Relate database. |
-| `expand_node` | App-only tool the widget calls on double-click to add a node's one-hop neighborhood. |
-
-`visualize_resistance_pathway` and `compare_pathogens` also send a `layout` and `displayOptions` hint in `structuredContent`. The widget uses them as the starting layout and layer toggles for each new result, then lets you change them with the layer bar (**Antibiotics**, **How it resists**, **Spreadable only**, **Pin bacteria**) and the layout controls. Malformed hints fall back to the force-directed layout and the default layers, and `expand_node` results never reset your choices.
-
-### Claude Desktop: `claude_desktop_config.json`
-
-Merge this server into the existing configuration rather than replacing unrelated servers:
+Build the widget bundle once (`cd frontend && npm run build:mcp`) and build the database (`python3 etl/build_relate_db.py --force`), then point any MCP client at `mcp/server.py`:
 
 ```json
 {
   "mcpServers": {
-    "amr-graph-explorer": {
+    "amr-graph": {
       "command": "python3",
-      "args": ["<repo>/mcp/server.py"],
-      "env": {
-        "AMR_DB_PATH": "<repo>/etl/output/amr.rl",
-        "AMR_WIDGET_PATH": "<repo>/frontend/dist-mcp/mcp-widget.html"
-      }
+      "args": ["/absolute/path/to/amr-relatedb/mcp/server.py"]
     }
   }
 }
 ```
 
-### VS Code: `.vscode/mcp.json`
+### Available Tools
+| Tool | Description |
+| :--- | :--- |
+| `compare_pathogens` | Compare 1–6 pathogens side-by-side with pinned anchors and shared plasmid bridges *(renders NVL UI widget)*. |
+| `visualize_resistance_pathway` | Trace genes and mechanisms connecting a pathogen and/or drug class *(renders NVL UI widget)*. |
+| `expand_node` | Expand neighbors around any node ID *(renders NVL UI widget)*. |
+| `search_amr_graph` | Search pathogens, resistance genes, drug classes, and mechanisms by name or ARO accession. |
+| `query_amr_cypher` | Execute validated, read-only openCypher queries against the local Relate database. |
 
-```json
-{
-  "servers": {
-    "amr-graph-explorer": {
-      "type": "stdio",
-      "command": "python3",
-      "args": ["<repo>/mcp/server.py"],
-      "env": {
-        "AMR_DB_PATH": "<repo>/etl/output/amr.rl",
-        "AMR_WIDGET_PATH": "<repo>/frontend/dist-mcp/mcp-widget.html"
-      }
-    }
-  }
-}
-```
+---
 
-### OpenCode: `opencode.json`
+## Repository Structure
 
-```json
-{
-  "$schema": "https://opencode.ai/config.json",
-  "mcp": {
-    "servers": {
-      "amr-graph-explorer": {
-        "type": "local",
-        "command": ["python3", "<repo>/mcp/server.py"],
-        "environment": {
-          "AMR_DB_PATH": "<repo>/etl/output/amr.rl",
-          "AMR_WIDGET_PATH": "<repo>/frontend/dist-mcp/mcp-widget.html"
-        }
-      }
-    }
-  }
-}
-```
+| Directory | Purpose |
+| :--- | :--- |
+| `frontend/` | React + TypeScript + Needle + NVL web app and single-file MCP widget (`frontend/README.md`). |
+| `etl/` | Offline CARD downloader, deterministic JSON seed builder, and `.rl` database builder (`etl/README.md`). |
+| `mcp/` | Python FastMCP server exposing read-only Relate queries and embedded NVL UI resources. |
 
-### Manual verification checklist (outside agent gates)
+---
 
-These host and iframe checks are **manual** and are not part of the automated gates:
+## Quality Gates
 
-- [ ] Connect MCPJam or Claude Desktop to the server and ask: **“Show plasmid-borne carbapenem resistance in Klebsiella pneumoniae.”** Confirm that the response includes cited Markdown and the interactive graph.
-- [ ] Confirm that resistance genes in the result have ARO citations linking to `https://card.mcmaster.ca/aro/<digits>`.
-- [ ] Switch the host between light and dark themes and confirm that the widget follows the host theme.
-- [ ] Click a node and confirm that the inspector opens and the selection is sent to the model context.
-- [ ] Double-click a node and confirm that the app-only `expand_node` tool adds its one-hop neighborhood to the graph.
+```bash
+# Python (ETL & MCP)
+python3 -m pytest etl/ mcp/ -q
 
-## Quality gates
-
-Run the ETL gates from the repository root:
-
-```sh
-python3 -m py_compile etl/*.py
-pytest etl/ -q
-```
-
-Run the MCP gates from the repository root (the MCP requirements include the Relate builder test dependency):
-
-```sh
-python3 -m py_compile etl/*.py mcp/*.py
-python3 -m pytest etl/ -q
-python3 -m pytest mcp/ -q
-```
-
-Run the frontend gates from `frontend/`:
-
-```sh
+# Frontend & Public Compliance
+cd frontend
+npm run compliance:check
 npm run typecheck
 npm run lint
-npm run test
+npm test
 npm run build
 npm run build:mcp
 npm run budgets
 npm run smoke:preview
 ```
 
-`npm run budgets` requires a production build. `npm run build:mcp` also runs `frontend/scripts/check-mcp-bundle.mjs`, which asserts that the widget is a single self-contained HTML file within its size limit and has no external worker, seed, or WASM references. `npm run smoke:preview` performs its own build, starts a local production preview, checks the application entry and seed JSON, and verifies that the Relate `.wasm` response has `Content-Type: application/wasm`. ETL, MCP, and frontend gates require neither CARD network access nor `etl/raw_data/`; MCP tests build synthetic databases and use a stub widget rather than `amr_seed.json` or `frontend/dist-mcp/`.
+---
 
-After deployment, use the browser-based [production smoke checklist](frontend/README.md#production-smoke-checklist) and record measurements in [Performance](#performance).
+## Licensing & Attribution
 
-## Data model
-
-The seed follows a stable output schema. Its data-fidelity principle is a **lossless copy of the CARD graph source, minus sequence-level fields**. It retains every unique gene accession, drug class, mechanism, pathogen, and known-accession pathogen–gene pair. Prevalence accessions absent from the ARO index are listed in `metadata.skippedPrevalenceAccessions`, not silently discarded.
-
-Each pathogen–gene `HARBORS` edge retains the maximum and all four NCBI percentage cells for both CARD criteria. `perfect*` comes from `Criteria == "perfect"`; `strictVariant*` comes from `Criteria == "perfect_strict"`. Missing criteria or cells remain JSON `null` and are not converted to zero.
-
-**Keep all data in Relate, filter in Cypher.** The ETL does not pre-filter the graph and the frontend does not pre-filter the seed before hydration. Parameterized Cypher queries use four shared `QueryFilters` values. The explorer no longer exposes Refine controls and always uses:
-
-| Filter | Explorer value | Exact semantics |
-| --- | --- | --- |
-| **Priority pathogens only** (`priorityOnly`) | Off | Includes non-priority pathogens as well as priority ones. |
-| **Min prevalence** (`minPrevalence`) | `0%` | Requires the active prevalence percentage to be greater than or equal to 0. |
-| **Include strict variants** (`includeStrictVariants`) | On | Thresholds and plasmid-borne styling use the `strictVariant*` fields. |
-| **Maximum nodes** (`maxNodes`) | Max | Removes the practical row caps so every match is returned. |
-
-A missing active-mode value fails the Cypher comparison and excludes that edge, **even at a 0% threshold**. Missing values are never treated as zero. Strict-variant results therefore include strict-only relationships that perfect-only mode excludes; source data guarantees that strict values are at least their corresponding perfect values when both exist.
-
-## Updating CARD data
-
-ETL re-runs are manual and are never triggered automatically. From the repository root:
-
-1. Fetch the desired new versions, using `--force` when replacing existing outputs:
-
-```sh
-python3 etl/fetch_card.py --force
-```
-
-2. Rebuild and independently verify the seed:
-
-```sh
-python3 etl/build_amr_seed.py
-python3 etl/verify_seed_fidelity.py --check-kpc2
-```
-
-3. Review all printed collection counts, skipped accessions, version metadata, and the KPC-2 spot-check.
-4. Run every command in [Quality gates](#quality-gates).
-
-The seed is always gitignored and must never be committed, in every phase of this repository's life. Each contributor builds it locally, while `npm run seed:ensure` supplies the synthetic fixture when it is absent. There is no public deployment; serving real CARD-derived data publicly would be a separate maintainer decision.
-
-## CI
-
-This repository has no hosted CI: there is no workflow file and GitHub Actions is disabled. Run the [Quality gates](#quality-gates) locally before pushing. A clean clone needs no CARD network access or untracked raw inputs; the synthetic fixture is used automatically when the real seed is absent.
-
-## Deployment
-
-**There is no public deployment.** The repository is published as source code only. Do not configure **Settings → Pages → Source: GitHub Actions** for this repository.
-
-Each user generates their own seed locally with `npm run seed:ensure` (synthetic fixture) or the ETL scripts (real CARD data, subject to CARD's terms and attribution requirements).
-
-To preview a production build locally, run `npm run build` in `frontend/`, then serve the output with Vite:
-
-```sh
-npx vite preview --outDir dist
-```
-
-Any static HTTP server can serve `frontend/dist/` instead.
-
-## Size budgets
-
-`npm run budgets` checks the production build in `frontend/dist/` and prints the raw and gzipped size of the seed JSON, all JavaScript assets combined, and all WASM assets combined. Run it after `npm run build`.
-
-| Measurement | Warning | Failure budget |
-| --- | --- | --- |
-| Raw seed JSON | Over 9 MiB | Over 10 MiB |
-| Gzipped seed JSON | — | Over 1 MiB |
-| Raw WASM assets | — | Over 9 MiB |
-| Gzipped JavaScript assets | — | Over 600 KiB |
-
-The gzip measurements reflect the compressed payload downloaded by static hosts. Warnings report approaching seed growth without failing the check; exceeding any failure budget exits non-zero. All budgets use binary units (1 KiB = 1,024 bytes; 1 MiB = 1,048,576 bytes).
-
-To tune the budgets, edit the documented constants at the top of `frontend/scripts/check-budgets.mjs`. When adjusting the JavaScript budget, gzip each `dist/assets/*.js` asset separately and sum the results, add approximately 25% headroom, and round up to the nearest 100 KiB. Record the new measurement beside the constant.
-
-## Performance
-
-The app records User Timing marks and measures for seed fetching, hydration, and time-to-interactive. After hydration completes, the browser console prints one summary line:
-
-```text
-[amr] seed fetch 85 ms, hydration 640 ms, interactive 910 ms
-```
-
-Results from the live deployment (the maintainer records these after the first deploy using the [production smoke checklist](frontend/README.md#production-smoke-checklist)):
-
-| Measurement | Result | Target |
-| --- | --- | --- |
-| Full-dataset load (cold) | TBD | Recorded for trend tracking |
-| Full-dataset hydration | TBD | Under 4 s |
-| Time-to-interactive | TBD | Under 5 s |
-
-The targets apply on a standard laptop. Node measured approximately 2.6 s for full-dataset hydration during development, and browsers are typically somewhat slower. Queries should remain under 300 ms in every filter combination. Browser measurements and console inspection are manual; the synthetic fixture's timings do not represent full-dataset performance.
-
-## Project tracking
-
-Work is tracked in [GitHub Issues](https://github.com/ckanz/amr-relatedb/issues). There are no local task databases or orchestration files; open an issue for bugs, feature requests, and planned work.
-
-## Licensing & attribution
-
-- **CARD data:** [CARD's terms](https://card.mcmaster.ca/about) permit academic and non-commercial use; commercial use requires permission from McMaster University. Attribute McMaster University as the source. Primary citation: [Alcock et al. (2023), “CARD 2023: Expanded Curation, Support for Machine Learning, and Resistome Prediction at the Comprehensive Antibiotic Resistance Database,” *Nucleic Acids Research* 51, D690–D699](https://www.ncbi.nlm.nih.gov/pubmed/36263822).
-- **Needle:** `@neo4j-ndl/*` packages are licensed under GPL-3.0.
-- **NVL:** `@neo4j-nvl/*` packages use a custom Neo4j license; consult `LICENSE.txt` in the installed packages.
-- **This project:** no project license has been selected yet. The maintainer must choose one compatible with the dependency licenses, particularly Needle's GPL-3.0, and the CARD data terms, then add `LICENSE` (Epic 3 Manual Step 5).
-
-Raw CARD archives, TSVs, and any derived artifacts are never committed or deployed: **zero raw or derived CARD data is stored in Git**. `frontend/public/data/amr_seed.json`, `etl/raw_data/`, and `etl/output/` are gitignored, and historical copies have been purged from Git history. There is no public deployment; the repository is published as source code only.
+- **Source Code (`GPL-3.0-only`):** This repository's source code is licensed under the GNU General Public License v3.0 (see [`LICENSE`](./LICENSE)), compatible with `@neo4j-ndl/*` (GPL-3.0) and `@relate/relate-wasm` / `relate-db` (Apache-2.0).
+- **CARD Data Terms (Not Redistributed Here):** No raw or derived CARD datasets are stored in this repository. When you run `etl/fetch_card.py`, you download data directly from [McMaster University's CARD](https://card.mcmaster.ca/):
+  - **CARD Ontologies** (ARO accessions, gene names, drug classes, mechanisms) are licensed by McMaster University under **CC-BY 4.0**.
+  - **Non-ontology CARD materials** (including Resistomes & Variants prevalence tables) are provided free for academic and non-commercial use; commercial use or reproduction requires prior permission from McMaster University.
+  - Please cite: *Alcock et al. (2023), CARD 2023: expanded curation, support for machine learning, and resistome prediction at the Comprehensive Antibiotic Resistance Database. Nucleic Acids Research, 51(D1), D690–D699.*
+- **Trademarks & Non-Endorsement:** *CARD* and *Comprehensive Antibiotic Resistance Database* are registered trademarks of McMaster University. This is an independent open-source project unaffiliated with and not sponsored or endorsed by McMaster University, and is not an official commercially supported Neo4j product.
