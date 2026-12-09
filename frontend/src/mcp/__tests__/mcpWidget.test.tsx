@@ -7,7 +7,7 @@ import type { GraphCanvasProps } from '../../components/GraphCanvas'
 import type { InspectorLoaders, NodeDetails, PrevalenceBreakdown } from '../../types/inspector'
 import { DEFAULT_GRAPH_DISPLAY_OPTIONS, type GraphData, type GraphNode } from '../../types/amr'
 import { makeDefaultFilters } from '../../test/componentTestUtils'
-import { GraphLayerBar } from '../../components/graph/GraphLayerBar'
+import { GraphKey } from '../../components/graph/GraphKey'
 import { GraphBackdrop } from '../../components/graph/GraphBackdrop'
 import { computePathogenPinMap } from '../../graph/pathogenAnchors'
 import { collectBackdropLandmarks } from '../../graph/pathogenBackdrop'
@@ -65,10 +65,11 @@ vi.mock('../../components/GraphCanvas', () => ({
         </div>
         <span data-testid="node-count">{props.graphState.nodes.size}</span>
         <span data-testid="rel-count">{props.graphState.relationships.size}</span>
-        <GraphLayerBar
+        <GraphKey
           displayOptions={props.displayOptions}
           onDisplayOptionsChange={props.onDisplayOptionsChange}
-          counts={{ drugClasses: 0, mechanisms: 0 }}
+          filters={props.filters}
+          counts={{ pathogens: 0, resistanceGenes: 0, drugClasses: 0, mechanisms: 0 }}
         />
         <button type="button" onClick={() => props.onLayoutChange('circular')}>
           Use circular layout
@@ -367,13 +368,13 @@ describe('MCP widget', () => {
     render(<McpWidget />)
     emitToolResult(initialToolResult())
 
-    const mechanisms = screen.getByRole('button', { name: /How it resists/ })
+    const mechanisms = screen.getByRole('button', { name: /Mechanism/ })
     expect(mechanisms.getAttribute('aria-pressed')).toBe('false')
     fireEvent.click(mechanisms)
     fireEvent.click(screen.getByRole('button', { name: 'Use circular layout' }))
 
     expect(
-      screen.getByRole('button', { name: /How it resists/ }).getAttribute('aria-pressed'),
+      screen.getByRole('button', { name: /Mechanism/ }).getAttribute('aria-pressed'),
     ).toBe('true')
     expect(latestCanvasProps().displayOptions.showMechanisms).toBe(true)
     expect(latestCanvasProps().layout).toBe('circular')

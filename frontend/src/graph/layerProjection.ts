@@ -25,12 +25,15 @@ function labeledEndpointIds(
  * Projects the loaded graph onto the layers selected in `displayOptions` without mutating
  * its inputs, so re-enabling a layer restores hidden elements from the original maps.
  *
- * - `showDrugClasses: false` hides `CONFERS_RESISTANCE_TO` edges and `:DrugClass` nodes;
- *   `showMechanisms: false` hides `USES_MECHANISM` edges and `:Mechanism` nodes.
+ * - Node-label flags (`showPathogens`, `showResistanceGenes`, `showDrugClasses`,
+ *   `showMechanisms`) hide every node of that label; relationship flags
+ *   (`showHarbors`, `showPlasmidBorne`, `showConfersResistance`, `showUsesMechanism`)
+ *   hide edges of that type, with plasmid-borne `HARBORS` edges toggleable separately.
  * - `plasmidOnly` keeps only plasmid-borne `HARBORS` edges, then prunes resistance genes
  *   that had `HARBORS` edges but none survive (with their downstream edges), and drug
  *   classes or mechanisms left orphaned.
- * - `:Pathogen` nodes and any ID in `protectedNodeIds` are never pruned.
+ * - Any ID in `protectedNodeIds` is never pruned, even when its label is toggled off;
+ *   edges whose endpoints are hidden disappear with them.
  */
 export function projectVisibleGraph(
   nodes: ReadonlyMap<string, GraphNode>,
@@ -41,18 +44,37 @@ export function projectVisibleGraph(
 ): ProjectedGraph {
   const protectedIds = new Set(protectedNodeIds)
   const labelOf = (id: string) => nodes.get(id)?.label
-  const isProtected = (node: GraphNode) => node.label === 'Pathogen' || protectedIds.has(node.id)
+  const isProtected = (node: GraphNode) => protectedIds.has(node.id)
 
   const layerRelationships = [...relationships.values()].filter((rel) => {
-    if (rel.type === 'CONFERS_RESISTANCE_TO') return displayOptions.showDrugClasses
-    if (rel.type === 'USES_MECHANISM') return displayOptions.showMechanisms
-    if (rel.type === 'HARBORS' && displayOptions.plasmidOnly) {
-      return isPlasmidBorne(toHarborsPrevalence(rel), filters)
+    if (rel.type === 'CONFERS_RESISTANCE_TO') return displayOptions.showConfersResistance
+    if (rel.type === 'USES_MECHANISM') return displayOptions.showUsesMechanism
+    if (rel.type === 'HARBORS') {
+      if (!displayOptions.showHarbors) return false
+      const plasmidBorne = isPlasmidBorne(toHarborsPrevalence(rel), filters)
+      if (displayOptions.plasmidOnly && !plasmidBorne) return false
+      return displayOptions.showPlasmidBorne || !plasmidBorne
     }
     return true
   })
 
   const removedNodeIds = new Set<string>()
+
+  const isLabelHidden = (node: GraphNode) => {
+    switch (node.label) {
+      case 'Pathogen':
+        return !displayOptions.showPathogens
+      case 'ResistanceGene':
+        return !displayOptions.showResistanceGenes
+      case 'DrugClass':
+        return !displayOptions.showDrugClasses
+      case 'Mechanism':
+        return !displayOptions.showMechanisms
+    }
+  }
+  for (const node of nodes.values()) {
+    if (!isProtected(node) && isLabelHidden(node)) removedNodeIds.add(node.id)
+  }
 
   if (displayOptions.plasmidOnly) {
     const genesWithHarbors = labeledEndpointIds(
@@ -90,18 +112,12 @@ export function projectVisibleGraph(
 
   for (const node of nodes.values()) {
     if (isProtected(node)) continue
-    if (node.label === 'DrugClass') {
+    if (node.label === 'DrugClass' || node.label === 'Mechanism') {
       const orphaned =
         displayOptions.plasmidOnly &&
         rawRelationshipEndpoints.has(node.id) &&
         !survivingEndpoints.has(node.id)
-      if (!displayOptions.showDrugClasses || orphaned) removedNodeIds.add(node.id)
-    } else if (node.label === 'Mechanism') {
-      const orphaned =
-        displayOptions.plasmidOnly &&
-        rawRelationshipEndpoints.has(node.id) &&
-        !survivingEndpoints.has(node.id)
-      if (!displayOptions.showMechanisms || orphaned) removedNodeIds.add(node.id)
+      if (orphaned) removedNodeIds.add(node.id)
     }
   }
 

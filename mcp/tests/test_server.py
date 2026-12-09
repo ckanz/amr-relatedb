@@ -13,8 +13,14 @@ import server
 KPC = "gene_aro3002312"
 WIDGET_URI = "ui://amr-graph-explorer/widget.html"
 DISPLAY_OPTIONS = {
+    "showPathogens": True,
+    "showResistanceGenes": True,
     "showDrugClasses": True,
     "showMechanisms": False,
+    "showHarbors": True,
+    "showPlasmidBorne": True,
+    "showConfersResistance": True,
+    "showUsesMechanism": False,
     "plasmidOnly": False,
     "groupByGeneFamily": False,
 }

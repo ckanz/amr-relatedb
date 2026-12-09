@@ -439,7 +439,11 @@ describe('GraphCanvas layouts', () => {
         ],
         { relationships },
       ),
-      displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS, showMechanisms: true },
+      displayOptions: {
+        ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
+        showMechanisms: true,
+        showUsesMechanism: true,
+      },
     })
 
     expect(screen.getAllByTestId('nvl-wrapper')).toHaveLength(1)

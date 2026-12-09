@@ -15,8 +15,14 @@ const NODE_LABELS = new Set<NodeLabel>(['Pathogen', 'ResistanceGene', 'DrugClass
 const LAYOUT_MODES = new Set<LayoutMode>(['forceDirected', 'hierarchical', 'circular'])
 
 const DISPLAY_OPTION_KEYS = [
+  'showPathogens',
+  'showResistanceGenes',
   'showDrugClasses',
   'showMechanisms',
+  'showHarbors',
+  'showPlasmidBorne',
+  'showConfersResistance',
+  'showUsesMechanism',
   'plasmidOnly',
 ] as const satisfies ReadonlyArray<keyof GraphDisplayOptions>
 

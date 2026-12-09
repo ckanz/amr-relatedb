@@ -85,30 +85,82 @@ describe('projectVisibleGraph', () => {
     expect([...visibleRels.keys()].sort()).toEqual(['c1', 'c2', 'h1', 'h2'])
   })
 
-  it('shows mechanisms when enabled', () => {
+  it('shows mechanisms when enabled, with their edges as a separate toggle', () => {
     const { nodes: visibleNodes, relationships: visibleRels } = project({
       showMechanisms: true,
     })
 
     expect(visibleNodes.has('m_efflux')).toBe(true)
-    expect(visibleRels.has('u1')).toBe(true)
+    // USES_MECHANISM is its own key entry, so the edges stay hidden until enabled too.
+    expect(visibleRels.has('u1')).toBe(false)
+
+    const withEdges = project({ showMechanisms: true, showUsesMechanism: true })
+    expect(withEdges.relationships.has('u1')).toBe(true)
   })
 
-  it('hides drug class edges and nodes when showDrugClasses is false', () => {
+  it('hides drug class nodes but keeps CONFERS_RESISTANCE_TO edges toggled separately', () => {
     const { nodes: visibleNodes, relationships: visibleRels } = project({
       showDrugClasses: false,
     })
 
     expect(visibleNodes.has('d_carb')).toBe(false)
     expect(visibleNodes.has('d_chromo')).toBe(false)
+    // Edge visibility is its own key entry, so hiding the label no longer hides edges.
     expect(visibleRels.has('c1')).toBe(false)
     expect(visibleRels.has('h1')).toBe(true)
+
+    const withEdges = project({ showDrugClasses: false, showConfersResistance: true })
+    expect(withEdges.nodes.has('d_carb')).toBe(false)
+    // The edges disappear with their hidden endpoints even when the flag is on.
+    expect(withEdges.relationships.has('c1')).toBe(false)
+  })
+
+  it('hides each node label with its own flag while keeping protected IDs visible', () => {
+    const { nodes: visibleNodes, relationships: noPathogenRels } = project({
+      showPathogens: false,
+    })
+    expect(visibleNodes.has('p1')).toBe(false)
+    expect([...noPathogenRels.keys()].sort()).toEqual(['c1', 'c2'])
+
+    const noGenes = project({ showResistanceGenes: false })
+    expect(noGenes.nodes.has('g_plasmid')).toBe(false)
+    expect(noGenes.relationships.has('h1')).toBe(false)
+    expect(noGenes.nodes.has('p1')).toBe(true)
+
+    const protectedGenes = project({ showResistanceGenes: false }, ['g_chromo'])
+    expect(protectedGenes.nodes.has('g_chromo')).toBe(true)
+  })
+
+  it('hides HARBORS edges and plasmid-borne HARBORS edges independently', () => {
+    const noHarbors = project({ showHarbors: false })
+    expect(noHarbors.relationships.has('h1')).toBe(false)
+    expect(noHarbors.relationships.has('h2')).toBe(false)
+    expect(noHarbors.nodes.has('p1')).toBe(true)
+    expect(noHarbors.nodes.has('g_plasmid')).toBe(true)
+
+    const noPlasmid = project({ showPlasmidBorne: false })
+    expect(noPlasmid.relationships.has('h1')).toBe(false)
+    expect(noPlasmid.relationships.has('h2')).toBe(true)
+
+    const noPlasmidSpreadable = project({ showPlasmidBorne: false, plasmidOnly: true })
+    expect(noPlasmidSpreadable.relationships.has('h1')).toBe(false)
+    expect(noPlasmidSpreadable.relationships.has('h2')).toBe(false)
+  })
+
+  it('shows USES_MECHANISM edges only when the mechanism nodes are visible too', () => {
+    const both = project({ showMechanisms: true, showUsesMechanism: true })
+    expect(both.relationships.has('u1')).toBe(true)
+
+    // The edges are pruned with their hidden endpoints when mechanisms stay hidden.
+    const edgesOnly = project({ showUsesMechanism: true })
+    expect(edgesOnly.relationships.has('u1')).toBe(false)
   })
 
   it('keeps only plasmid-borne HARBORS edges and prunes genes that lose all of them', () => {
     const { nodes: visibleNodes, relationships: visibleRels } = project({
       plasmidOnly: true,
       showMechanisms: true,
+      showUsesMechanism: true,
     })
 
     expect([...visibleRels.keys()].sort()).toEqual(['c1', 'h1', 'u1'])
@@ -176,7 +228,7 @@ describe('projectVisibleGraph', () => {
     expect(nodes.size).toBe(nodeCount)
     expect(relationships.size).toBe(relCount)
 
-    const restored = project({ showMechanisms: true })
+    const restored = project({ showMechanisms: true, showUsesMechanism: true })
     expect(restored.nodes.size).toBe(nodeCount)
     expect(restored.relationships.size).toBe(relCount)
   })

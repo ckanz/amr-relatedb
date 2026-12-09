@@ -40,8 +40,14 @@ PathogenSelectors = Annotated[list[str], Field(min_length=1)]
 def _display_options(plasmid_only: bool) -> dict[str, bool]:
     """Anti-hairball layer defaults handed to the widget as ``displayOptions``."""
     return {
+        "showPathogens": True,
+        "showResistanceGenes": True,
         "showDrugClasses": True,
         "showMechanisms": False,
+        "showHarbors": True,
+        "showPlasmidBorne": True,
+        "showConfersResistance": True,
+        "showUsesMechanism": False,
         "plasmidOnly": plasmid_only,
         "groupByGeneFamily": False,
     }
