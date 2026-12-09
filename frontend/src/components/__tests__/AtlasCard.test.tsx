@@ -2,7 +2,7 @@
 import '../../test/setupDom'
 
 import { StaticPictureWrapper } from '@neo4j-nvl/react'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getAtlasCardGraph, type AtlasHubSummary } from '../../db/atlasQueries'
@@ -65,7 +65,7 @@ beforeEach(() => {
 })
 
 describe('AtlasCard', () => {
-  it('loads and renders a compact force-directed WebGL graph fingerprint', async () => {
+  it('loads and renders a compact force-directed graph fingerprint without WebGL', async () => {
     const onSelectHub = vi.fn()
     render(<AtlasCard summary={SUMMARY} filters={FILTERS} onSelectHub={onSelectHub} />)
 
@@ -92,11 +92,51 @@ describe('AtlasCard', () => {
       format: 'png',
       nvlOptions: {
         layout: 'forceDirected',
-        renderer: 'webgl',
+        renderer: 'canvas',
+        disableWebGL: true,
         disableWebWorkers: true,
         disableTelemetry: true,
       },
     })
+  })
+
+  it('renders a full 24-card page without creating any WebGL contexts', async () => {
+    // Regression guard for the browser WebGL context limit: every card on a full page must
+    // request CPU rendering, and mounting them must not touch any WebGL canvas context.
+    const contextSpy = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue(null)
+
+    const onSelectHub = vi.fn()
+    render(
+      <>
+        {Array.from({ length: 24 }, (_, index) => (
+          <AtlasCard
+            key={index}
+            summary={{ ...SUMMARY, id: `path_${index}`, name: `Hub ${index}` }}
+            filters={FILTERS}
+            onSelectHub={onSelectHub}
+          />
+        ))}
+      </>,
+    )
+
+    await waitFor(() =>
+      expect(screen.getAllByTestId('atlas-card-graph')).toHaveLength(24),
+    )
+
+    const calls = vi.mocked(StaticPictureWrapper).mock.calls
+    expect(calls).toHaveLength(24)
+    for (const [props] of calls) {
+      expect(props?.nvlOptions).toMatchObject({
+        renderer: 'canvas',
+        disableWebGL: true,
+      })
+    }
+    const requestedContexts = contextSpy.mock.calls.map(([type]) => type)
+    expect(requestedContexts.filter((type) => type === 'webgl' || type === 'webgl2')).toEqual([])
+
+    contextSpy.mockRestore()
   })
 
   it('shows the hub name, color-coded dimension, priority tag, and clinical metrics', async () => {
