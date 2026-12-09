@@ -96,10 +96,12 @@ describe('PathogenExplorerPanel', () => {
     renderPanel()
 
     const klebsiella = (await screen.findByText('Klebsiella pneumoniae')).closest('button')!
+    expect(within(klebsiella).getByRole('img', { name: 'Priority pathogen' })).toBeDefined()
     expect(within(klebsiella).getByTitle('Priority pathogen')).toBeDefined()
     expect(within(klebsiella).getByText('12 genes · 4 spreadable')).toBeDefined()
 
     const ecoli = screen.getByText('Escherichia coli').closest('button')!
+    expect(within(ecoli).queryByRole('img', { name: 'Priority pathogen' })).toBeNull()
     expect(within(ecoli).queryByTitle('Priority pathogen')).toBeNull()
     expect(within(ecoli).getByText('30 genes · 1 spreadable')).toBeDefined()
   })

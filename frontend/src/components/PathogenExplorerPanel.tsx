@@ -177,6 +177,7 @@ export function PathogenExplorerPanel({
                     {pathogen.isPriority && (
                       <span
                         className="pathogen-priority-dot"
+                        role="img"
                         title="Priority pathogen"
                         aria-label="Priority pathogen"
                       />
