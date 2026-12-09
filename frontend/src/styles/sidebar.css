@@ -281,8 +281,8 @@
 
 .pathogen-row {
   display: flex;
-  flex-direction: row;
-  gap: 0.25rem;
+  flex-direction: column;
+  gap: 0.125rem;
   align-items: stretch;
 }
 
@@ -323,8 +323,8 @@
   flex: 0 0 auto;
   gap: 0.25rem;
   align-items: center;
-  align-self: center;
-  padding-inline: 0.25rem;
+  align-self: flex-start;
+  padding: 0.125rem 0.25rem;
   font-size: 0.6875rem;
   cursor: pointer;
 }

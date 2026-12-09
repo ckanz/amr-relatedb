@@ -105,13 +105,16 @@ describe('PathogenExplorerPanel', () => {
     expect(within(ecoli).getByText('30 genes · 1 spreadable')).toBeDefined()
   })
 
-  it('keeps the focus button and compare toggle on one inline row', async () => {
+  it('places the compare tick underneath the pathogen card', async () => {
     renderPanel()
 
     const focusButton = await screen.findByRole('button', { name: /Klebsiella pneumoniae/ })
     const row = focusButton.closest<HTMLElement>('li.pathogen-row')!
     expect(row).toBeDefined()
-    expect(within(row).getByRole('checkbox', { name: 'Compare Klebsiella pneumoniae' })).toBeDefined()
+    const toggle = within(row).getByRole('checkbox', { name: 'Compare Klebsiella pneumoniae' })
+    // The tick is a sibling that follows the card, not part of the card itself.
+    expect(focusButton.contains(toggle)).toBe(false)
+    expect(focusButton.nextElementSibling).toBe(toggle.closest('label'))
   })
 
   it('keeps pathogens with no matching genes selectable at strict thresholds', async () => {

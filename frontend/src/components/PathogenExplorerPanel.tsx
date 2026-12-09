@@ -27,7 +27,7 @@ function comparePathogens(a: AtlasHubSummary, b: AtlasHubSummary): number {
 
 /**
  * Pathogen-first entry point: click a bacterium to focus it, or tick "+ Compare" on any
- * number of rows to compare them side by side — there is no comparison cap. The
+ * number of cards to compare them side by side — there is no comparison cap. The
  * selection is derived from the active `pathogens` query, so the canvas and the panel
  * can never disagree.
  */
