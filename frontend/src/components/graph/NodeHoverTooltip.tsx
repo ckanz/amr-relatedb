@@ -21,12 +21,14 @@ const TOOLTIP_WIDTH = 288
 /** The hovered node is drawn larger than its compact neighbors so it reads as the hub. */
 const HOVERED_NODE_SIZE = 24
 
-const PREVIEW_NVL_OPTIONS: NvlOptions = Object.freeze({
+// NVL mutates this object during construction (it adds `disableWebGL` after probing WebGL
+// support), so it must stay extensible. A frozen object makes StaticPictureWrapper throw.
+const PREVIEW_NVL_OPTIONS: NvlOptions = {
   layout: 'forceDirected',
   renderer: 'webgl',
   disableWebWorkers: true,
   disableTelemetry: true,
-})
+}
 
 export interface NodeHoverTooltipProps {
   /** The hovered node the tooltip summarizes. */
