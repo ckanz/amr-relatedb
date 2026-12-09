@@ -5,7 +5,6 @@ import { cleanup, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AtlasHubSummary } from '../../db/atlasQueries'
-import { MAX_PINNED_PATHOGENS } from '../../graph/pathogenAnchors'
 import type { ActiveQuery } from '../../queryPresets'
 import { makeDefaultFilters, renderWithProps } from '../../test/componentTestUtils'
 import { PathogenExplorerPanel, type PathogenExplorerPanelProps } from '../PathogenExplorerPanel'
@@ -183,7 +182,7 @@ describe('PathogenExplorerPanel', () => {
 
     const chips = within(screen.getByRole('list', { name: 'Pathogens in view' }))
     expect(chips.getAllByRole('listitem')).toHaveLength(3)
-    expect(screen.getByText('Comparing 3 of 6 pathogens')).toBeDefined()
+    expect(screen.getByText('Comparing 3 pathogens')).toBeDefined()
 
     await user.click(
       screen.getByRole('button', { name: 'Remove Escherichia coli from comparison' }),
@@ -216,26 +215,22 @@ describe('PathogenExplorerPanel', () => {
     expect(own.disabled).toBe(true)
   })
 
-  it(`enforces the ${MAX_PINNED_PATHOGENS}-pathogen comparison cap`, async () => {
+  it('keeps adding pathogens past six comparisons with no cap', async () => {
     const six = [KLEBSIELLA, ECOLI, PSEUDOMONAS, ...EXTRA.slice(0, 3)]
-    atlasQueryMocks.getAtlasHubSummaries.mockResolvedValue([...six, EXTRA[3]])
+    atlasQueryMocks.getAtlasHubSummaries.mockResolvedValue([...six, EXTRA[3], EXTRA[4]])
     const user = userEvent.setup()
     const { props } = renderPanel({ activeQuery: focusQuery(...six) })
 
-    const blocked = (await screen.findByRole('checkbox', {
+    const seventh = (await screen.findByRole('checkbox', {
       name: `Compare ${EXTRA[3].name}`,
     })) as HTMLInputElement
-    expect(blocked.disabled).toBe(true)
-    expect(screen.getByText(/6-pathogen comparison limit reached/)).toBeDefined()
-    expect(screen.getByText('Comparing 6 of 6 pathogens')).toBeDefined()
+    expect(seventh.disabled).toBe(false)
+    expect(screen.getByText('Comparing 6 pathogens')).toBeDefined()
+    expect(screen.queryByText(/limit reached/)).toBeNull()
 
-    await user.click(blocked)
-    expect(props.onQueryChange).not.toHaveBeenCalled()
+    await user.click(seventh)
 
-    const selected = screen.getByRole('checkbox', {
-      name: `Compare ${ECOLI.name}`,
-    }) as HTMLInputElement
-    expect(selected.disabled).toBe(false)
+    expect(props.onQueryChange).toHaveBeenCalledExactlyOnceWith(focusQuery(...six, EXTRA[3]))
   })
 
   it('waits for the database before loading and disables controls until then', async () => {

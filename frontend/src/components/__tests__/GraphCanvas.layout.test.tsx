@@ -203,21 +203,21 @@ describe('GraphCanvas layouts', () => {
       renderCanvas({ graphState: makeGraphState(pathogens(6)) })
 
       expect(pinned()).toHaveLength(6)
-      expect(screen.queryByText(/Pinning pauses above 6/)).toBeNull()
+      expect(screen.queryByText(/Pinning pauses/)).toBeNull()
     })
 
-    it('pauses pinning above six pathogens and explains why', () => {
-      renderCanvas({ graphState: makeGraphState(pathogens(7)) })
+    it('pins every pathogen above six with no cap and no pause notice', () => {
+      renderCanvas({ graphState: makeGraphState(pathogens(12)) })
 
-      expect(pinned()).toHaveLength(0)
-      expect(screen.getByText(/Pinning pauses above 6 bacteria/)).toBeDefined()
+      expect(pinned()).toHaveLength(12)
+      expect(screen.queryByText(/Pinning pauses/)).toBeNull()
     })
 
     it.each(['hierarchical', 'circular'] as const)('does not pin in %s layout', (layout) => {
       renderCanvas({ layout, graphState: makeGraphState(pathogens(2)) })
 
       expect(pinned()).toHaveLength(0)
-      expect(screen.queryByText(/Pinning pauses above 6/)).toBeNull()
+      expect(screen.queryByText(/Pinning pauses/)).toBeNull()
     })
 
     it('keeps pinning on when other display options are toggled off', () => {
@@ -227,6 +227,40 @@ describe('GraphCanvas layouts', () => {
       })
 
       expect(pinned()).toHaveLength(2)
+    })
+
+    const backdrop = (): HTMLCanvasElement | null =>
+      document.querySelector('canvas.graph-backdrop')
+
+    it('mounts the pathogen-name mural behind the canvas for pinned pathogens', () => {
+      const { container } = renderCanvas({ graphState: makeGraphState(pathogens(3)) })
+
+      const mural = backdrop()
+      expect(mural).not.toBeNull()
+      expect(mural?.getAttribute('aria-hidden')).toBe('true')
+      // The mural sits behind the NVL canvas, inside the shared container.
+      expect(container.querySelector('.graph-nvl-container')?.contains(mural)).toBe(true)
+    })
+
+    it('omits the mural when no pathogens are pinned or the layout is not force-directed', () => {
+      const { rerender } = render(
+        <GraphCanvas {...makeProps({ graphState: makeGraphState(pathogens(3)) })} />,
+      )
+      expect(backdrop()).not.toBeNull()
+
+      rerender(
+        <GraphCanvas
+          {...makeProps({ layout: 'hierarchical', graphState: makeGraphState(pathogens(3)) })}
+        />,
+      )
+      expect(backdrop()).toBeNull()
+
+      rerender(
+        <GraphCanvas
+          {...makeProps({ graphState: makeGraphState([makeNode('gene-1', 'ResistanceGene')]) })}
+        />,
+      )
+      expect(backdrop()).toBeNull()
     })
   })
 

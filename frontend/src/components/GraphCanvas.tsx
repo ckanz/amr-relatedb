@@ -9,6 +9,7 @@ import { InteractiveNvlWrapper, type MouseEventCallbacks } from '@neo4j-nvl/reac
 import { Box, Typography } from '@neo4j-ndl/react'
 import { FunnelIconOutline, ShareOutlineIcon } from '@neo4j-ndl/react/icons'
 import { computePathogenPinMap } from '../graph/pathogenAnchors'
+import { collectBackdropLandmarks } from '../graph/pathogenBackdrop'
 import { NODE_HOVER_DEBOUNCE_MS } from '../graph/nodeHover'
 import { toNvlNode, toNvlRelationship } from '../graph/nvlStyling'
 import { useGraphLayout } from '../hooks/useGraphLayout'
@@ -16,6 +17,7 @@ import { useVisibleGraph } from '../hooks/useVisibleGraph'
 import type { GraphStateApi } from '../hooks/useGraphState'
 import type { NodeExpansionApi } from '../hooks/useNodeExpansion'
 import type { GraphDisplayOptions, LayoutMode, QueryFilters } from '../types/amr'
+import { GraphBackdrop, type GraphBackdropHandle, type NvlViewportSnapshot } from './graph/GraphBackdrop'
 import { GraphControls } from './graph/GraphControls'
 import { GraphLayerBar } from './graph/GraphLayerBar'
 import { GraphLegend } from './graph/GraphLegend'
@@ -74,6 +76,8 @@ export function GraphCanvas({
   const { expand, invalidate } = expansion
   const [initializationError, setInitializationError] = useState<Error | null>(null)
   const nvlRef = useRef<NVL>(null)
+  // Backdrop mural handle: pan/zoom events repaint it imperatively, without re-rendering.
+  const backdropRef = useRef<GraphBackdropHandle>(null)
   // Signature of the node ids last auto-fitted, so drag-induced layout reheats don't refit.
   const fittedNodeSignatureRef = useRef<string | null>(null)
   // Node hover debounce: the pending timer, the node currently under the pointer, and the
@@ -91,10 +95,16 @@ export function GraphCanvas({
   )
   const { nodes: visibleNodes, relationships: visibleRelationships } = visibleGraph
   const { nvlOptions } = useGraphLayout(layout)
-  // Pinning is always active in the force-directed layout (auto-paused above six pathogens).
-  const { pinMap, isAutoUnpinned } = useMemo(
+  // Pinning is always active in the force-directed layout, with no cap on how many
+  // pathogens can be pinned.
+  const pinMap = useMemo(
     () => computePathogenPinMap(Array.from(visibleNodes.values()), layout === 'forceDirected'),
     [visibleNodes, layout],
+  )
+  // Pinned pathogens become map landmarks: their names are painted on the backdrop.
+  const backdropLandmarks = useMemo(
+    () => collectBackdropLandmarks(visibleNodes, pinMap),
+    [visibleNodes, pinMap],
   )
   const layerCounts = useMemo(() => {
     let drugClasses = 0
@@ -150,6 +160,19 @@ export function GraphCanvas({
   // Drop the pending timer when the component unmounts.
   useEffect(() => cancelHoverTimer, [cancelHoverTimer])
 
+  // The mural is repainted imperatively so viewport changes never re-render the tree.
+  const repaintBackdrop = useCallback(() => backdropRef.current?.repaint(), [])
+  const getBackdropViewport = useCallback((): NvlViewportSnapshot | null => {
+    const nvl = nvlRef.current
+    if (nvl === null) {
+      return null
+    }
+
+    const pan = nvl.getPan()
+
+    return { zoom: nvl.getScale(), panX: pan.x, panY: pan.y }
+  }, [])
+
   const mouseEventCallbacks = useMemo<MouseEventCallbacks>(
     () => ({
       onNodeClick: (node) => setSelectedNodeId(node.id),
@@ -159,13 +182,23 @@ export function GraphCanvas({
       },
       onNodeDoubleClick: (node: Node) => expand(node.id),
       // Panning, dragging, and zooming move the graph under the pointer, so any pending
-      // or open hover tooltip is dropped immediately.
-      onPan: () => hideNodeHover(),
-      onDrag: () => hideNodeHover(),
-      onZoomAndPan: () => hideNodeHover(),
+      // or open hover tooltip is dropped immediately and the backdrop mural is repainted
+      // so pathogen names track the new viewport.
+      onPan: () => {
+        hideNodeHover()
+        repaintBackdrop()
+      },
+      onDrag: () => {
+        hideNodeHover()
+        repaintBackdrop()
+      },
+      onZoomAndPan: () => {
+        hideNodeHover()
+        repaintBackdrop()
+      },
       onHover: handleNodeHover,
     }),
-    [expand, handleNodeHover, hideNodeHover, setSelectedNodeId],
+    [expand, handleNodeHover, hideNodeHover, repaintBackdrop, setSelectedNodeId],
   )
 
   const handleFit = useCallback(() => {
@@ -240,6 +273,12 @@ export function GraphCanvas({
 
         fittedNodeSignatureRef.current = signature
         nvl.fit(nodeIds)
+        // The fit changes the viewport, so the mural must follow the new pan and zoom.
+        repaintBackdrop()
+      },
+      onZoomTransitionDone: () => {
+        // Toolbar zoom and fit animate the viewport; repaint once the transition ends.
+        repaintBackdrop()
       },
       onError: (renderError) => {
         setInitializationError(
@@ -250,7 +289,7 @@ export function GraphCanvas({
         nvlRef.current?.restart({ renderer: 'webgl' }, true)
       },
     }),
-    [],
+    [repaintBackdrop],
   )
 
   const hasRenderableGraph = nodes.size > 0 && visibleNodes.size > 0
@@ -271,6 +310,10 @@ export function GraphCanvas({
   return (
     <section className="graph-canvas" aria-label="AMR graph canvas">
       <div className="graph-nvl-container">
+        {/* Pathogen-name mural behind the graph; painted imperatively on pan and zoom. */}
+        {backdropLandmarks.length > 0 && (
+          <GraphBackdrop ref={backdropRef} landmarks={backdropLandmarks} getViewport={getBackdropViewport} />
+        )}
         {/* Unmounting on an empty graph clears the WebGL framebuffer, so a cleared
             graph cannot stay visible underneath the empty state. */}
         {hasRenderableGraph && (
@@ -355,7 +398,6 @@ export function GraphCanvas({
       )}
       {nodes.size > 0 && <GraphLegend filters={filters} />}
       <GraphNotices
-        isPinningPaused={isAutoUnpinned}
         initializationError={initializationError}
         onDismissInitializationError={() => setInitializationError(null)}
         expansion={expansion}

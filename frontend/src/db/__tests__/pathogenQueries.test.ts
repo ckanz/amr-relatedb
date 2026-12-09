@@ -142,11 +142,14 @@ describe('getPathogenFocusSubgraph', () => {
     expect(nodeIds(result.data)).toContain(KLEBSIELLA)
   })
 
-  it('rejects empty, oversized, and unknown selections', async () => {
-    await expect(getPathogenFocusSubgraph([], DEFAULT_QUERY_FILTERS)).rejects.toThrow(RangeError)
+  it('rejects empty and unknown selections, with no cap on how many are compared', async () => {
+    await expect(getPathogenFocusSubgraph([], DEFAULT_QUERY_FILTERS)).rejects.toThrow(
+      'Select at least 1 pathogen',
+    )
+    // Seven selectors pass the count check and only fail on being unknown names.
     await expect(
       getPathogenFocusSubgraph(['a', 'b', 'c', 'd', 'e', 'f', 'g'], DEFAULT_QUERY_FILTERS),
-    ).rejects.toThrow(RangeError)
+    ).rejects.toThrow('Pathogen not found: a, b, c, d, e, f, g')
     await expect(getPathogenFocusSubgraph(['path_missing'], DEFAULT_QUERY_FILTERS)).rejects.toThrow(
       'Pathogen not found: path_missing',
     )

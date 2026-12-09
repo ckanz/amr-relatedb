@@ -24,7 +24,7 @@ interface LayerPill {
  * Plain-English layer pills (`aria-pressed` buttons) for the graph workspace. Toggling a pill
  * only updates `displayOptions`; the visible graph is re-projected client-side from the loaded
  * graph, so no query runs and no expansion state is lost. Pathogen pinning is always active in
- * the force-directed layout (1 to 6 bacteria), so it has no pill here.
+ * the force-directed layout, so it has no pill here.
  */
 export function GraphLayerBar({
   displayOptions,

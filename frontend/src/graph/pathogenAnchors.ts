@@ -1,9 +1,6 @@
 import { compareIds, compareNames } from '../db/sorting'
 import type { GraphNode } from '../types/amr'
 
-/** Maximum number of pathogens that receive pinned anchor positions. */
-export const MAX_PINNED_PATHOGENS = 6
-
 const MIN_RING_RADIUS = 380
 // Keep the area available per node roughly constant so the ring always encloses the
 // connected subgraph: radius grows with the square root of the total node count.
@@ -15,28 +12,20 @@ export interface PinPosition {
   y: number
 }
 
-/** Result of anchor computation: positions by node ID plus the auto-unpin signal. */
-export interface PathogenPinResult {
-  /** Pathogen ID to pinned position; empty when pinning is off, not applicable, or paused. */
-  pinMap: ReadonlyMap<string, PinPosition>
-  /** True when pinning is enabled but more than `MAX_PINNED_PATHOGENS` pathogens are visible. */
-  isAutoUnpinned: boolean
-}
-
 /**
- * Computes deterministic pinned anchors for `:Pathogen` nodes: one at the origin, two at
- * horizontal poles, and 3..6 evenly spaced on a circle starting at the top. Pathogens are
- * ordered by name then ID so positions are stable. Returns an empty map when disabled, when
- * no pathogens exist, or when more than six exist (flagged via `isAutoUnpinned`, which is
- * only true while `enabled`). The ring radius grows with the square root of the total node
- * count, keeping pathogen anchors on the outside while the connected nodes settle inside. Two
- * pathogens use the same dynamic offset on horizontal poles so heavily connected pairs separate
- * cleanly.
+ * Computes deterministic pinned anchors for every `:Pathogen` node: one at the origin,
+ * two at horizontal poles, and three or more evenly spaced on a circle starting at the
+ * top. Pathogens are ordered by name then ID so positions are stable, and there is no
+ * cap on how many can be pinned at once. The ring radius grows with the square root of
+ * the total node count, keeping pathogen anchors on the outside while the connected
+ * nodes settle inside. Two pathogens use the same dynamic offset on horizontal poles so
+ * heavily connected pairs separate cleanly. Returns an empty map when disabled or when
+ * no pathogens exist.
  */
 export function computePathogenPinMap(
   nodes: ReadonlyArray<GraphNode>,
   enabled: boolean,
-): PathogenPinResult {
+): ReadonlyMap<string, PinPosition> {
   const pathogens = nodes
     .filter((node) => node.label === 'Pathogen')
     .sort((a, b) => {
@@ -45,10 +34,9 @@ export function computePathogenPinMap(
       return compareNames(aName, bName) || compareIds(a.id, b.id)
     })
   const pinMap = new Map<string, PinPosition>()
-  const isAutoUnpinned = enabled && pathogens.length > MAX_PINNED_PATHOGENS
 
-  if (!enabled || pathogens.length === 0 || isAutoUnpinned) {
-    return { pinMap, isAutoUnpinned }
+  if (!enabled || pathogens.length === 0) {
+    return pinMap
   }
 
   if (pathogens.length === 1) {
@@ -74,5 +62,5 @@ export function computePathogenPinMap(
     })
   }
 
-  return { pinMap, isAutoUnpinned }
+  return pinMap
 }

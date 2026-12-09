@@ -34,7 +34,7 @@ from tool_docs import (
 
 PathwayLimit = Annotated[int, Field(ge=0, le=100)]
 GenesPerPathogenLimit = Annotated[int, Field(ge=1, le=50)]
-PathogenSelectors = Annotated[list[str], Field(min_length=1, max_length=6)]
+PathogenSelectors = Annotated[list[str], Field(min_length=1)]
 
 
 def _display_options(plasmid_only: bool) -> dict[str, bool]:
@@ -219,9 +219,9 @@ def create_server(
             selectors = [
                 _require_selector(value, "pathogens entry") for value in pathogens
             ]
-            if not 1 <= len(selectors) <= 6:
+            if len(selectors) < 1:
                 raise ToolError(
-                    "Supply 1 to 6 pathogens. Use search_amr_graph to discover "
+                    "Supply at least 1 pathogen. Use search_amr_graph to discover "
                     "valid names and IDs."
                 )
             result = queries.compare_pathogens_graph(
