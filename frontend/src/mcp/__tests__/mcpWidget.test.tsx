@@ -42,8 +42,6 @@ vi.mock('../../components/GraphCanvas', () => ({
         <GraphLayerBar
           displayOptions={props.displayOptions}
           onDisplayOptionsChange={props.onDisplayOptionsChange}
-          effectiveLayout={props.layout}
-          pathogenCount={1}
           counts={{ drugClasses: 0, mechanisms: 0 }}
         />
         <button type="button" onClick={() => props.onLayoutChange('circular')}>
@@ -213,7 +211,6 @@ describe('MCP widget', () => {
           showDrugClasses: true,
           showMechanisms: false,
           plasmidOnly: true,
-          pinPathogens: true,
         },
       },
     })

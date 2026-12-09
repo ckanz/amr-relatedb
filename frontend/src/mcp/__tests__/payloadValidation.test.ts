@@ -66,21 +66,25 @@ describe('parseDisplayOptions', () => {
         showDrugClasses: false,
         showMechanisms: true,
         plasmidOnly: true,
-        pinPathogens: true,
         extra: true,
       }),
     ).toEqual({
       showDrugClasses: false,
       showMechanisms: true,
       plasmidOnly: true,
-      pinPathogens: true,
     })
   })
 
   it('keeps valid entries from partial payloads and drops wrongly typed ones', () => {
     expect(
-      parseDisplayOptions({ plasmidOnly: true, showMechanisms: 'yes', pinPathogens: 1 }),
+      parseDisplayOptions({ plasmidOnly: true, showMechanisms: 'yes', extra: 1 }),
     ).toEqual({
+      plasmidOnly: true,
+    })
+  })
+
+  it('ignores the removed pinPathogens toggle', () => {
+    expect(parseDisplayOptions({ pinPathogens: false, plasmidOnly: true })).toEqual({
       plasmidOnly: true,
     })
   })
@@ -96,7 +100,7 @@ describe('parseToolResult', () => {
       structuredContent: {
         graph,
         layout: 'hierarchical',
-        displayOptions: { plasmidOnly: true, pinPathogens: 'no' },
+        displayOptions: { plasmidOnly: true, pinPathogens: false },
       },
     })
     expect(parsed?.layout).toBe('hierarchical')

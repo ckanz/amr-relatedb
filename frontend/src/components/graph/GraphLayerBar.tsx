@@ -1,5 +1,4 @@
-import type { GraphDisplayOptions, LayoutMode } from '../../types/amr'
-import { MAX_PINNED_PATHOGENS } from '../../graph/pathogenAnchors'
+import type { GraphDisplayOptions } from '../../types/amr'
 
 /** Number of loaded elements per toggleable layer, shown as live pill counts. */
 export interface GraphLayerCounts {
@@ -10,8 +9,6 @@ export interface GraphLayerCounts {
 interface GraphLayerBarProps {
   displayOptions: GraphDisplayOptions
   onDisplayOptionsChange: (options: GraphDisplayOptions) => void
-  effectiveLayout: LayoutMode
-  pathogenCount: number
   counts: GraphLayerCounts
 }
 
@@ -19,7 +16,6 @@ interface LayerPill {
   key: keyof GraphDisplayOptions
   label: string
   count?: number
-  disabled?: boolean
   hint: string
   className?: string
 }
@@ -27,19 +23,14 @@ interface LayerPill {
 /**
  * Plain-English layer pills (`aria-pressed` buttons) for the graph workspace. Toggling a pill
  * only updates `displayOptions`; the visible graph is re-projected client-side from the loaded
- * graph, so no query runs and no expansion state is lost.
+ * graph, so no query runs and no expansion state is lost. Pathogen pinning is always active in
+ * the force-directed layout (1 to 6 bacteria), so it has no pill here.
  */
 export function GraphLayerBar({
   displayOptions,
   onDisplayOptionsChange,
-  effectiveLayout,
-  pathogenCount,
   counts,
 }: GraphLayerBarProps) {
-  const canPin =
-    effectiveLayout === 'forceDirected' &&
-    pathogenCount >= 1 &&
-    pathogenCount <= MAX_PINNED_PATHOGENS
   const pills: LayerPill[] = [
     {
       key: 'showDrugClasses',
@@ -59,19 +50,11 @@ export function GraphLayerBar({
       hint: 'Only show genes that spread between bacteria on plasmids',
       className: 'graph-layer-pill-plasmid',
     },
-    {
-      key: 'pinPathogens',
-      label: 'Pin bacteria',
-      disabled: !canPin,
-      hint: canPin
-        ? 'Anchor bacteria at fixed positions'
-        : `Pinning needs the force-directed layout and 1 to ${MAX_PINNED_PATHOGENS} bacteria`,
-    },
   ]
 
   return (
     <div className="graph-layer-bar" role="group" aria-label="Graph layers">
-      {pills.map(({ key, label, count, disabled = false, hint, className }) => {
+      {pills.map(({ key, label, count, hint, className }) => {
         const pressed = displayOptions[key]
         return (
           <button
@@ -85,7 +68,6 @@ export function GraphLayerBar({
               .filter(Boolean)
               .join(' ')}
             aria-pressed={pressed}
-            disabled={disabled}
             title={hint}
             onClick={() => onDisplayOptionsChange({ ...displayOptions, [key]: !pressed })}
           >

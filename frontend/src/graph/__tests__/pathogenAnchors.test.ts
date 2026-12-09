@@ -52,8 +52,8 @@ describe('computePathogenPinMap', () => {
       true,
     )
 
-    expect(pinMap.get('p_b')).toEqual({ x: -360, y: 0 })
-    expect(pinMap.get('p_a')).toEqual({ x: 360, y: 0 })
+    expect(pinMap.get('p_b')).toEqual({ x: -380, y: 0 })
+    expect(pinMap.get('p_a')).toEqual({ x: 380, y: 0 })
   })
 
   it('orders case-insensitively by name then by id', () => {
@@ -62,8 +62,8 @@ describe('computePathogenPinMap', () => {
       true,
     )
 
-    expect(pinMap.get('p_1')).toEqual({ x: -360, y: 0 })
-    expect(pinMap.get('p_2')).toEqual({ x: 360, y: 0 })
+    expect(pinMap.get('p_1')).toEqual({ x: -380, y: 0 })
+    expect(pinMap.get('p_2')).toEqual({ x: 380, y: 0 })
   })
 
   it.each([3, 4, 5, 6])('spaces %i pathogens evenly on a ring starting at the top', (count) => {
@@ -97,6 +97,18 @@ describe('computePathogenPinMap', () => {
     expect(Math.abs(huge.pinMap.get('p0')!.y)).toBeGreaterThan(
       Math.abs(mid.pinMap.get('p0')!.y),
     )
+  })
+
+  it('grows the two-pole offset with the square root of the node count', () => {
+    const fillers = (count: number) =>
+      Array.from({ length: count }, (_, index) => gene(`g${index}`))
+    const sparse = computePathogenPinMap(pathogens(2), true)
+    const huge = computePathogenPinMap([...pathogens(2), ...fillers(998)], true)
+
+    // offset = max(380, sqrt(nodeCount) * 100)
+    expect(sparse.pinMap.get('p0')!.x).toBeCloseTo(-380)
+    expect(huge.pinMap.get('p0')!.x).toBeCloseTo(-(Math.sqrt(1000) * 100))
+    expect(huge.pinMap.get('p1')!.x).toBeCloseTo(Math.sqrt(1000) * 100)
   })
 
   it('unpins everything and signals auto-unpin above six pathogens', () => {

@@ -16,7 +16,6 @@ DISPLAY_OPTIONS = {
     "showDrugClasses": True,
     "showMechanisms": False,
     "plasmidOnly": False,
-    "pinPathogens": True,
     "groupByGeneFamily": False,
 }
 

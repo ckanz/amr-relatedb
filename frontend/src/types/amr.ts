@@ -100,15 +100,12 @@ export interface GraphDisplayOptions {
   showMechanisms: boolean
   /** Restricts `:HARBORS` edges to plasmid-borne measurements under the active filters. */
   plasmidOnly: boolean
-  /** Pins pathogens to deterministic anchor positions in the force-directed layout. */
-  pinPathogens: boolean
 }
 
 export const DEFAULT_GRAPH_DISPLAY_OPTIONS: GraphDisplayOptions = {
   showDrugClasses: true,
   showMechanisms: false,
   plasmidOnly: false,
-  pinPathogens: true,
 }
 
 export interface QueryFilters {

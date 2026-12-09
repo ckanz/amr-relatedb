@@ -13,7 +13,6 @@ import {
   type GraphDisplayOptions,
   type GraphNode,
   type GraphRel,
-  type LayoutMode,
   type NodeLabel,
 } from '../../types/amr'
 import { executeActiveQuery } from '../../queryPresets'
@@ -87,8 +86,6 @@ describe('GraphLayerBar', () => {
       <GraphLayerBar
         displayOptions={{ ...DEFAULT_GRAPH_DISPLAY_OPTIONS, ...options }}
         onDisplayOptionsChange={onChange}
-        effectiveLayout="forceDirected"
-        pathogenCount={2}
         counts={{ drugClasses: 3, mechanisms: 0 }}
         {...overrides}
       />,
@@ -104,7 +101,6 @@ describe('GraphLayerBar', () => {
     expect(pressed(/Antibiotics/)).toBe('true')
     expect(pressed(/How it resists/)).toBe('false')
     expect(pressed(/Spreadable only/)).toBe('true')
-    expect(pressed(/Pin bacteria/)).toBe('true')
     expect(screen.getByRole('button', { name: /Antibiotics/ }).textContent).toContain('3')
   })
 
@@ -117,27 +113,10 @@ describe('GraphLayerBar', () => {
     expect(onChange).toHaveBeenCalledWith({ ...DEFAULT_GRAPH_DISPLAY_OPTIONS, plasmidOnly: true })
   })
 
-  it.each([
-    {
-      scenario: 'hierarchical layout',
-      overrides: { effectiveLayout: 'hierarchical' as LayoutMode },
-    },
-    { scenario: 'no pathogens', overrides: { pathogenCount: 0 } },
-    { scenario: 'more than six pathogens', overrides: { pathogenCount: 7 } },
-  ])('disables pinning for $scenario', ({ overrides }) => {
-    renderBar(overrides)
+  it('offers no pinning pill because pinning is always on in the force-directed layout', () => {
+    renderBar()
 
-    expect(
-      (screen.getByRole('button', { name: /Pin bacteria/ }) as HTMLButtonElement).disabled,
-    ).toBe(true)
-  })
-
-  it.each([1, 2, 6])('enables pinning in force-directed layout for %i pathogens', (count) => {
-    renderBar({ pathogenCount: count })
-
-    expect(
-      (screen.getByRole('button', { name: /Pin bacteria/ }) as HTMLButtonElement).disabled,
-    ).toBe(false)
+    expect(screen.queryByRole('button', { name: /Pin bacteria/ })).toBeNull()
   })
 })
 
@@ -189,14 +168,14 @@ describe('GraphCanvas layer toggling', () => {
     expect(graphState.relationships.size).toBe(RELATIONSHIPS.size)
   })
 
-  it('unpins bacteria through the bar', async () => {
+  it('keeps bacteria pinned while other layer pills are toggled', async () => {
     const user = userEvent.setup()
     render(<Harness />)
 
     expect(latestProps().nodes.find((n) => n.id === 'p1')?.pinned).toBe(true)
-    await user.click(screen.getByRole('button', { name: /Pin bacteria/ }))
-    expect(latestProps().nodes.some((n) => n.pinned === true)).toBe(false)
-    expect(latestProps().nvlOptions?.layoutOptions).toEqual({})
+    await user.click(screen.getByRole('button', { name: /Spreadable only/ }))
+    await user.click(screen.getByRole('button', { name: /Antibiotics/ }))
+    expect(latestProps().nodes.find((n) => n.id === 'p1')?.pinned).toBe(true)
   })
 
   it('does not render the bar for an empty graph', () => {
