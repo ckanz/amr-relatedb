@@ -7,7 +7,7 @@ import NVL, {
 } from '@neo4j-nvl/base'
 import { InteractiveNvlWrapper, type MouseEventCallbacks } from '@neo4j-nvl/react'
 import { Box, Typography } from '@neo4j-ndl/react'
-import { ShareOutlineIcon } from '@neo4j-ndl/react/icons'
+import { FunnelIconOutline, ShareOutlineIcon } from '@neo4j-ndl/react/icons'
 import { computePathogenPinMap } from '../graph/pathogenAnchors'
 import { NODE_HOVER_DEBOUNCE_MS } from '../graph/nodeHover'
 import { toNvlNode, toNvlRelationship } from '../graph/nvlStyling'
@@ -315,6 +315,25 @@ export function GraphCanvas({
           </Typography>
           <Typography variant="body-medium" className="empty-state-description">
             {emptyStateDescription}
+          </Typography>
+        </Box>
+      )}
+      {isReady && nodes.size > 0 && visibleNodes.size === 0 && (
+        <Box
+          className="graph-empty-state"
+          padding="32"
+          borderRadius="xl"
+          htmlAttributes={{ role: 'status' }}
+        >
+          <Box className="empty-state-icon" padding="16" borderRadius="full">
+            <FunnelIconOutline aria-hidden="true" />
+          </Box>
+          <Typography as="h3" variant="title-3">
+            No nodes match the current layers or filters
+          </Typography>
+          <Typography variant="body-medium" className="empty-state-description">
+            Re-enable a layer in the layer bar or clear the active filters to bring nodes back into
+            view.
           </Typography>
         </Box>
       )}
