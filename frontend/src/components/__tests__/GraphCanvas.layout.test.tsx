@@ -562,4 +562,38 @@ describe('GraphCanvas layouts', () => {
     // must be unmounted so it cannot show stale content underneath notices.
     expect(screen.queryByTestId('nvl-wrapper')).toBeNull()
   })
+
+  it('shows a filtered-out state instead of a blank canvas when layers hide every node', () => {
+    renderCanvas({
+      graphState: makeGraphState([makeNode('drug-1', 'DrugClass')]),
+      displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS, showDrugClasses: false },
+    })
+
+    const status = screen.getByRole('status')
+    expect(status.textContent).toContain('No nodes match the current layers or filters')
+    expect(status.textContent).toContain('Re-enable a layer')
+    // The truly-empty state must stay reserved for an empty graph.
+    expect(status.textContent).not.toContain('A world of resistance to explore')
+    expect(screen.queryByTestId('nvl-wrapper')).toBeNull()
+  })
+
+  it('keeps the filtered-out state when plasmid-only prunes every node', () => {
+    renderCanvas({
+      graphState: makeGraphState(
+        [makeNode('gene-1', 'ResistanceGene')],
+        {
+          relationships: new Map([
+            ['harbors-1', makeRel('harbors-1', 'HARBORS', 'pathogen-1', 'gene-1')],
+          ]),
+        },
+      ),
+      displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS, plasmidOnly: true },
+    })
+
+    // The HARBORS edge is not plasmid-borne, so the gene is pruned with it and
+    // nothing remains visible even though the graph still holds a node.
+    const status = screen.getByRole('status')
+    expect(status.textContent).toContain('No nodes match the current layers or filters')
+    expect(screen.queryByTestId('nvl-wrapper')).toBeNull()
+  })
 })
