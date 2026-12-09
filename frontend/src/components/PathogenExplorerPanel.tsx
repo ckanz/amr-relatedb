@@ -175,12 +175,14 @@ export function PathogenExplorerPanel({
                   </span>
                   <span className="entity-browser-item-metadata">
                     {pathogen.isPriority && (
-                      <span className="entity-browser-badge pathogen-badge-priority">Priority</span>
+                      <span
+                        className="pathogen-priority-dot"
+                        title="Priority pathogen"
+                        aria-label="Priority pathogen"
+                      />
                     )}
-                    <span className="entity-browser-badge">
-                      {pathogen.geneCount} {pathogen.geneCount === 1 ? 'gene' : 'genes'}
-                    </span>
-                    <span className="entity-browser-badge">
+                    <span className="pathogen-row-meta">
+                      {pathogen.geneCount} {pathogen.geneCount === 1 ? 'gene' : 'genes'} ·{' '}
                       {pathogen.plasmidBorneCount} spreadable
                     </span>
                   </span>

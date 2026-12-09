@@ -81,7 +81,6 @@
   }
 
   .sidebar-content > hr,
-  .sidebar-data-note,
   .sidebar-content > div:first-child > .sidebar-description {
     display: none;
   }

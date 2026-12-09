@@ -182,6 +182,15 @@ describe('ExplorerSidebar', () => {
     })
   })
 
+  it('no longer renders the privacy data note footer', async () => {
+    renderSidebar()
+
+    expect(await screen.findByRole('list', { name: 'Pathogens' })).toBeDefined()
+    expect(screen.queryByText('Browser-native graph')).toBeNull()
+    expect(screen.queryByText(/No data leaves your device/)).toBeNull()
+    expect(screen.queryByText('Private by design')).toBeNull()
+  })
+
   it('disables every control when disabled', () => {
     renderSidebar({ disabled: true })
 

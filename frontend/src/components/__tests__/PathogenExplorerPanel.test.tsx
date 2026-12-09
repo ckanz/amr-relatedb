@@ -92,16 +92,25 @@ describe('PathogenExplorerPanel', () => {
     expect(names).toEqual(['Klebsiella pneumoniae', 'Pseudomonas aeruginosa', 'Escherichia coli'])
   })
 
-  it('shows plain-English badges per pathogen', async () => {
+  it('shows a compact metadata line with a priority indicator per pathogen', async () => {
     renderPanel()
 
     const klebsiella = (await screen.findByText('Klebsiella pneumoniae')).closest('button')!
-    expect(within(klebsiella).getByText('Priority')).toBeDefined()
-    expect(within(klebsiella).getByText('12 genes')).toBeDefined()
-    expect(within(klebsiella).getByText('4 spreadable')).toBeDefined()
+    expect(within(klebsiella).getByTitle('Priority pathogen')).toBeDefined()
+    expect(within(klebsiella).getByText('12 genes · 4 spreadable')).toBeDefined()
 
     const ecoli = screen.getByText('Escherichia coli').closest('button')!
-    expect(within(ecoli).queryByText('Priority')).toBeNull()
+    expect(within(ecoli).queryByTitle('Priority pathogen')).toBeNull()
+    expect(within(ecoli).getByText('30 genes · 1 spreadable')).toBeDefined()
+  })
+
+  it('keeps the focus button and compare toggle on one inline row', async () => {
+    renderPanel()
+
+    const focusButton = await screen.findByRole('button', { name: /Klebsiella pneumoniae/ })
+    const row = focusButton.closest<HTMLElement>('li.pathogen-row')!
+    expect(row).toBeDefined()
+    expect(within(row).getByRole('checkbox', { name: 'Compare Klebsiella pneumoniae' })).toBeDefined()
   })
 
   it('keeps pathogens with no matching genes selectable at strict thresholds', async () => {

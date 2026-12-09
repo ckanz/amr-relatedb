@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
-import { Box, Flex, StatusLabel, Tabs, Typography } from '@neo4j-ndl/react'
-import { CommandLineOutlineIcon, Squares2X2OutlineIcon } from '@neo4j-ndl/react/icons'
+import { Flex, Tabs, Typography } from '@neo4j-ndl/react'
+import { Squares2X2OutlineIcon } from '@neo4j-ndl/react/icons'
 import type { BrowseEntity } from '../db/browseQueries'
 import type { ActiveQuery } from '../queryPresets'
 import type { QueryFilters } from '../types/amr'
@@ -53,7 +53,7 @@ export function ExplorerSidebar({
   return (
     <aside className="explorer-sidebar" aria-label="Graph exploration controls">
       <Flex className="sidebar-content" gap="24">
-        <Flex gap="12">
+        <Flex gap="12" className="sidebar-mode-column">
           <Flex flexDirection="row" alignItems="center" gap="8" className="sidebar-section-heading">
             <Squares2X2OutlineIcon aria-hidden="true" />
             <Typography as="h2" variant="subheading-medium">
@@ -119,18 +119,6 @@ export function ExplorerSidebar({
           </Tabs.TabPanel>
         </Flex>
       </Flex>
-      <Box className="sidebar-data-note" padding="12" borderRadius="lg">
-        <Flex flexDirection="row" alignItems="center" gap="8">
-          <CommandLineOutlineIcon aria-hidden="true" />
-          <Typography variant="subheading-small">Browser-native graph</Typography>
-        </Flex>
-        <Typography variant="body-small" className="sidebar-description">
-          CARD knowledge, queried locally with Cypher. No data leaves your device.
-        </Typography>
-        <StatusLabel variant="success" fill="clean" size="small" hasIcon>
-          Private by design
-        </StatusLabel>
-      </Box>
     </aside>
   )
 }
