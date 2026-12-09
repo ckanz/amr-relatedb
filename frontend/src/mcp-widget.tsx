@@ -30,6 +30,9 @@ import type { InspectorLoaders } from './types/inspector'
 
 const DEFAULT_WIDGET_LAYOUT: LayoutMode = 'forceDirected'
 
+/** Minimum widget height announced to the host; VS Code caps inline iframes around 520-600px. */
+const MIN_WIDGET_HEIGHT_PX = 560
+
 /**
  * MCP host-facing graph explorer. It renders only validated tool payloads, forwards
  * expansion requests to the host, and reads inspector data from the latest snapshots.
@@ -79,6 +82,13 @@ export function McpWidget() {
   })
   useHostStyles(app)
   const theme = useDocumentTheme()
+
+  // Announce the minimum height on connect: hosts like VS Code size the inline iframe
+  // from our size notifications, and autoResize would otherwise measure the small
+  // initial iframe height and never grow it.
+  useEffect(() => {
+    void app?.sendSizeChanged({ height: MIN_WIDGET_HEIGHT_PX }).catch(() => undefined)
+  }, [app])
 
   const filters = useMemo<QueryFilters>(
     () => ({
