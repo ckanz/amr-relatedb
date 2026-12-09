@@ -8,6 +8,9 @@ import type { InspectorLoaders, NodeDetails, PrevalenceBreakdown } from '../../t
 import { DEFAULT_GRAPH_DISPLAY_OPTIONS, type GraphData, type GraphNode } from '../../types/amr'
 import { makeDefaultFilters } from '../../test/componentTestUtils'
 import { GraphLayerBar } from '../../components/graph/GraphLayerBar'
+import { GraphBackdrop } from '../../components/graph/GraphBackdrop'
+import { computePathogenPinMap } from '../../graph/pathogenAnchors'
+import { collectBackdropLandmarks } from '../../graph/pathogenBackdrop'
 import { McpWidget } from '../../mcp-widget'
 
 const hostMocks = vi.hoisted(() => ({
@@ -21,6 +24,10 @@ const hostMocks = vi.hoisted(() => ({
   canvasProps: vi.fn(),
   inspectorProps: vi.fn(),
   hostStyles: vi.fn(),
+  /** Live viewport snapshot the mocked canvas reports to the mural (NVL pan/zoom). */
+  viewport: { zoom: 1, panX: 0, panY: 0 },
+  /** Latest mural handle, used to simulate NVL repaint events. */
+  backdropHandle: null as { repaint: () => void } | null,
 }))
 
 vi.mock('@modelcontextprotocol/ext-apps/react', () => ({
@@ -36,8 +43,26 @@ vi.mock('@modelcontextprotocol/ext-apps/react', () => ({
 vi.mock('../../components/GraphCanvas', () => ({
   default: (props: GraphCanvasProps) => {
     hostMocks.canvasProps(props)
+    // Mirror the real canvas: pinned pathogens become mural landmarks painted
+    // behind the NVL container, using the production anchor and landmark code.
+    const pinMap = computePathogenPinMap(
+      Array.from(props.graphState.nodes.values()),
+      props.layout === 'forceDirected',
+    )
+    const landmarks = collectBackdropLandmarks(props.graphState.nodes, pinMap)
     return (
       <div data-testid="graph-canvas">
+        <div className="graph-nvl-container">
+          {landmarks.length > 0 && (
+            <GraphBackdrop
+              ref={(handle: { repaint: () => void } | null) => {
+                hostMocks.backdropHandle = handle
+              }}
+              landmarks={landmarks}
+              getViewport={() => ({ ...hostMocks.viewport })}
+            />
+          )}
+        </div>
         <span data-testid="node-count">{props.graphState.nodes.size}</span>
         <span data-testid="rel-count">{props.graphState.relationships.size}</span>
         <GraphLayerBar
@@ -47,6 +72,20 @@ vi.mock('../../components/GraphCanvas', () => ({
         />
         <button type="button" onClick={() => props.onLayoutChange('circular')}>
           Use circular layout
+        </button>
+        {/* Mirrors NVL onZoomAndPan: the viewport moves, then the mural repaints. */}
+        <button
+          type="button"
+          onClick={() => {
+            hostMocks.viewport = {
+              zoom: hostMocks.viewport.zoom * 1.5,
+              panX: hostMocks.viewport.panX + 100,
+              panY: hostMocks.viewport.panY + 60,
+            }
+            hostMocks.backdropHandle?.repaint()
+          }}
+        >
+          Pan and zoom graph
         </button>
         <button type="button" onClick={() => props.graphState.setSelectedNodeId('pathogen-1')}>
           Select pathogen
@@ -156,6 +195,65 @@ function latestInspectorLoaders(): InspectorLoaders {
   return props.loaders
 }
 
+const fakeMuralContext = () => ({
+  clearRect: vi.fn(),
+  setTransform: vi.fn(),
+  fillText: vi.fn(),
+  font: '',
+  textAlign: '',
+  textBaseline: '',
+  fillStyle: '',
+  globalAlpha: 1,
+})
+
+// jsdom cannot produce a 2D context; substitute a recording fake for every test,
+// because the mocked canvas mounts the real mural whenever pathogens are pinned.
+let muralContext: ReturnType<typeof fakeMuralContext>
+const originalGetContext = HTMLCanvasElement.prototype.getContext
+
+function muralCanvas(): HTMLCanvasElement {
+  const canvas = document.querySelector<HTMLCanvasElement>('canvas.graph-backdrop')
+  if (canvas === null) {
+    throw new Error('The backdrop canvas was not rendered')
+  }
+  return canvas
+}
+
+/** Gives the mural a container box that differs from the jsdom window (1024x768). */
+function giveMuralSize(canvas: HTMLCanvasElement, width: number, height: number): void {
+  Object.defineProperty(canvas, 'clientWidth', { configurable: true, get: () => width })
+  Object.defineProperty(canvas, 'clientHeight', { configurable: true, get: () => height })
+}
+
+/** Comparison snapshot pinning the given pathogens around one shared resistance gene. */
+function muralToolResult(names: readonly string[]) {
+  const pathogens: GraphNode[] = names.map((name, index) => ({
+    id: `path-mural-${index + 1}`,
+    label: 'Pathogen',
+    properties: { name, isPriority: true },
+  }))
+  return {
+    content: [{ type: 'text', text: 'comparison' }],
+    structuredContent: {
+      graph: {
+        nodes: [...pathogens, gene],
+        rels: pathogens.map((pathogen, index) => ({
+          id: `rel-mural-${index + 1}`,
+          from: pathogen.id,
+          to: gene.id,
+          type: 'HARBORS',
+          properties: {},
+        })),
+      } satisfies GraphData,
+      filters: toolFilters,
+      nodeDetails: {},
+      prevalence: {},
+      truncated: false,
+      elapsedMs: 5,
+    },
+  }
+}
+
 beforeEach(() => {
   hostMocks.app.ontoolresult = undefined
   hostMocks.app.updateModelContext.mockReset().mockResolvedValue({})
@@ -165,9 +263,21 @@ beforeEach(() => {
   hostMocks.canvasProps.mockClear()
   hostMocks.inspectorProps.mockClear()
   hostMocks.hostStyles.mockClear()
+  hostMocks.viewport = { zoom: 1, panX: 0, panY: 0 }
+  hostMocks.backdropHandle = null
+  muralContext = fakeMuralContext()
+  HTMLCanvasElement.prototype.getContext = ((
+    contextId: unknown,
+  ) =>
+    contextId === '2d'
+      ? (muralContext as unknown as CanvasRenderingContext2D)
+      : null) as typeof originalGetContext
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  HTMLCanvasElement.prototype.getContext = originalGetContext
+  cleanup()
+})
 
 describe('MCP widget', () => {
   it('registers before connection and hydrates graph, filters, layout and display props', () => {
@@ -353,5 +463,79 @@ describe('MCP widget', () => {
     expect(screen.getByTestId('rel-count').textContent).toBe('0')
     expect(latestCanvasProps().filters.maxNodes).toBe(100)
     expect(hostMocks.app.callServerTool).not.toHaveBeenCalled()
+  })
+
+  it('renders the pathogen mural for a comparison snapshot with more than six pathogens', () => {
+    const names = [
+      'Citrobacter freundii',
+      'Enterococcus faecium',
+      'Escherichia coli',
+      'Klebsiella pneumoniae',
+      'Pseudomonas aeruginosa',
+      'Salmonella enterica',
+      'Staphylococcus aureus',
+      'Streptococcus pneumoniae',
+    ]
+
+    render(<McpWidget />)
+    expect(document.querySelector('canvas.graph-backdrop')).toBeNull()
+
+    emitToolResult(muralToolResult(names))
+
+    const canvas = muralCanvas()
+    expect(canvas.getAttribute('aria-hidden')).toBe('true')
+    // The host sizes the iframe; the mural must follow the container box (720x560),
+    // not the jsdom window (1024x768).
+    giveMuralSize(canvas, 720, 560)
+    hostMocks.backdropHandle?.repaint()
+
+    expect(canvas.width).toBe(720)
+    expect(canvas.height).toBe(560)
+    expect(muralContext.clearRect).toHaveBeenCalledWith(0, 0, 720, 560)
+    // Landmarks keep the pin map's deterministic name order.
+    expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual([
+      'Citrobacter freundii',
+      'Enterococcus faecium',
+      'Escherichia coli',
+      'Klebsiella pneumoniae',
+      'Pseudomonas aeruginosa',
+      'Salmonella enterica',
+      'Staphylococcus aureus',
+      'Streptococcus pneumoniae',
+    ])
+  })
+
+  it('repaints the mural with the updated viewport when the graph is panned and zoomed', () => {
+    const names = ['Citrobacter freundii', 'Escherichia coli', 'Klebsiella pneumoniae']
+
+    render(<McpWidget />)
+    emitToolResult(muralToolResult(names))
+
+    const canvas = muralCanvas()
+    giveMuralSize(canvas, 640, 480)
+    hostMocks.backdropHandle?.repaint()
+
+    // Three pathogens sit on a 380-unit ring starting at the top; at zoom 1 the
+    // first landmark (0, -380) is centered horizontally and offset 62px outward
+    // (gap 10 + node radius 20 + half of the 64px world font).
+    const initial = muralContext.fillText.mock.calls.find(
+      ([text]) => text === 'Citrobacter freundii',
+    ) as [string, number, number]
+    expect(initial[1]).toBeCloseTo(320)
+    expect(initial[2]).toBeCloseTo(-202)
+    muralContext.fillText.mockClear()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pan and zoom graph' }))
+
+    expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(names)
+    // After the transform (zoom 1.5, pan (100, 60)) the same landmark lands at
+    // x = (0 - 100) * 1.5 + 320 = 170 and y = (-380 - 60) * 1.5 + 240 - 88 = -508,
+    // the offset growing with the 96px clamped font at the new zoom. The ring's
+    // trigonometry introduces sub-pixel noise, so compare with tolerance.
+    const citrobacter = muralContext.fillText.mock.calls.find(
+      ([text]) => text === 'Citrobacter freundii',
+    ) as [string, number, number]
+    expect(citrobacter[1]).toBeCloseTo(170)
+    expect(citrobacter[2]).toBeCloseTo(-508)
   })
 })
