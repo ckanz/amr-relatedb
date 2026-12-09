@@ -22,7 +22,6 @@
 }
 
 .layout-controls button:focus-visible,
-.entity-browser-dimensions button:focus-visible,
 .entity-browser-item:focus-visible,
 .atlas-dimension-tabs [role='tab']:focus-visible,
 .atlas-toolbar :focus-visible,
@@ -31,13 +30,11 @@
   outline-offset: 2px;
 }
 
-.layout-controls button:hover:not(:disabled):not([aria-pressed='true']),
-.entity-browser-dimensions button:hover:not(:disabled):not([aria-pressed='true']) {
+.layout-controls button:hover:not(:disabled):not([aria-pressed='true']) {
   background: var(--theme-color-primary-hover-weak);
 }
 
-.layout-controls button[aria-pressed='true'],
-.entity-browser-dimensions button[aria-pressed='true'] {
+.layout-controls button[aria-pressed='true'] {
   border-color: var(--theme-color-primary-border-weak);
   background: var(--theme-color-primary-bg-selected);
   color: var(--theme-color-primary-text);
@@ -45,7 +42,6 @@
 
 .sidebar-mode-tabs [role='tab'][aria-disabled='true'],
 .layout-controls button:disabled,
-.entity-browser-dimensions button:disabled,
 .entity-browser-item:disabled,
 .atlas-dimension-tabs [role='tab'][aria-disabled='true'],
 .atlas-pagination button:disabled,
@@ -55,7 +51,6 @@
 
 .sidebar-mode-tabs [role='tab'][aria-disabled='true'],
 .layout-controls button:disabled,
-.entity-browser-dimensions button:disabled,
 .atlas-dimension-tabs [role='tab'][aria-disabled='true'] {
   opacity: 0.5;
 }
