@@ -15,6 +15,7 @@ const hostMocks = vi.hoisted(() => ({
     ontoolresult: undefined as ((result: unknown) => void) | undefined,
     updateModelContext: vi.fn(),
     callServerTool: vi.fn(),
+    sendSizeChanged: vi.fn(),
   },
   options: null as UseAppOptions | null,
   canvasProps: vi.fn(),
@@ -159,6 +160,7 @@ beforeEach(() => {
   hostMocks.app.ontoolresult = undefined
   hostMocks.app.updateModelContext.mockReset().mockResolvedValue({})
   hostMocks.app.callServerTool.mockReset()
+  hostMocks.app.sendSizeChanged.mockReset().mockResolvedValue(undefined)
   hostMocks.options = null
   hostMocks.canvasProps.mockClear()
   hostMocks.inspectorProps.mockClear()
@@ -196,6 +198,12 @@ describe('MCP widget', () => {
     expect(latestCanvasProps().layout).toBe('forceDirected')
     expect(latestCanvasProps().displayOptions).toEqual(DEFAULT_GRAPH_DISPLAY_OPTIONS)
     expect(document.querySelector('.mcp-widget')?.classList.contains('ndl-theme-dark')).toBe(true)
+  })
+
+  it('announces the minimum height to the host on connect', () => {
+    render(<McpWidget />)
+
+    expect(hostMocks.app.sendSizeChanged).toHaveBeenCalledWith({ height: 560 })
   })
 
   it('hydrates layout and displayOptions from valid server hints', () => {
