@@ -239,3 +239,60 @@
   color: var(--theme-color-neutral-text-weak);
   font-variant-numeric: tabular-nums;
 }
+
+/* Transient node hover tooltip. Positioned (and viewport-clamped) in JS; it must never
+   capture the pointer or the hover that keeps it alive is lost. */
+.node-hover-tooltip {
+  position: fixed;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--theme-color-neutral-border-weak);
+  border-radius: var(--border-radius-lg);
+  background: var(--theme-color-neutral-bg-default);
+  box-shadow: var(--theme-shadow-raised);
+  pointer-events: none;
+}
+
+.node-hover-tooltip-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.node-hover-tooltip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.node-hover-tooltip-summary,
+.node-hover-tooltip-prevalence {
+  margin: 0;
+  color: var(--theme-color-neutral-text-default);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.node-hover-tooltip-prevalence {
+  color: var(--theme-color-neutral-text-weak);
+}
+
+.node-hover-tooltip-preview {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--theme-color-neutral-border-weak);
+  border-radius: var(--border-radius-md);
+  background: var(--theme-color-neutral-bg-weak);
+}
+
+/* StaticPictureWrapper sizes its img inline; stretch it across the preview box. */
+.node-hover-tooltip-preview img {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain;
+}

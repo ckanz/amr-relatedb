@@ -35,6 +35,7 @@ vi.mock('@neo4j-nvl/react', async () => {
   const { forwardRef, useImperativeHandle } = await import('react')
 
   return {
+    StaticPictureWrapper: vi.fn(() => null),
     InteractiveNvlWrapper: forwardRef<NVL, InteractiveNvlWrapperProps>(
       function MockInteractiveNvlWrapper(props, ref) {
         useImperativeHandle(
@@ -348,7 +349,10 @@ describe('GraphCanvas layouts', () => {
     renderCanvas({ graphState, expansion })
 
     const callbacks = latestWrapperProps().mouseEventCallbacks
-    expect(callbacks).toMatchObject({ onPan: true, onDrag: true, onHover: true })
+    expect(callbacks?.onPan).toBeTypeOf('function')
+    expect(callbacks?.onDrag).toBeTypeOf('function')
+    expect(callbacks?.onHover).toBeTypeOf('function')
+    expect(callbacks?.onZoomAndPan).toBeTypeOf('function')
     const onNodeClick = callbacks?.onNodeClick
     const onCanvasClick = callbacks?.onCanvasClick
     const onNodeDoubleClick = callbacks?.onNodeDoubleClick

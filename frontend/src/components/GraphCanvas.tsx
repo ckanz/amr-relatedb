@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import NVL, { type ExternalCallbacks, type Node } from '@neo4j-nvl/base'
+import NVL, {
+  type ExternalCallbacks,
+  type HitTargets,
+  type Node,
+  type Relationship,
+} from '@neo4j-nvl/base'
 import { InteractiveNvlWrapper, type MouseEventCallbacks } from '@neo4j-nvl/react'
 import { Box, Typography } from '@neo4j-ndl/react'
 import { ShareOutlineIcon } from '@neo4j-ndl/react/icons'
 import { computePathogenPinMap } from '../graph/pathogenAnchors'
+import { NODE_HOVER_DEBOUNCE_MS } from '../graph/nodeHover'
 import { toNvlNode, toNvlRelationship } from '../graph/nvlStyling'
 import { useGraphLayout } from '../hooks/useGraphLayout'
 import { useVisibleGraph } from '../hooks/useVisibleGraph'
@@ -14,6 +20,7 @@ import { GraphControls } from './graph/GraphControls'
 import { GraphLayerBar } from './graph/GraphLayerBar'
 import { GraphLegend } from './graph/GraphLegend'
 import { GraphNotices } from './graph/GraphNotices'
+import { NodeHoverTooltip } from './graph/NodeHoverTooltip'
 
 export interface GraphCanvasProps {
   filters: QueryFilters
@@ -31,6 +38,25 @@ export interface GraphCanvasProps {
 
 const DEFAULT_EMPTY_STATE_DESCRIPTION =
   'Choose a curated view or search the graph to start tracing relationships between pathogens, genes, and drug classes.'
+
+/** Hover target tracked while the debounce timer runs: node id plus pointer coordinates. */
+interface NodeHoverTarget {
+  id: string
+  x: number
+  y: number
+}
+
+/**
+ * Extracts the hovered node's id from NVL's hover callback. Relationships (which carry
+ * `from`/`to`) and empty hovers return null so only node hovers open the tooltip.
+ */
+function hoveredNodeId(element: Node | Relationship | undefined): string | null {
+  if (element === undefined || 'from' in element) {
+    return null
+  }
+
+  return element.id
+}
 
 export function GraphCanvas({
   filters,
@@ -50,6 +76,12 @@ export function GraphCanvas({
   const nvlRef = useRef<NVL>(null)
   // Signature of the node ids last auto-fitted, so drag-induced layout reheats don't refit.
   const fittedNodeSignatureRef = useRef<string | null>(null)
+  // Node hover debounce: the pending timer, the node currently under the pointer, and the
+  // latest pointer coordinates (NVL reports hover on every mouse move).
+  const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const hoveredNodeIdRef = useRef<string | null>(null)
+  const hoverPointerRef = useRef({ x: 0, y: 0 })
+  const [nodeHover, setNodeHover] = useState<NodeHoverTarget | null>(null)
   const visibleGraph = useVisibleGraph(
     nodes,
     relationships,
@@ -74,16 +106,66 @@ export function GraphCanvas({
     return { drugClasses, mechanisms }
   }, [nodes])
 
+  const cancelHoverTimer = useCallback(() => {
+    if (hoverTimerRef.current !== null) {
+      clearTimeout(hoverTimerRef.current)
+      hoverTimerRef.current = null
+    }
+  }, [])
+
+  /** Cancels any pending hover timer and hides an open tooltip immediately. */
+  const hideNodeHover = useCallback(() => {
+    cancelHoverTimer()
+    hoveredNodeIdRef.current = null
+    setNodeHover(null)
+  }, [cancelHoverTimer])
+
+  // A node must stay under the pointer for the full debounce before the tooltip (and its
+  // NVL preview) mounts, so fast cursor sweeps never start an NVL instance. Re-hovers of
+  // the same node keep the original timer; leaving the node (or hitting a relationship)
+  // cancels it right away.
+  const handleNodeHover = useCallback(
+    (element: Node | Relationship | undefined, _hitElements: HitTargets, event: MouseEvent) => {
+      const id = hoveredNodeId(element)
+      hoverPointerRef.current = { x: event.clientX, y: event.clientY }
+      if (id === hoveredNodeIdRef.current) {
+        return
+      }
+
+      cancelHoverTimer()
+      hoveredNodeIdRef.current = id
+      if (id === null) {
+        setNodeHover(null)
+        return
+      }
+
+      hoverTimerRef.current = setTimeout(() => {
+        hoverTimerRef.current = null
+        setNodeHover({ id, x: hoverPointerRef.current.x, y: hoverPointerRef.current.y })
+      }, NODE_HOVER_DEBOUNCE_MS)
+    },
+    [cancelHoverTimer],
+  )
+
+  // Drop the pending timer when the component unmounts.
+  useEffect(() => cancelHoverTimer, [cancelHoverTimer])
+
   const mouseEventCallbacks = useMemo<MouseEventCallbacks>(
     () => ({
       onNodeClick: (node) => setSelectedNodeId(node.id),
-      onCanvasClick: () => setSelectedNodeId(null),
+      onCanvasClick: () => {
+        hideNodeHover()
+        setSelectedNodeId(null)
+      },
       onNodeDoubleClick: (node: Node) => expand(node.id),
-      onPan: true,
-      onDrag: true,
-      onHover: true,
+      // Panning, dragging, and zooming move the graph under the pointer, so any pending
+      // or open hover tooltip is dropped immediately.
+      onPan: () => hideNodeHover(),
+      onDrag: () => hideNodeHover(),
+      onZoomAndPan: () => hideNodeHover(),
+      onHover: handleNodeHover,
     }),
-    [expand, setSelectedNodeId],
+    [expand, handleNodeHover, hideNodeHover, setSelectedNodeId],
   )
 
   const handleFit = useCallback(() => {
@@ -101,10 +183,11 @@ export function GraphCanvas({
 
   const handleClear = useCallback(() => {
     fittedNodeSignatureRef.current = null
+    hideNodeHover()
     invalidate()
     clear()
     setInitializationError(null)
-  }, [clear, invalidate])
+  }, [clear, hideNodeHover, invalidate])
 
   // NVL only honors coordinates through `setNodePositions`; `x`/`y` on node inputs are ignored. The wrapper's node diff skips keys that disappear, so
   // unpinned pathogens carry an explicit `pinned: false` to release a previous pin.
@@ -172,6 +255,19 @@ export function GraphCanvas({
 
   const hasRenderableGraph = nodes.size > 0 && visibleNodes.size > 0
 
+  const hoveredVisibleNode = nodeHover === null ? undefined : visibleNodes.get(nodeHover.id)
+  // Layer toggles, filters, and graph replacements can drop the hovered node from the
+  // visible graph. Prune the stale hover target while rendering (the documented
+  // "adjust state when a prop changes" pattern) so the tooltip cannot linger or
+  // reappear if the node is hidden and later shown again without a fresh hover.
+  const [prunedVisibleNodes, setPrunedVisibleNodes] = useState(visibleNodes)
+  if (prunedVisibleNodes !== visibleNodes) {
+    setPrunedVisibleNodes(visibleNodes)
+    if (nodeHover !== null && !visibleNodes.has(nodeHover.id)) {
+      setNodeHover(null)
+    }
+  }
+
   return (
     <section className="graph-canvas" aria-label="AMR graph canvas">
       <div className="graph-nvl-container">
@@ -192,6 +288,17 @@ export function GraphCanvas({
           />
         )}
       </div>
+
+      {nodeHover !== null && hoveredVisibleNode !== undefined && (
+        <NodeHoverTooltip
+          node={hoveredVisibleNode}
+          nodes={visibleNodes}
+          relationships={visibleRelationships}
+          filters={filters}
+          pointerX={nodeHover.x}
+          pointerY={nodeHover.y}
+        />
+      )}
 
       {isReady && nodes.size === 0 && (
         <Box
