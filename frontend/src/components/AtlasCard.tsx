@@ -14,8 +14,9 @@ export interface AtlasCardProps {
 }
 
 const NVL_OPTIONS: NvlOptions = {
-  layout: 'circular',
-  disableWebGL: true,
+  layout: 'forceDirected',
+  renderer: 'webgl',
+  disableWebWorkers: true,
   disableTelemetry: true,
 }
 
@@ -76,7 +77,7 @@ export function AtlasCard({ summary, filters, onSelectHub }: AtlasCardProps) {
             rels={rels}
             width={480}
             height={300}
-            format="svg"
+            format="png"
             nvlOptions={NVL_OPTIONS}
           />
         )}

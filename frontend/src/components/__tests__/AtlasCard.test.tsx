@@ -65,7 +65,7 @@ beforeEach(() => {
 })
 
 describe('AtlasCard', () => {
-  it('loads and renders a compact circular SVG graph fingerprint', async () => {
+  it('loads and renders a compact force-directed WebGL graph fingerprint', async () => {
     const onSelectHub = vi.fn()
     render(<AtlasCard summary={SUMMARY} filters={FILTERS} onSelectHub={onSelectHub} />)
 
@@ -89,10 +89,11 @@ describe('AtlasCard', () => {
     expect(previewProps).toMatchObject({
       width: 480,
       height: 300,
-      format: 'svg',
+      format: 'png',
       nvlOptions: {
-        layout: 'circular',
-        disableWebGL: true,
+        layout: 'forceDirected',
+        renderer: 'webgl',
+        disableWebWorkers: true,
         disableTelemetry: true,
       },
     })
