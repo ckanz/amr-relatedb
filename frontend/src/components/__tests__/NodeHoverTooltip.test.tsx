@@ -143,6 +143,35 @@ describe('computeTooltipPlacement', () => {
     expect(computeTooltipPlacement(1020, 764, 1024, 768)).toEqual({ left: 728, top: 528 })
   })
 
+  it('clamps tall content near the bottom-right corner using the measured footprint', () => {
+    // Wrapping summary + prevalence line + preview exceed the 232px estimate.
+    expect(computeTooltipPlacement(1020, 764, 1024, 768, { width: 288, height: 344 })).toEqual({
+      left: 728,
+      top: 416,
+    })
+  })
+
+  it('keeps short and tall content on screen in every corner', () => {
+    for (const height of [232, 344]) {
+      expect(computeTooltipPlacement(4, 4, 1024, 768, { width: 288, height })).toEqual({
+        left: 20,
+        top: 20,
+      })
+      expect(computeTooltipPlacement(1020, 764, 1024, 768, { width: 288, height })).toEqual({
+        left: 728,
+        top: 768 - height - 8,
+      })
+      expect(computeTooltipPlacement(4, 764, 1024, 768, { width: 288, height })).toEqual({
+        left: 20,
+        top: 768 - height - 8,
+      })
+      expect(computeTooltipPlacement(1020, 4, 1024, 768, { width: 288, height })).toEqual({
+        left: 728,
+        top: 20,
+      })
+    }
+  })
+
   it('keeps the tooltip at the viewport margin when it cannot fit', () => {
     expect(computeTooltipPlacement(500, 500, 200, 200)).toEqual({ left: 8, top: 8 })
   })
@@ -233,6 +262,38 @@ describe('NodeHoverTooltip', () => {
     const clamped = screen.getByRole('tooltip')
     expect(clamped.style.left).toBe('728px')
     expect(clamped.style.top).toBe('528px')
+  })
+
+  it('clamps tall content near the bottom-right corner using the measured size', () => {
+    // Wrapping summary + prevalence line: the rendered tooltip is 344px tall, not the 232px estimate.
+    const measuredRect: DOMRect = {
+      width: 288,
+      height: 344,
+      top: 0,
+      left: 0,
+      right: 288,
+      bottom: 344,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect
+    const spy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.classList.contains('node-hover-tooltip')
+          ? measuredRect
+          : ({ width: 0, height: 0, toJSON: () => ({}) } as DOMRect)
+      })
+
+    try {
+      render(<NodeHoverTooltip {...makeProps({ pointerX: 1020, pointerY: 764 })} />)
+
+      const tooltip = screen.getByRole('tooltip')
+      expect(tooltip.style.left).toBe('728px') // 1024 - 288 - 8
+      expect(tooltip.style.top).toBe('416px') // 768 - 344 - 8, not the 528px the estimate would clamp to
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('is styled as a non-interactive fixed overlay in canvas.css', () => {

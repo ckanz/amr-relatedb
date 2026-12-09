@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Node as NvlNode, NvlOptions } from '@neo4j-nvl/base'
 import { GraphLabel, Typography } from '@neo4j-ndl/react'
 import { StaticPictureWrapper } from '@neo4j-nvl/react'
@@ -20,6 +20,12 @@ const PREVIEW_HEIGHT = 132
 const TOOLTIP_WIDTH = 288
 /** The hovered node is drawn larger than its compact neighbors so it reads as the hub. */
 const HOVERED_NODE_SIZE = 24
+
+/** Measured rendered size of the tooltip, used to clamp it into the viewport. */
+interface MeasuredSize {
+  width: number
+  height: number
+}
 
 // NVL mutates this object during construction (it adds `disableWebGL` after probing WebGL
 // support), so it must stay extensible. A frozen object makes StaticPictureWrapper throw.
@@ -59,9 +65,35 @@ export function NodeHoverTooltip({
     () => getOneHopContext(node, nodes, relationships, filters),
     [node, nodes, relationships, filters],
   )
+  const tooltipRef = useRef<HTMLDivElement>(null)
+  const [measuredSize, setMeasuredSize] = useState<MeasuredSize | null>(null)
+  useLayoutEffect(() => {
+    const element = tooltipRef.current
+    if (element === null) {
+      return
+    }
+    const measure = () => {
+      const { width, height } = element.getBoundingClientRect()
+      // jsdom (and hidden elements) report 0×0: keep the estimate instead of clamping to a corner.
+      if (width <= 0 || height <= 0) {
+        return
+      }
+      setMeasuredSize((previous) =>
+        previous?.width === width && previous?.height === height ? previous : { width, height },
+      )
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
   const placement = useMemo(
-    () => computeTooltipPlacement(pointerX, pointerY, window.innerWidth, window.innerHeight),
-    [pointerX, pointerY],
+    () =>
+      computeTooltipPlacement(pointerX, pointerY, window.innerWidth, window.innerHeight, {
+        width: measuredSize?.width,
+        height: measuredSize?.height,
+      }),
+    [pointerX, pointerY, measuredSize],
   )
   const previewNodes = useMemo<NvlNode[]>(
     () =>
@@ -90,6 +122,7 @@ export function NodeHoverTooltip({
 
   return (
     <div
+      ref={tooltipRef}
       className="node-hover-tooltip"
       role="tooltip"
       style={{ left: placement.left, top: placement.top, width: TOOLTIP_WIDTH }}

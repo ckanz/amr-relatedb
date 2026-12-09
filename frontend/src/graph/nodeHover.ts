@@ -6,6 +6,7 @@ import type { GraphNode, GraphRel, NodeLabel, QueryFilters } from '../types/amr'
 export const NODE_HOVER_DEBOUNCE_MS = 250
 
 const TOOLTIP_WIDTH = 288
+/** Fallback estimate used until the rendered tooltip has been measured. */
 const TOOLTIP_HEIGHT = 232
 const POINTER_OFFSET = 16
 const VIEWPORT_MARGIN = 8
@@ -25,8 +26,8 @@ export interface TooltipPlacement {
 
 /**
  * Clamps a tooltip anchored `POINTER_OFFSET` below-right of the pointer into the viewport,
- * using the tooltip's fixed footprint. Degenerate viewports smaller than the tooltip keep it
- * pinned at the margin instead of mirroring past the pointer.
+ * using the tooltip's measured footprint. Degenerate viewports smaller than the tooltip
+ * keep it pinned at the margin instead of mirroring past the pointer.
  */
 export function computeTooltipPlacement(
   pointerX: number,
