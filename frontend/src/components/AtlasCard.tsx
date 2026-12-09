@@ -13,9 +13,16 @@ export interface AtlasCardProps {
   onSelectHub: (summary: AtlasHubSummary) => void
 }
 
+// A full Atlas page mounts up to 24 StaticPictureWrappers at once. With WebGL rendering each
+// card creates its own WebGL context, which can exceed the browser's context limit ("Too many
+// active WebGL contexts"), so thumbnails render on the CPU and are rasterized via
+// `getImageDataUrl`. NVL mutates this object during construction (it may add `disableWebGL`
+// after probing WebGL support), so it must stay extensible. A frozen object makes
+// StaticPictureWrapper throw.
 const NVL_OPTIONS: NvlOptions = {
   layout: 'forceDirected',
-  renderer: 'webgl',
+  renderer: 'canvas',
+  disableWebGL: true,
   disableWebWorkers: true,
   disableTelemetry: true,
 }
