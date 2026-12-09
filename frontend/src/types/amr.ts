@@ -94,17 +94,40 @@ export type LayoutMode = 'forceDirected' | 'hierarchical' | 'circular'
 export type MaxNodesOption = 100 | 250 | 500 | 1000 | 'max'
 
 export interface GraphDisplayOptions {
-  /** Shows `:DrugClass` nodes and `:CONFERS_RESISTANCE_TO` edges. */
+  /** Shows `:Pathogen` nodes. */
+  showPathogens: boolean
+  /** Shows `:ResistanceGene` nodes. */
+  showResistanceGenes: boolean
+  /** Shows `:DrugClass` nodes — the "Antibiotics" layer. */
   showDrugClasses: boolean
-  /** Shows `:Mechanism` nodes and `:USES_MECHANISM` edges. */
+  /** Shows `:Mechanism` nodes — the "How it resists" layer. */
   showMechanisms: boolean
+  /** Shows `:HARBORS` edges between pathogens and genes. */
+  showHarbors: boolean
+  /** Shows the plasmid-borne `:HARBORS` edges. */
+  showPlasmidBorne: boolean
+  /** Shows `:CONFERS_RESISTANCE_TO` edges from genes to drug classes. */
+  showConfersResistance: boolean
+  /** Shows `:USES_MECHANISM` edges from genes to mechanisms. */
+  showUsesMechanism: boolean
   /** Restricts `:HARBORS` edges to plasmid-borne measurements under the active filters. */
   plasmidOnly: boolean
 }
 
+/**
+ * Defaults preserve the long-standing rendering: pathogens, genes, drug classes, and
+ * `HARBORS`/`CONFERS_RESISTANCE_TO` relationships visible, with mechanism nodes and
+ * their `USES_MECHANISM` relationships hidden until enabled.
+ */
 export const DEFAULT_GRAPH_DISPLAY_OPTIONS: GraphDisplayOptions = {
+  showPathogens: true,
+  showResistanceGenes: true,
   showDrugClasses: true,
   showMechanisms: false,
+  showHarbors: true,
+  showPlasmidBorne: true,
+  showConfersResistance: true,
+  showUsesMechanism: false,
   plasmidOnly: false,
 }
 

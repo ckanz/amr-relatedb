@@ -19,8 +19,7 @@ import type { NodeExpansionApi } from '../hooks/useNodeExpansion'
 import type { GraphDisplayOptions, LayoutMode, QueryFilters } from '../types/amr'
 import { GraphBackdrop, type GraphBackdropHandle, type NvlViewportSnapshot } from './graph/GraphBackdrop'
 import { GraphControls } from './graph/GraphControls'
-import { GraphLayerBar } from './graph/GraphLayerBar'
-import { GraphLegend } from './graph/GraphLegend'
+import { GraphKey, type GraphKeyCounts } from './graph/GraphKey'
 import { GraphNotices } from './graph/GraphNotices'
 import { NodeHoverTooltip } from './graph/NodeHoverTooltip'
 
@@ -106,14 +105,20 @@ export function GraphCanvas({
     () => collectBackdropLandmarks(visibleNodes, pinMap),
     [visibleNodes, pinMap],
   )
-  const layerCounts = useMemo(() => {
-    let drugClasses = 0
-    let mechanisms = 0
-    for (const node of nodes.values()) {
-      if (node.label === 'DrugClass') drugClasses += 1
-      else if (node.label === 'Mechanism') mechanisms += 1
+  const keyCounts = useMemo<GraphKeyCounts>(() => {
+    const counts: GraphKeyCounts = {
+      pathogens: 0,
+      resistanceGenes: 0,
+      drugClasses: 0,
+      mechanisms: 0,
     }
-    return { drugClasses, mechanisms }
+    for (const node of nodes.values()) {
+      if (node.label === 'Pathogen') counts.pathogens += 1
+      else if (node.label === 'ResistanceGene') counts.resistanceGenes += 1
+      else if (node.label === 'DrugClass') counts.drugClasses += 1
+      else if (node.label === 'Mechanism') counts.mechanisms += 1
+    }
+    return counts
   }, [nodes])
 
   const cancelHoverTimer = useCallback(() => {
@@ -375,8 +380,8 @@ export function GraphCanvas({
             No nodes match the current layers or filters
           </Typography>
           <Typography variant="body-medium" className="empty-state-description">
-            Re-enable a layer in the layer bar or clear the active filters to bring nodes back into
-            view.
+            Re-enable a layer in the graph key or clear the active filters to bring nodes back
+            into view.
           </Typography>
         </Box>
       )}
@@ -390,13 +395,13 @@ export function GraphCanvas({
         onClear={handleClear}
       />
       {nodes.size > 0 && (
-        <GraphLayerBar
+        <GraphKey
           displayOptions={displayOptions}
           onDisplayOptionsChange={onDisplayOptionsChange}
-          counts={layerCounts}
+          filters={filters}
+          counts={keyCounts}
         />
       )}
-      {nodes.size > 0 && <GraphLegend filters={filters} />}
       <GraphNotices
         initializationError={initializationError}
         onDismissInitializationError={() => setInitializationError(null)}

@@ -103,22 +103,16 @@
     padding: 1rem;
   }
 
-  .graph-layer-bar {
+  .graph-key {
     top: 0.5rem;
     left: 0.5rem;
     max-width: calc(100% - 1rem);
   }
 
-  .graph-layer-bar ~ .graph-notices {
-    top: 6.5rem;
+  .graph-key ~ .graph-notices {
+    top: 12.5rem;
     right: 0.5rem;
     left: 0.5rem;
-  }
-
-  .graph-legend {
-    bottom: 5rem;
-    left: 1rem;
-    max-width: calc(100% - 2rem);
   }
 
   .graph-controls {
@@ -143,16 +137,16 @@
 }
 
 @media (max-width: 32rem) {
-  .graph-layer-pill {
+  .graph-key-toggle {
     padding: 0.1875rem 0.5rem;
     font-size: 0.6875rem;
   }
 
-  .graph-layer-bar {
+  .graph-key-toggles {
     gap: 0.25rem;
   }
 
-  .graph-layer-pill-count {
+  .graph-key-count {
     display: none;
   }
 

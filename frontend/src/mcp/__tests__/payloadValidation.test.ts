@@ -63,14 +63,26 @@ describe('parseDisplayOptions', () => {
   it('copies recognized boolean toggles only', () => {
     expect(
       parseDisplayOptions({
+        showPathogens: false,
+        showResistanceGenes: true,
         showDrugClasses: false,
         showMechanisms: true,
+        showHarbors: false,
+        showPlasmidBorne: true,
+        showConfersResistance: false,
+        showUsesMechanism: true,
         plasmidOnly: true,
         extra: true,
       }),
     ).toEqual({
+      showPathogens: false,
+      showResistanceGenes: true,
       showDrugClasses: false,
       showMechanisms: true,
+      showHarbors: false,
+      showPlasmidBorne: true,
+      showConfersResistance: false,
+      showUsesMechanism: true,
       plasmidOnly: true,
     })
   })
