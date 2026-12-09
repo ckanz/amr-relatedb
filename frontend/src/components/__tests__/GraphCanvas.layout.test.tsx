@@ -6,6 +6,7 @@ import type { LayoutOptions, Node, NvlOptions } from '@neo4j-nvl/base'
 import type { InteractiveNvlWrapperProps } from '@neo4j-nvl/react'
 import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useMemo, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_GRAPH_DISPLAY_OPTIONS,
@@ -170,24 +171,19 @@ describe('GraphCanvas layouts', () => {
 
       expect(nvlMocks.setNodePositions).toHaveBeenCalledWith(
         [
-          { id: 'path-1', x: -360, y: 0 },
-          { id: 'path-2', x: 360, y: 0 },
+          { id: 'path-1', x: -380, y: 0 },
+          { id: 'path-2', x: 380, y: 0 },
         ],
         true,
       )
     })
 
-    it('releases pins explicitly when pinning is turned off', () => {
+    it('releases pins explicitly when the layout stops being force-directed', () => {
       const props = makeProps({ graphState: makeGraphState(pathogens(2)) })
       const { rerender } = render(<GraphCanvas {...props} />)
       nvlMocks.setNodePositions.mockClear()
 
-      rerender(
-        <GraphCanvas
-          {...props}
-          displayOptions={{ ...DEFAULT_GRAPH_DISPLAY_OPTIONS, pinPathogens: false }}
-        />,
-      )
+      rerender(<GraphCanvas {...props} layout="hierarchical" />)
 
       expect(latestWrapperProps().nodes.map((node) => node.pinned)).toEqual([false, false])
       expect(nvlMocks.setNodePositions).not.toHaveBeenCalled()
@@ -197,8 +193,8 @@ describe('GraphCanvas layouts', () => {
       renderCanvas({ graphState: makeGraphState(pathogens(2)) })
 
       expect(pinned().map(({ id, x, y }) => ({ id, x, y }))).toEqual([
-        { id: 'path-1', x: -360, y: 0 },
-        { id: 'path-2', x: 360, y: 0 },
+        { id: 'path-1', x: -380, y: 0 },
+        { id: 'path-2', x: 380, y: 0 },
       ])
     })
 
@@ -223,14 +219,13 @@ describe('GraphCanvas layouts', () => {
       expect(screen.queryByText(/Pinning pauses above 6/)).toBeNull()
     })
 
-    it('does not pin or warn when pinning is turned off', () => {
+    it('keeps pinning on when other display options are toggled off', () => {
       renderCanvas({
-        graphState: makeGraphState(pathogens(7)),
-        displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS, pinPathogens: false },
+        graphState: makeGraphState(pathogens(2)),
+        displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS, showDrugClasses: false },
       })
 
-      expect(pinned()).toHaveLength(0)
-      expect(screen.queryByText(/Pinning pauses above 6/)).toBeNull()
+      expect(pinned()).toHaveLength(2)
     })
   })
 
@@ -354,7 +349,6 @@ describe('GraphCanvas layouts', () => {
 
     const callbacks = latestWrapperProps().mouseEventCallbacks
     expect(callbacks).toMatchObject({ onPan: true, onDrag: true, onHover: true })
-    expect(typeof callbacks?.onZoomAndPan).toBe('function')
     const onNodeClick = callbacks?.onNodeClick
     const onCanvasClick = callbacks?.onCanvasClick
     const onNodeDoubleClick = callbacks?.onNodeDoubleClick
@@ -498,56 +492,25 @@ describe('GraphCanvas layouts', () => {
     expect(dismissTruncationNotice).toHaveBeenCalledOnce()
   })
 
-  it('uses WebGL at default zoom and switches large graphs to canvas above 1x without resetting positions', () => {
+  it('uses the WebGL renderer at every zoom level', async () => {
+    const user = userEvent.setup()
     renderCanvas({ graphState: makeGraphState(makeNodes(1001)) })
 
-    // A large graph at zoom <= 1x uses the WebGL renderer for performance.
     expect(latestNvlOptions()).toMatchObject({ renderer: 'webgl' })
 
-    const onZoomAndPan = latestWrapperProps().mouseEventCallbacks?.onZoomAndPan
-    if (typeof onZoomAndPan !== 'function') {
-      throw new Error('Expected onZoomAndPan to be a callback')
-    }
-
-    // Zooming beyond 1x switches to canvas so captions stay visible.
-    act(() => onZoomAndPan(2, 0, 0, new WheelEvent('wheel')))
-    expect(latestNvlOptions()).toMatchObject({ renderer: 'canvas' })
-    expect(screen.queryByText(/Large-graph mode hides labels/)).toBeNull()
-
-    // Zooming back to 1x returns to WebGL; node positions are retained, not reset.
-    act(() => onZoomAndPan(1, 0, 0, new WheelEvent('wheel')))
+    // Zooming in and out (below and above 1x) never switches the renderer.
+    await user.click(screen.getByRole('button', { name: 'Zoom in' }))
+    expect(latestNvlOptions()).toMatchObject({ renderer: 'webgl' })
+    await user.click(screen.getByRole('button', { name: 'Zoom out' }))
+    expect(latestNvlOptions()).toMatchObject({ renderer: 'webgl' })
+    await user.click(screen.getByRole('button', { name: 'Zoom out' }))
     expect(latestNvlOptions()).toMatchObject({ renderer: 'webgl' })
     expect(nvlMocks.restart).not.toHaveBeenCalled()
-
-    // Zooming below 1x keeps WebGL.
-    act(() => onZoomAndPan(0.5, 0, 0, new WheelEvent('wheel')))
-    expect(latestNvlOptions()).toMatchObject({ renderer: 'webgl' })
-    expect(nvlMocks.restart).not.toHaveBeenCalled()
-  })
-
-  it('keeps small graphs on the canvas renderer even when zoomed in', () => {
-    renderCanvas({ graphState: makeGraphState(makeNodes(10)) })
-
-    const onZoomAndPan = latestWrapperProps().mouseEventCallbacks?.onZoomAndPan
-    if (typeof onZoomAndPan !== 'function') {
-      throw new Error('Expected onZoomAndPan to be a callback')
-    }
-
-    act(() => onZoomAndPan(2, 0, 0, new WheelEvent('wheel')))
-
-    expect(latestNvlOptions()).toMatchObject({ renderer: 'canvas' })
     expect(screen.queryByText(/Large-graph mode hides labels/)).toBeNull()
   })
 
-  it('restarts on canvas with retained positions when the WebGL context is lost', () => {
+  it('restarts on WebGL with retained positions when the WebGL context is lost', () => {
     renderCanvas({ graphState: makeGraphState(makeNodes(1001)) })
-
-    const onZoomAndPan = latestWrapperProps().mouseEventCallbacks?.onZoomAndPan
-    if (typeof onZoomAndPan !== 'function') {
-      throw new Error('Expected onZoomAndPan to be a callback')
-    }
-    act(() => onZoomAndPan(0.5, 0, 0, new WheelEvent('wheel')))
-    expect(latestNvlOptions()).toMatchObject({ renderer: 'webgl' })
 
     act(() =>
       latestWrapperProps()
@@ -556,6 +519,43 @@ describe('GraphCanvas layouts', () => {
         ),
     )
 
-    expect(nvlMocks.restart).toHaveBeenCalledWith({ renderer: 'canvas' }, true)
+    expect(nvlMocks.restart).toHaveBeenCalledWith({ renderer: 'webgl' }, true)
+  })
+
+  it('unmounts the NVL wrapper when the canvas is cleared so no ghost graph remains', async () => {
+    const user = userEvent.setup()
+
+    // A stateful harness so `clear()` really empties the graph, as the real
+    // graph state store does.
+    function ClearableCanvas() {
+      const [nodeCount, setNodeCount] = useState(2)
+      const graphState = useMemo(
+        () =>
+          makeGraphState(nodeCount > 0 ? makeNodes(nodeCount) : [], {
+            clear: () => setNodeCount(0),
+          }),
+        [nodeCount],
+      )
+      return <GraphCanvas {...makeProps({ graphState })} />
+    }
+
+    render(<ClearableCanvas />)
+
+    expect(screen.getByTestId('nvl-wrapper')).toBeDefined()
+
+    await user.click(screen.getByRole('button', { name: 'Clear canvas' }))
+
+    expect(screen.queryByTestId('nvl-wrapper')).toBeNull()
+  })
+
+  it('unmounts the NVL wrapper when layers hide every node', () => {
+    renderCanvas({
+      graphState: makeGraphState([makeNode('drug-1', 'DrugClass')]),
+      displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS, showDrugClasses: false },
+    })
+
+    // The graph still holds a node, but nothing is visible; the WebGL canvas
+    // must be unmounted so it cannot show stale content underneath notices.
+    expect(screen.queryByTestId('nvl-wrapper')).toBeNull()
   })
 })

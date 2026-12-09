@@ -47,7 +47,6 @@ export function GraphCanvas({
   const { nodes, relationships, selectedNodeId, clear, setSelectedNodeId } = graphState
   const { expand, invalidate } = expansion
   const [initializationError, setInitializationError] = useState<Error | null>(null)
-  const [zoom, setZoom] = useState(1)
   const nvlRef = useRef<NVL>(null)
   // Signature of the node ids last auto-fitted, so drag-induced layout reheats don't refit.
   const fittedNodeSignatureRef = useRef<string | null>(null)
@@ -59,18 +58,11 @@ export function GraphCanvas({
     protectedNodeIds,
   )
   const { nodes: visibleNodes, relationships: visibleRelationships } = visibleGraph
-  const { nvlOptions } = useGraphLayout(layout, zoom)
+  const { nvlOptions } = useGraphLayout(layout)
+  // Pinning is always active in the force-directed layout (auto-paused above six pathogens).
   const { pinMap, isAutoUnpinned } = useMemo(
-    () =>
-      computePathogenPinMap(
-        Array.from(visibleNodes.values()),
-        layout === 'forceDirected' && displayOptions.pinPathogens,
-      ),
-    [visibleNodes, layout, displayOptions.pinPathogens],
-  )
-  const pathogenCount = useMemo(
-    () => Array.from(visibleNodes.values()).filter((node) => node.label === 'Pathogen').length,
-    [visibleNodes],
+    () => computePathogenPinMap(Array.from(visibleNodes.values()), layout === 'forceDirected'),
+    [visibleNodes, layout],
   )
   const layerCounts = useMemo(() => {
     let drugClasses = 0
@@ -82,32 +74,16 @@ export function GraphCanvas({
     return { drugClasses, mechanisms }
   }, [nodes])
 
-  // Keep tracked zoom in sync so the renderer follows NVL's actual viewport scale.
-  // renderer switches never reset node positions (retainPositions = true).
-  const syncZoom = useCallback(() => {
-    const scale = nvlRef.current?.getScale()
-    if (scale !== undefined && Number.isFinite(scale)) {
-      setZoom(scale)
-    }
-  }, [])
-
-  const handleZoomAndPan = useCallback((zoomLevel: number) => {
-    if (Number.isFinite(zoomLevel)) {
-      setZoom(zoomLevel)
-    }
-  }, [])
-
   const mouseEventCallbacks = useMemo<MouseEventCallbacks>(
     () => ({
       onNodeClick: (node) => setSelectedNodeId(node.id),
       onCanvasClick: () => setSelectedNodeId(null),
       onNodeDoubleClick: (node: Node) => expand(node.id),
-      onZoomAndPan: handleZoomAndPan,
       onPan: true,
       onDrag: true,
       onHover: true,
     }),
-    [expand, setSelectedNodeId, handleZoomAndPan],
+    [expand, setSelectedNodeId],
   )
 
   const handleFit = useCallback(() => {
@@ -115,12 +91,11 @@ export function GraphCanvas({
   }, [visibleNodes])
 
   const handleZoom = useCallback((factor: number) => {
-    const nvl = nvlRef.current
-    const currentScale = nvl?.getScale()
-    if (nvl !== null && currentScale !== undefined) {
-      const nextZoom = currentScale * factor
-      nvl.setZoom(nextZoom)
-      setZoom(nextZoom)
+    // Read the live scale directly: no zoom state is kept, so re-renders never
+    // depend on the viewport scale.
+    const scale = nvlRef.current?.getScale()
+    if (nvlRef.current !== null && scale !== undefined) {
+      nvlRef.current.setZoom(scale * factor)
     }
   }, [])
 
@@ -188,29 +163,34 @@ export function GraphCanvas({
           renderError instanceof Error ? renderError : new Error(String(renderError)),
         )
       },
-      onZoomTransitionDone: syncZoom,
       onWebGLContextLost: () => {
-        nvlRef.current?.restart({ renderer: 'canvas' }, true)
+        nvlRef.current?.restart({ renderer: 'webgl' }, true)
       },
     }),
-    [syncZoom],
+    [],
   )
+
+  const hasRenderableGraph = nodes.size > 0 && visibleNodes.size > 0
 
   return (
     <section className="graph-canvas" aria-label="AMR graph canvas">
       <div className="graph-nvl-container">
-        <InteractiveNvlWrapper
-          ref={nvlRef}
-          nodes={nvlNodes}
-          rels={nvlRelationships}
-          nvlOptions={nvlOptions}
-          nvlCallbacks={nvlCallbacks}
-          mouseEventCallbacks={mouseEventCallbacks}
-          onInitializationError={(error: unknown) => {
-            setInitializationError(error instanceof Error ? error : new Error(String(error)))
-          }}
-          className="graph-nvl"
-        />
+        {/* Unmounting on an empty graph clears the WebGL framebuffer, so a cleared
+            graph cannot stay visible underneath the empty state. */}
+        {hasRenderableGraph && (
+          <InteractiveNvlWrapper
+            ref={nvlRef}
+            nodes={nvlNodes}
+            rels={nvlRelationships}
+            nvlOptions={nvlOptions}
+            nvlCallbacks={nvlCallbacks}
+            mouseEventCallbacks={mouseEventCallbacks}
+            onInitializationError={(error: unknown) => {
+              setInitializationError(error instanceof Error ? error : new Error(String(error)))
+            }}
+            className="graph-nvl"
+          />
+        )}
       </div>
 
       {isReady && nodes.size === 0 && (
@@ -244,8 +224,6 @@ export function GraphCanvas({
         <GraphLayerBar
           displayOptions={displayOptions}
           onDisplayOptionsChange={onDisplayOptionsChange}
-          effectiveLayout={layout}
-          pathogenCount={pathogenCount}
           counts={layerCounts}
         />
       )}

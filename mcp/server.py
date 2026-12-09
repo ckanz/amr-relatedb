@@ -43,7 +43,6 @@ def _display_options(plasmid_only: bool) -> dict[str, bool]:
         "showDrugClasses": True,
         "showMechanisms": False,
         "plasmidOnly": plasmid_only,
-        "pinPathogens": True,
         "groupByGeneFamily": False,
     }
 
