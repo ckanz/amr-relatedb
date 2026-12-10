@@ -77,4 +77,21 @@ describe('WorkspaceHeading', () => {
     expect(screen.getByText('5 nodes')).toBeDefined()
     expect(screen.getByText('4 relationships')).toBeDefined()
   })
+
+  it('points canvas users to the Inspector instead of double-click', () => {
+    render(
+      <WorkspaceHeading
+        activeQuery={DEFAULT_ACTIVE_QUERY}
+        viewMode="canvas"
+        nodeCount={3}
+        relationshipCount={2}
+      />,
+    )
+
+    expect(
+      screen.getByText('Select a node to inspect it and expand its neighbors.'),
+    ).toBeDefined()
+    // Double-click no longer does anything on the canvas, so the copy must not hint at it.
+    expect(screen.queryByText(/double-click/i)).toBeNull()
+  })
 })

@@ -95,8 +95,12 @@ vi.mock('../../components/GraphCanvas', () => ({
         <button type="button" onClick={() => props.graphState.setSelectedNodeId('pathogen-1')}>
           Select pathogen
         </button>
-        <button type="button" onDoubleClick={() => props.expansion.expand('pathogen-1')}>
-          Expand pathogen
+        {/* Node stand-in: the real canvas wires no double-click handler, so this element
+            deliberately has none either — expanding is only reachable via the button
+            below, which mirrors the Inspector's "Expand neighbors" button. */}
+        <div data-testid="canvas-node">Klebsiella pneumoniae</div>
+        <button type="button" onClick={() => props.expansion.expand('pathogen-1')}>
+          Expand neighbors
         </button>
       </div>
     )
@@ -522,7 +526,7 @@ describe('MCP widget', () => {
     fireEvent.click(screen.getByRole('button', { name: /Spreadable only/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Use circular layout' }))
 
-    fireEvent.doubleClick(screen.getByRole('button', { name: 'Expand pathogen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Expand neighbors' }))
 
     // No limit argument: expansions are uncapped like the app's Max tier, and
     // the "show everything" explorer filters are forwarded to the server.
@@ -543,6 +547,20 @@ describe('MCP widget', () => {
     expect(latestCanvasProps().layout).toBe('circular')
     expect(latestCanvasProps().displayOptions.plasmidOnly).toBe(true)
     expect(latestCanvasProps().expansion.truncationNotice).toBeNull()
+  })
+
+  it('does not expand or change the graph when a node is double-clicked', () => {
+    render(<McpWidget />)
+    emitToolResult(initialToolResult())
+
+    // The canvas wires no double-click handler: the gesture must be inert.
+    fireEvent.doubleClick(screen.getByTestId('canvas-node'))
+    fireEvent.doubleClick(screen.getByTestId('graph-canvas'))
+
+    expect(hostMocks.app.callServerTool).not.toHaveBeenCalled()
+    expect(screen.getByTestId('node-count').textContent).toBe('2')
+    expect(screen.getByTestId('rel-count').textContent).toBe('1')
+    expect(screen.getByTestId('selected-node').textContent).toBe('none')
   })
 
   it('ignores results without structuredContent and preserves the empty state', () => {

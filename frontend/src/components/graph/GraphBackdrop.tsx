@@ -53,7 +53,7 @@ export interface GraphBackdropProps {
   getViewport: NvlViewportReader
   /** Reads live NVL node positions and radii for cluster-aware label placement. */
   getNodes: BackdropNodeReader
-  /** Imperative handle for repaints on pan, zoom, drag, and layout events. */
+  /** Imperative handle for repaints on pan, zoom, and layout events. */
   ref?: Ref<GraphBackdropHandle>
 }
 

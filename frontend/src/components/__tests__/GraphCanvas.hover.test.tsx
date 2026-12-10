@@ -90,7 +90,7 @@ function hover(element: Node | Relationship | undefined, clientX = 50, clientY =
   })
 }
 
-function fireCallback(name: 'onCanvasClick' | 'onPan' | 'onDrag' | 'onZoomAndPan', event: MouseEvent) {
+function fireCallback(name: 'onCanvasClick' | 'onPan' | 'onZoomAndPan', event: MouseEvent) {
   const callbacks = nvlMocks.wrapper.mock.calls.at(-1)?.[0]?.mouseEventCallbacks as
     | InteractiveNvlWrapperProps['mouseEventCallbacks']
     | undefined
@@ -105,8 +105,6 @@ function fireCallback(name: 'onCanvasClick' | 'onPan' | 'onDrag' | 'onZoomAndPan
       invoke(event)
     } else if (name === 'onPan') {
       invoke({ x: 1, y: 2 }, event)
-    } else if (name === 'onDrag') {
-      invoke([{ id: 'gene-1' }], event)
     } else {
       invoke(1.2, 0, 0, event)
     }
@@ -231,8 +229,8 @@ describe('GraphCanvas node hover tooltip debounce', () => {
     expect(screen.queryByText('pathogen-1')).toBeNull()
   })
 
-  it('cancels a pending tooltip when panning, dragging, zooming, or clicking the canvas', () => {
-    for (const name of ['onPan', 'onDrag', 'onZoomAndPan', 'onCanvasClick'] as const) {
+  it('cancels a pending tooltip when panning, zooming, or clicking the canvas', () => {
+    for (const name of ['onPan', 'onZoomAndPan', 'onCanvasClick'] as const) {
       cleanup()
       nvlMocks.wrapper.mockClear()
       vi.mocked(StaticPictureWrapper).mockClear()
@@ -247,8 +245,8 @@ describe('GraphCanvas node hover tooltip debounce', () => {
     }
   })
 
-  it('hides an open tooltip immediately when panning, dragging, zooming, or clicking the canvas', () => {
-    for (const name of ['onPan', 'onDrag', 'onZoomAndPan', 'onCanvasClick'] as const) {
+  it('hides an open tooltip immediately when panning, zooming, or clicking the canvas', () => {
+    for (const name of ['onPan', 'onZoomAndPan', 'onCanvasClick'] as const) {
       cleanup()
       nvlMocks.wrapper.mockClear()
       vi.mocked(StaticPictureWrapper).mockClear()
