@@ -173,9 +173,16 @@ export function GraphCanvas({
       return null
     }
 
-    const pan = nvl.getPan()
+    // NVL exposes the ref before its controller has a viewport, so `getPan()` returns
+    // null (despite its type) until the first layout/fit. Leave the mural untouched
+    // until both pan and zoom are real numbers.
+    const pan = nvl.getPan() as { x: number; y: number } | null | undefined
+    const zoom = nvl.getScale()
+    if (pan === null || pan === undefined || !Number.isFinite(zoom)) {
+      return null
+    }
 
-    return { zoom: nvl.getScale(), panX: pan.x, panY: pan.y }
+    return { zoom, panX: pan.x, panY: pan.y }
   }, [])
 
   const mouseEventCallbacks = useMemo<MouseEventCallbacks>(

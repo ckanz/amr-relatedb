@@ -744,4 +744,24 @@ describe('GraphCanvas backdrop wiring', () => {
     const [, leftX] = context.fillText.mock.calls[0] as [string, number, number]
     expect(leftX).toBeCloseTo((-380 - 100) * 2 + 400 - offset)
   })
+
+  it('skips painting until NVL exposes a real viewport', () => {
+    renderCanvas({ graphState: pinnedGraph() })
+    giveCanvasSize(800, 600)
+    nvlMocks.getPan.mockReturnValue(null)
+    context.fillText.mockClear()
+
+    // NVL hands out its ref before the controller has a pan; a repaint must not throw.
+    expect(() => interact('onPan')).not.toThrow()
+    expect(context.fillText).not.toHaveBeenCalled()
+
+    nvlMocks.getScale.mockReturnValue(undefined)
+    nvlMocks.getPan.mockReturnValue({ x: 0, y: 0 })
+    expect(() => interact('onPan')).not.toThrow()
+    expect(context.fillText).not.toHaveBeenCalled()
+
+    nvlMocks.getScale.mockReturnValue(1)
+    interact('onPan')
+    expect(context.fillText).toHaveBeenCalledTimes(2)
+  })
 })
