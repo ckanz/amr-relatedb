@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 import '../../test/setupDom'
 
-import { act, cleanup, render } from '@testing-library/react'
+import { cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BackdropLandmark } from '../../graph/pathogenBackdrop'
 import type { BackdropNodeSnapshot } from '../../graph/backdrop/pipeline'
 import {
-  BACKDROP_FOLLOW_MS,
   GraphBackdrop,
   type GraphBackdropHandle,
   type NvlViewportReader,
@@ -196,50 +195,22 @@ describe('GraphBackdrop', () => {
     expect(context.fillText).not.toHaveBeenCalled()
   })
 
-  it('follows viewport animations frame by frame and stops when the scene settles', () => {
-    vi.useFakeTimers()
-    let viewport = { zoom: 1, panX: 0, panY: 0 }
-    const { canvas, handle } = renderBackdrop(() => viewport)
+  it('paints exactly once per repaint and never schedules animation frames itself', () => {
+    const requestFrame = vi.fn()
+    vi.stubGlobal('requestAnimationFrame', requestFrame)
+
+    const { canvas, handle } = renderBackdrop(() => ({ zoom: 1, panX: 0, panY: 0 }))
     giveSize(canvas, 800, 600)
+    context.clearRect.mockClear()
 
-    act(() => handle()?.repaint())
-    const initialPaints = context.clearRect.mock.calls.length
+    handle()?.repaint()
+    handle()?.repaint({ zoom: 2, panX: 10, panY: 5 })
 
-    // Animated fits change the viewport every frame: the follow loop repaints each one.
-    viewport = { zoom: 2, panX: 40, panY: 20 }
-    act(() => vi.advanceTimersByTime(64))
-    expect(context.clearRect.mock.calls.length).toBeGreaterThan(initialPaints)
+    // Frame orchestration (coalescing and following animations) belongs to the repaint
+    // scheduler in GraphCanvas; the backdrop itself only paints synchronously.
+    expect(context.clearRect).toHaveBeenCalledTimes(2)
+    expect(requestFrame).not.toHaveBeenCalled()
 
-    // Once the viewport settles, the loop stops after the keep-alive window.
-    act(() => vi.advanceTimersByTime(BACKDROP_FOLLOW_MS + 64))
-    const settledPaints = context.clearRect.mock.calls.length
-    act(() => vi.advanceTimersByTime(1000))
-    expect(context.clearRect.mock.calls.length).toBe(settledPaints)
-  })
-
-  it('follows moving node positions during layout and stops when they settle', () => {
-    vi.useFakeTimers()
-    let nodeX = 0
-    const getNodes = () =>
-      new Map<string, BackdropNodeSnapshot>([
-        ['p1', { x: nodeX, y: 0, radius: 38 }],
-        ['g1', { x: nodeX + 100, y: 50, radius: 16 }],
-      ])
-    const { canvas, handle } = renderBackdrop(() => ({ zoom: 1, panX: 0, panY: 0 }), {
-      getNodes,
-    })
-    giveSize(canvas, 800, 600)
-
-    act(() => handle()?.repaint())
-    const initialPaints = context.clearRect.mock.calls.length
-
-    nodeX = 50
-    act(() => vi.advanceTimersByTime(64))
-    expect(context.clearRect.mock.calls.length).toBeGreaterThan(initialPaints)
-
-    act(() => vi.advanceTimersByTime(BACKDROP_FOLLOW_MS + 64))
-    const settledPaints = context.clearRect.mock.calls.length
-    act(() => vi.advanceTimersByTime(1000))
-    expect(context.clearRect.mock.calls.length).toBe(settledPaints)
+    vi.unstubAllGlobals()
   })
 })

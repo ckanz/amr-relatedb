@@ -14,6 +14,10 @@ import {
   BACKDROP_DEFAULT_NODE_WORLD_RADIUS,
   type BackdropNodeSnapshot,
 } from '../graph/backdrop/pipeline'
+import {
+  createRepaintScheduler,
+  type RepaintScheduler,
+} from '../graph/backdrop/repaintScheduler'
 import { NODE_HOVER_DEBOUNCE_MS } from '../graph/nodeHover'
 import { toNvlNode, toNvlRelationship } from '../graph/nvlStyling'
 import { useGraphLayout } from '../hooks/useGraphLayout'
@@ -46,6 +50,16 @@ const DEFAULT_EMPTY_STATE_DESCRIPTION =
 
 /** Empty node snapshot map returned before NVL is initialized (the dot grid still paints). */
 const NO_BACKDROP_NODES: ReadonlyMap<string, BackdropNodeSnapshot> = new Map()
+
+/** Continuous repaint reason while NVL animates a toolbar fit or zoom transition. */
+const ZOOM_TRANSITION_REASON = 'zoom-transition'
+/** Continuous repaint reason while NVL is computing an (async) layout. */
+const LAYOUT_REASON = 'layout'
+/**
+ * Fallback that stops the zoom-transition follow loop when `onZoomTransitionDone` never
+ * fires (e.g. a transition NVL cancels silently).
+ */
+const ZOOM_TRANSITION_TIMEOUT_MS = 1000
 
 /** Hover target tracked while the debounce timer runs: node id plus pointer coordinates. */
 interface NodeHoverTarget {
@@ -84,8 +98,14 @@ export function GraphCanvas({
   const nvlRef = useRef<NVL>(null)
   // NVL requires the minimap element to exist before it creates the graph instance.
   const [minimapContainer, setMinimapContainer] = useState<HTMLDivElement | null>(null)
-  // Backdrop mural handle: pan/zoom events repaint it imperatively, without re-rendering.
+  // The mural is repainted imperatively so viewport changes never re-render the tree.
+  // All repaint triggers funnel through the scheduler below, which coalesces them into
+  // at most one paint per animation frame and keeps painting every frame while NVL is
+  // animating the viewport (toolbar fit/zoom) or computing a layout.
   const backdropRef = useRef<GraphBackdropHandle>(null)
+  // Timeout that stops the zoom-transition follow loop if `onZoomTransitionDone` never
+  // fires.
+  const zoomTransitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Signature of the node ids last auto-fitted, so layout restarts that keep the node
   // set (e.g. re-applying the pathogen pins after a layout switch) don't refit.
   const fittedNodeSignatureRef = useRef<string | null>(null)
@@ -175,13 +195,6 @@ export function GraphCanvas({
   // Drop the pending timer when the component unmounts.
   useEffect(() => cancelHoverTimer, [cancelHoverTimer])
 
-  // The mural is repainted imperatively so viewport changes never re-render the tree.
-  // Callbacks that report a viewport pass it through: NVL applies `setZoomAndPan` on its
-  // next animation frame, so reading `getScale`/`getPan` synchronously would paint the
-  // previous frame and the names would lag (or never move for a single wheel notch).
-  const repaintBackdrop = useCallback((viewport?: NvlViewportSnapshot) => {
-    backdropRef.current?.repaint(viewport)
-  }, [])
   const getBackdropViewport = useCallback((): NvlViewportSnapshot | null => {
     const nvl = nvlRef.current
     if (nvl === null) {
@@ -189,8 +202,13 @@ export function GraphCanvas({
     }
 
     // NVL exposes the ref before its controller has a viewport, so `getPan()` returns
-    // null (despite its type) until the first layout/fit. Leave the backdrop untouched
-    // until both pan and zoom are real numbers.
+    // null (despite its type) until the first layout/fit — and substitute refs (e.g.
+    // test doubles) may not implement the viewport accessors at all. Leave the
+    // backdrop untouched until both pan and zoom are real numbers.
+    if (typeof nvl.getPan !== 'function' || typeof nvl.getScale !== 'function') {
+      return null
+    }
+
     const pan = nvl.getPan() as { x: number; y: number } | null | undefined
     const zoom = nvl.getScale()
     if (pan === null || pan === undefined || !Number.isFinite(zoom)) {
@@ -199,6 +217,79 @@ export function GraphCanvas({
 
     return { zoom, panX: pan.x, panY: pan.y }
   }, [])
+
+  // One repaint scheduler for every backdrop trigger. It lives behind a ref and is
+  // created in an effect (so React StrictMode remounts get a fresh instance after the
+  // previous one was disposed); the paint callback reads the backdrop handle ref and
+  // the viewport reader reads the NVL ref, so both stay current without recreating it.
+  const repaintSchedulerRef = useRef<RepaintScheduler<NvlViewportSnapshot> | null>(null)
+  useEffect(() => {
+    const scheduler = createRepaintScheduler<NvlViewportSnapshot>({
+      paint: (viewport) => backdropRef.current?.repaint(viewport),
+      getViewport: () => getBackdropViewport(),
+    })
+    repaintSchedulerRef.current = scheduler
+
+    // Cancels pending repaint frames and the zoom-transition fallback timeout, so
+    // nothing paints onto a detached backdrop.
+    return () => {
+      if (zoomTransitionTimerRef.current !== null) {
+        clearTimeout(zoomTransitionTimerRef.current)
+        zoomTransitionTimerRef.current = null
+      }
+      repaintSchedulerRef.current = null
+      scheduler.dispose()
+    }
+  }, [getBackdropViewport])
+
+  // The mural is repainted imperatively so viewport changes never re-render the tree.
+  // Callbacks that report a viewport pass it through: NVL applies `setZoomAndPan` on its
+  // next animation frame, so reading `getScale`/`getPan` synchronously would paint the
+  // previous frame and the names would lag (or never move for a single wheel notch).
+  // Every request goes through the repaint scheduler, which coalesces them into at most
+  // one paint per animation frame (last explicit viewport wins).
+  const repaintBackdrop = useCallback((viewport?: NvlViewportSnapshot) => {
+    repaintSchedulerRef.current?.request(viewport)
+  }, [])
+
+  /**
+   * Stops the zoom-transition follow loop and repaints once from the settled viewport.
+   * Safe to call even when no transition was started.
+   */
+  const endZoomTransitionFollow = useCallback(() => {
+    if (zoomTransitionTimerRef.current !== null) {
+      clearTimeout(zoomTransitionTimerRef.current)
+      zoomTransitionTimerRef.current = null
+    }
+    const scheduler = repaintSchedulerRef.current
+    if (scheduler === null) {
+      return
+    }
+
+    scheduler.stopContinuous(ZOOM_TRANSITION_REASON)
+    scheduler.request()
+  }, [])
+
+  /**
+   * Starts following an animated viewport change (toolbar fit or zoom): the backdrop
+   * repaints every frame from the live NVL viewport until the transition ends. A
+   * timeout fallback stops the loop if `onZoomTransitionDone` never fires.
+   */
+  const beginZoomTransitionFollow = useCallback(() => {
+    const scheduler = repaintSchedulerRef.current
+    if (scheduler === null) {
+      return
+    }
+
+    scheduler.startContinuous(ZOOM_TRANSITION_REASON)
+    if (zoomTransitionTimerRef.current !== null) {
+      clearTimeout(zoomTransitionTimerRef.current)
+    }
+    zoomTransitionTimerRef.current = setTimeout(() => {
+      zoomTransitionTimerRef.current = null
+      endZoomTransitionFollow()
+    }, ZOOM_TRANSITION_TIMEOUT_MS)
+  }, [endZoomTransitionFollow])
 
   // Live node positions and radii for the backdrop's cluster-aware name placement and
   // follow loop: labels must dodge nodes where the layout actually put them.
@@ -257,16 +348,24 @@ export function GraphCanvas({
 
   const handleFit = useCallback(() => {
     nvlRef.current?.fit(Array.from(visibleNodes.keys()))
-  }, [visibleNodes])
+    // The fit animates the viewport; follow it frame by frame until the transition
+    // ends (see `endZoomTransitionFollow`).
+    beginZoomTransitionFollow()
+  }, [visibleNodes, beginZoomTransitionFollow])
 
-  const handleZoom = useCallback((factor: number) => {
-    // Read the live scale directly: no zoom state is kept, so re-renders never
-    // depend on the viewport scale.
-    const scale = nvlRef.current?.getScale()
-    if (nvlRef.current !== null && scale !== undefined) {
-      nvlRef.current.setZoom(scale * factor)
-    }
-  }, [])
+  const handleZoom = useCallback(
+    (factor: number) => {
+      // Read the live scale directly: no zoom state is kept, so re-renders never
+      // depend on the viewport scale.
+      const scale = nvlRef.current?.getScale()
+      if (nvlRef.current !== null && scale !== undefined) {
+        nvlRef.current.setZoom(scale * factor)
+        // `setZoom` animates the viewport; follow it frame by frame.
+        beginZoomTransitionFollow()
+      }
+    },
+    [beginZoomTransitionFollow],
+  )
 
   const handleClear = useCallback(() => {
     fittedNodeSignatureRef.current = null
@@ -299,7 +398,8 @@ export function GraphCanvas({
   useEffect(() => {
     if (pinnedPositions.length > 0) {
       nvlRef.current?.setNodePositions(pinnedPositions, true)
-      // Re-pinning restarts the force layout; the backdrop follow loop must track it.
+      // Re-pinning restarts the force layout (which starts the continuous layout
+      // loop); this request paints the new anchors right away.
       repaintBackdrop()
     }
   }, [pinnedPositions, minimapContainer, repaintBackdrop])
@@ -311,10 +411,24 @@ export function GraphCanvas({
     () => ({
       onLayoutComputing: (isComputing) => {
         // Asynchronous layouts (e.g. after a fit) move nodes without user events; the
-        // follow loop keeps the backdrop in lockstep while the layout computes.
-        if (isComputing) {
-          repaintBackdrop()
+        // continuous layout loop keeps the backdrop in lockstep while the layout
+        // computes, reading the live viewport and node positions every frame.
+        const scheduler = repaintSchedulerRef.current
+        if (scheduler === null) {
+          return
         }
+
+        if (isComputing) {
+          scheduler.startContinuous(LAYOUT_REASON)
+        } else {
+          scheduler.stopContinuous(LAYOUT_REASON)
+          // Confirm the settled layout with one final repaint.
+          scheduler.request()
+        }
+      },
+      onLayoutStep: () => {
+        // Every layout step moves nodes; one coalesced repaint per frame follows them.
+        repaintBackdrop()
       },
       onLayoutDone: () => {
         const nvl = nvlRef.current
@@ -338,14 +452,13 @@ export function GraphCanvas({
 
         fittedNodeSignatureRef.current = signature
         nvl.fit(nodeIds)
-        // The fit changes the viewport, so the backdrop must follow the new pan and
-        // zoom; the follow loop tracks the animated transition frame by frame.
-        repaintBackdrop()
+        // The fit changes the viewport; follow the animated transition frame by frame.
+        beginZoomTransitionFollow()
       },
       onZoomTransitionDone: () => {
-        // Toolbar zoom and fit animate the viewport; the follow loop repaints during
-        // the transition and this repaint confirms the settled viewport.
-        repaintBackdrop()
+        // Toolbar zoom and fit animate the viewport; the follow loop has tracked the
+        // transition — stop it and repaint once from the settled viewport.
+        endZoomTransitionFollow()
       },
       onError: (renderError) => {
         setInitializationError(
@@ -356,7 +469,7 @@ export function GraphCanvas({
         nvlRef.current?.restart({ renderer: 'webgl' }, true)
       },
     }),
-    [repaintBackdrop],
+    [repaintBackdrop, beginZoomTransitionFollow, endZoomTransitionFollow],
   )
 
   const hasRenderableGraph = nodes.size > 0 && visibleNodes.size > 0

@@ -1,3 +1,205 @@
-{"type":"step_start","timestamp":1796940366923,"sessionID":"ses_d9e0207e9ffeWtlxHHH2uvKKlr","part":{"id":"prt_261fe044b001yW0Gqmfq2b9QAh","sessionID":"ses_d9e0207e9ffeWtlxHHH2uvKKlr","messageID":"msg_261fdf835001qFiB13ntnaWdUD","type":"step-start","snapshot":"7a3fa6602ab37b73eba03fa877bf5f10cef4a4a1"}}
-{"type":"text","timestamp":1796940372147,"sessionID":"ses_d9e0207e9ffeWtlxHHH2uvKKlr","part":{"id":"prt_261fe05730028ngQfESe2SrRNk","sessionID":"ses_d9e0207e9ffeWtlxHHH2uvKKlr","messageID":"msg_261fdf835001qFiB13ntnaWdUD","type":"text","text":"import type {\n  GraphData,\n  GraphDisplayOptions,\n  GraphNode,\n  GraphRel,\n  LayoutMode,\n  NodeLabel,\n  QueryFilters,\n} from '../types/amr'\nimport type { NodeDetails, PrevalenceBreakdown } from '../types/inspector'\nimport { isRecord } from '../utils/typeGuards'\n\nconst NODE_LABELS = new Set<NodeLabel>(['Pathogen', 'ResistanceGene', 'DrugClass', 'Mechanism'])\n\nconst LAYOUT_MODES = new Set<LayoutMode>(['forceDirected', 'hierarchical', 'circular'])\n\nconst DISPLAY_OPTION_KEYS = [\n  'showPathogens',\n  'showResistanceGenes',\n  'showDrugClasses',\n  'showMechanisms',\n  'showHarbors',\n  'showPlasmidBorne',\n  'showConfersResistance',\n  'showUsesMechanism',\n  'plasmidOnly',\n] as const satisfies ReadonlyArray<keyof GraphDisplayOptions>\n\n/**\n * Validated `structuredContent` of an MCP graph tool result. `layout`,\n * `displayOptions`, and `protectedNodeIds` are optional server hints; absent\n * or malformed values are omitted.\n */\nexport interface WidgetStructuredContent {\n  graph: GraphData\n  filters: Partial<QueryFilters>\n  layout?: LayoutMode\n  displayOptions?: Partial<GraphDisplayOptions>\n  protectedNodeIds?: string[]\n  nodeDetails: Record<string, unknown>\n  prevalence: Record<string, unknown>\n  truncated: boolean\n  elapsedMs: number\n}\n\nfunction isGraphNode(value: unknown): value is GraphNode {\n  return (\n    isRecord(value) &&\n    typeof value.id === 'string' &&\n    typeof value.label === 'string' &&\n    NODE_LABELS.has(value.label as NodeLabel) &&\n    isRecord(value.properties)\n  )\n}\n\nfunction isGraphRel(value: unknown): value is GraphRel {\n  return (\n    isRecord(value) &&\n    typeof value.id === 'string' &&\n    typeof value.from === 'string' &&\n    typeof value.to === 'string' &&\n    typeof value.type === 'string' &&\n    isRecord(value.properties)\n  )\n}\n\n/** Accepts only complete graph arrays with recognized labels and record-valued properties. */\nexport function parseGraph(value: unknown): GraphData | null {\n  if (!isRecord(value) || !Array.isArray(value.nodes) || !Array.isArray(value.rels)) {\n    return null\n  }\n  if (!value.nodes.every(isGraphNode) || !value.rels.every(isGraphRel)) {\n    return null\n  }\n\n  return { nodes: value.nodes, rels: value.rels }\n}\n\n/** Copies only recognized, correctly typed filters; omitted values use app defaults. */\nexport function parseFilters(value: unknown): Partial<QueryFilters> {\n  if (!isRecord(value)) {\n    return {}\n  }\n\n  const filters: Partial<QueryFilters> = {}\n  if (typeof value.priorityOnly === 'boolean') {\n    filters.priorityOnly = value.priorityOnly\n  }\n  if (typeof value.minPrevalence === 'number' && Number.isFinite(value.minPrevalence)) {\n    filters.minPrevalence = value.minPrevalence\n  }\n  if (typeof value.includeStrictVariants === 'boolean') {\n    filters.includeStrictVariants = value.includeStrictVariants\n  }\n  return filters\n}\n\n/** Returns a recognized layout hint, or `undefined` when it is absent or malformed. */\nexport function parseLayout(value: unknown): LayoutMode | undefined {\n  return typeof value === 'string' && LAYOUT_MODES.has(value as LayoutMode)\n    ? (value as LayoutMode)\n    : undefined\n}\n\n/**\n * Copies only recognized boolean layer toggles; unknown keys and wrongly typed values\n * are dropped so callers can spread the result over the defaults.\n */\nexport function parseDisplayOptions(value: unknown): Partial<GraphDisplayOptions> {\n  if (!isRecord(value)) {\n    return {}\n  }\n\n  const options: Partial<GraphDisplayOptions> = {}\n  for (const key of DISPLAY_OPTION_KEYS) {\n    const flag = value[key]\n    if (typeof flag === 'boolean') {\n      options[key] = flag\n    }\n  }\n  return options\n}\n\n/**\n * Returns the validated protected-node ID list, or `undefined` when the hint\n * is absent or malformed. Non-string entries are dropped so a bad value can\n * never smuggle an arbitrary object into the protected set.\n */\nexport function parseProtectedNodeIds(value: unknown): string[] | undefined {\n  if (!Array.isArray(value)) {\n    return undefined\n  }\n\n  const ids = value.filter((id): id is string => typeof id === 'string')\n  return ids.length > 0 ? ids : []\n}\n\n/**\n * Validates untrusted host data at the iframe boundary. A malformed graph invalidates\n * the whole result; optional filters and inspector snapshots are isolated so bad fields\n * cannot coerce graph values or introduce wrongly typed settings. Missing optional data\n * falls back to defaults, and inspector loaders validate their per-node snapshots again.\n */\nexport function parseToolResult(result: unknown): WidgetStructuredContent | null {\n  if (!isRecord(result) || !isRecord(result.structuredContent)) {\n    return null\n  }\n\n  const structuredContent = result.structuredContent\n  const graph = parseGraph(structuredContent.graph)\n  if (graph === null) {\n    return null\n  }\n\n  const elapsedMs = structuredContent.elapsedMs ?? structuredContent.elapsed_ms\n  const layout = parseLayout(structuredContent.layout)\n  const displayOptions = parseDisplayOptions(structuredContent.displayOptions)\n  const protectedNodeIds = parseProtectedNodeIds(structuredContent.protectedNodeIds)\n  return {\n    graph,\n    filters: parseFilters(structuredContent.filters),\n    ...(layout !== undefined ? { layout } : {}),\n    ...(Object.keys(displayOptions).length > 0 ? { displayOptions } : {}),\n    ...(protectedNodeIds !== undefined ? { protectedNodeIds } : {}),\n    nodeDetails: isRecord(structuredContent.nodeDetails) ? structuredContent.nodeDetails : {},\n    prevalence: isRecord(structuredContent.prevalence) ? structuredContent.prevalence : {},\n    truncated: structuredContent.truncated === true,\n    elapsedMs: typeof elapsedMs === 'number' && Number.isFinite(elapsedMs) ? elapsedMs : 0,\n  }\n}\n\n/** Validates the node and summary counts before a host snapshot reaches the inspector. */\nexport function isNodeDetails(value: unknown): value is NodeDetails {\n  return (\n    isRecord(value) &&\n    isGraphNode(value.node) &&\n    isRecord(value.neighborCounts) &&\n    isRecord(value.harbors) &&\n    typeof value.harbors.total === 'number' &&\n    typeof value.harbors.matching === 'number' &&\n    typeof value.harbors.plasmidBorne === 'number'\n  )\n}\n\n/**\n * Checks the breakdown container contract. Rows are rendered through null-safe\n * formatting helpers, so per-measurement formatting is left to them.\n */\nexport function isPrevalenceBreakdown(value: unknown): value is PrevalenceBreakdown {\n  return isRecord(value) && Array.isArray(value.rows) && typeof value.totalMatching === 'number'\n}\n\n/** Joins text content items from a failed tool result, with a generic fallback message. */\nexport function toolErrorMessage(result: unknown): string {\n  if (isRecord(result) && Array.isArray(result.content)) {\n    const text = result.content\n      .map((item) => (isRecord(item) && typeof item.text === 'string' ? item.text : ''))\n      .filter(Boolean)\n      .join('\\n')\n    if (text !== '') {\n      return text\n    }\n  }\n  return 'The expand_node tool did not return a valid graph.'\n}","time":{"start":1796940367219,"end":1796940372147}}}
-{"type":"step_finish","timestamp":1796940372153,"sessionID":"ses_d9e0207e9ffeWtlxHHH2uvKKlr","part":{"id":"prt_261fe18b9001E539Q6NxJTBAzt","sessionID":"ses_d9e0207e9ffeWtlxHHH2uvKKlr","messageID":"msg_261fdf835001qFiB13ntnaWdUD","type":"step-finish","reason":"stop","snapshot":"7a3fa6602ab37b73eba03fa877bf5f10cef4a4a1","cost":0.0033734599999999996,"tokens":{"input":15298,"output":1617,"reasoning":49,"cache":{"read":8192,"write":0}}}}
+import type {
+  GraphData,
+  GraphDisplayOptions,
+  GraphNode,
+  GraphRel,
+  LayoutMode,
+  NodeLabel,
+  QueryFilters,
+} from '../types/amr'
+import type { NodeDetails, PrevalenceBreakdown } from '../types/inspector'
+import { isRecord } from '../utils/typeGuards'
+
+const NODE_LABELS = new Set<NodeLabel>(['Pathogen', 'ResistanceGene', 'DrugClass', 'Mechanism'])
+
+const LAYOUT_MODES = new Set<LayoutMode>(['forceDirected', 'hierarchical', 'circular'])
+
+const DISPLAY_OPTION_KEYS = [
+  'showPathogens',
+  'showResistanceGenes',
+  'showDrugClasses',
+  'showMechanisms',
+  'showHarbors',
+  'showPlasmidBorne',
+  'showConfersResistance',
+  'showUsesMechanism',
+  'plasmidOnly',
+] as const satisfies ReadonlyArray<keyof GraphDisplayOptions>
+
+/**
+ * Validated `structuredContent` of an MCP graph tool result. `layout`,
+ * `displayOptions`, and `protectedNodeIds` are optional server hints; absent
+ * or malformed values are omitted.
+ */
+export interface WidgetStructuredContent {
+  graph: GraphData
+  filters: Partial<QueryFilters>
+  layout?: LayoutMode
+  displayOptions?: Partial<GraphDisplayOptions>
+  protectedNodeIds?: string[]
+  nodeDetails: Record<string, unknown>
+  prevalence: Record<string, unknown>
+  truncated: boolean
+  elapsedMs: number
+}
+
+function isGraphNode(value: unknown): value is GraphNode {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.label === 'string' &&
+    NODE_LABELS.has(value.label as NodeLabel) &&
+    isRecord(value.properties)
+  )
+}
+
+function isGraphRel(value: unknown): value is GraphRel {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.from === 'string' &&
+    typeof value.to === 'string' &&
+    typeof value.type === 'string' &&
+    isRecord(value.properties)
+  )
+}
+
+/** Accepts only complete graph arrays with recognized labels and record-valued properties. */
+export function parseGraph(value: unknown): GraphData | null {
+  if (!isRecord(value) || !Array.isArray(value.nodes) || !Array.isArray(value.rels)) {
+    return null
+  }
+  if (!value.nodes.every(isGraphNode) || !value.rels.every(isGraphRel)) {
+    return null
+  }
+
+  return { nodes: value.nodes, rels: value.rels }
+}
+
+/** Copies only recognized, correctly typed filters; omitted values use app defaults. */
+export function parseFilters(value: unknown): Partial<QueryFilters> {
+  if (!isRecord(value)) {
+    return {}
+  }
+
+  const filters: Partial<QueryFilters> = {}
+  if (typeof value.priorityOnly === 'boolean') {
+    filters.priorityOnly = value.priorityOnly
+  }
+  if (typeof value.minPrevalence === 'number' && Number.isFinite(value.minPrevalence)) {
+    filters.minPrevalence = value.minPrevalence
+  }
+  if (typeof value.includeStrictVariants === 'boolean') {
+    filters.includeStrictVariants = value.includeStrictVariants
+  }
+  return filters
+}
+
+/** Returns a recognized layout hint, or `undefined` when it is absent or malformed. */
+export function parseLayout(value: unknown): LayoutMode | undefined {
+  return typeof value === 'string' && LAYOUT_MODES.has(value as LayoutMode)
+    ? (value as LayoutMode)
+    : undefined
+}
+
+/**
+ * Copies only recognized boolean layer toggles; unknown keys and wrongly typed values
+ * are dropped so callers can spread the result over the defaults.
+ */
+export function parseDisplayOptions(value: unknown): Partial<GraphDisplayOptions> {
+  if (!isRecord(value)) {
+    return {}
+  }
+
+  const options: Partial<GraphDisplayOptions> = {}
+  for (const key of DISPLAY_OPTION_KEYS) {
+    const flag = value[key]
+    if (typeof flag === 'boolean') {
+      options[key] = flag
+    }
+  }
+  return options
+}
+
+/**
+ * Returns the validated protected-node ID list, or `undefined` when the hint
+ * is absent or malformed. Non-string entries are dropped so a bad value can
+ * never smuggle an arbitrary object into the protected set.
+ */
+export function parseProtectedNodeIds(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined
+  }
+
+  const ids = value.filter((id): id is string => typeof id === 'string')
+  return ids.length > 0 ? ids : []
+}
+
+/**
+ * Validates untrusted host data at the iframe boundary. A malformed graph invalidates
+ * the whole result; optional filters and inspector snapshots are isolated so bad fields
+ * cannot coerce graph values or introduce wrongly typed settings. Missing optional data
+ * falls back to defaults, and inspector loaders validate their per-node snapshots again.
+ */
+export function parseToolResult(result: unknown): WidgetStructuredContent | null {
+  if (!isRecord(result) || !isRecord(result.structuredContent)) {
+    return null
+  }
+
+  const structuredContent = result.structuredContent
+  const graph = parseGraph(structuredContent.graph)
+  if (graph === null) {
+    return null
+  }
+
+  const elapsedMs = structuredContent.elapsedMs ?? structuredContent.elapsed_ms
+  const layout = parseLayout(structuredContent.layout)
+  const displayOptions = parseDisplayOptions(structuredContent.displayOptions)
+  const protectedNodeIds = parseProtectedNodeIds(structuredContent.protectedNodeIds)
+  return {
+    graph,
+    filters: parseFilters(structuredContent.filters),
+    ...(layout !== undefined ? { layout } : {}),
+    ...(Object.keys(displayOptions).length > 0 ? { displayOptions } : {}),
+    ...(protectedNodeIds !== undefined ? { protectedNodeIds } : {}),
+    nodeDetails: isRecord(structuredContent.nodeDetails) ? structuredContent.nodeDetails : {},
+    prevalence: isRecord(structuredContent.prevalence) ? structuredContent.prevalence : {},
+    truncated: structuredContent.truncated === true,
+    elapsedMs: typeof elapsedMs === 'number' && Number.isFinite(elapsedMs) ? elapsedMs : 0,
+  }
+}
+
+/** Validates the node and summary counts before a host snapshot reaches the inspector. */
+export function isNodeDetails(value: unknown): value is NodeDetails {
+  return (
+    isRecord(value) &&
+    isGraphNode(value.node) &&
+    isRecord(value.neighborCounts) &&
+    isRecord(value.harbors) &&
+    typeof value.harbors.total === 'number' &&
+    typeof value.harbors.matching === 'number' &&
+    typeof value.harbors.plasmidBorne === 'number'
+  )
+}
+
+/**
+ * Checks the breakdown container contract. Rows are rendered through null-safe
+ * formatting helpers, so per-measurement formatting is left to them.
+ */
+export function isPrevalenceBreakdown(value: unknown): value is PrevalenceBreakdown {
+  return isRecord(value) && Array.isArray(value.rows) && typeof value.totalMatching === 'number'
+}
+
+/** Joins text content items from a failed tool result, with a generic fallback message. */
+export function toolErrorMessage(result: unknown): string {
+  if (isRecord(result) && Array.isArray(result.content)) {
+    const text = result.content
+      .map((item) => (isRecord(item) && typeof item.text === 'string' ? item.text : ''))
+      .filter(Boolean)
+      .join('\n')
+    if (text !== '') {
+      return text
+    }
+  }
+  return 'The expand_node tool did not return a valid graph.'
+}

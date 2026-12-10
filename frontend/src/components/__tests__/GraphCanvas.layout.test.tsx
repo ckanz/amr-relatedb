@@ -771,17 +771,90 @@ describe('GraphCanvas backdrop wiring', () => {
     act(() => callback())
   }
 
+  /** Fires the NVL layout-computing callback that starts/stops the layout follow loop. */
+  function layoutComputing(isComputing: boolean): void {
+    const callback = latestWrapperProps().nvlCallbacks?.onLayoutComputing
+    if (typeof callback !== 'function') {
+      throw new Error('onLayoutComputing callback was not wired')
+    }
+
+    act(() => callback(isComputing))
+  }
+
+  /** Fires the NVL layout-step callback, which requests one coalesced repaint. */
+  function layoutStep(): void {
+    const callback = latestWrapperProps().nvlCallbacks?.onLayoutStep
+    if (typeof callback !== 'function') {
+      throw new Error('onLayoutStep callback was not wired')
+    }
+
+    act(() => callback([] as never))
+  }
+
+  /**
+   * Fake rAF whose frames only run when flushed, so "one paint per animation frame"
+   * can be asserted deterministically (the repaint scheduler reads the global rAF).
+   */
+  const rafHandles = new Map<number, () => void>()
+  let rafNextHandle = 0
+  const flushFrame = (): void => {
+    const callbacks = [...rafHandles.values()]
+    rafHandles.clear()
+    for (const callback of callbacks) {
+      callback()
+    }
+  }
+  const pendingFrames = (): number => rafHandles.size
+
+  beforeEach(() => {
+    vi.stubGlobal('requestAnimationFrame', (callback: () => void) => {
+      rafNextHandle += 1
+      rafHandles.set(rafNextHandle, callback)
+      return rafNextHandle
+    })
+    vi.stubGlobal('cancelAnimationFrame', (handle: number) => {
+      rafHandles.delete(handle)
+    })
+    rafHandles.clear()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
   it('repaints the backdrop through the NVL pan and zoom callbacks', () => {
     renderCanvas({ graphState: pinnedGraph() })
     giveCanvasSize(800, 600)
     context.fillText.mockClear()
 
     interact('onPan', { x: 0, y: 0 })
+    flushFrame()
     expect(context.fillText.mock.calls.map(([name]) => name)).toEqual(['p1', 'p2'])
 
     context.fillText.mockClear()
     interact('onZoomAndPan', 1, 0, 0)
+    flushFrame()
     expect(context.fillText).toHaveBeenCalledTimes(2)
+  })
+
+  it('coalesces several repaint triggers within one frame into a single paint', () => {
+    renderCanvas({ graphState: singlePinnedGraph() })
+    giveCanvasSize(800, 600)
+    context.clearRect.mockClear()
+
+    // A wheel notch and a drag in the same frame: the most recent explicit viewport
+    // (the pan) is painted, and only once.
+    interact('onZoomAndPan', 2, 100, 50)
+    interact('onPan', { x: 5, y: 5 })
+    expect(pendingFrames()).toBe(1)
+    flushFrame()
+
+    expect(context.clearRect).toHaveBeenCalledTimes(1)
+    // NVL still reports the previous viewport; the paint used the reported pan.
+    const [, x] = context.fillText.mock.calls[0] as [string, number, number]
+    expect(x).toBeCloseTo((0 - 5) * 1 + 400)
+    expect(pendingFrames()).toBe(0)
   })
 
   it('paints the viewport reported by the callback instead of NVL pending state', () => {
@@ -794,6 +867,7 @@ describe('GraphCanvas backdrop wiring', () => {
     context.fillText.mockClear()
 
     interact('onZoomAndPan', 2, 100, 50)
+    flushFrame()
 
     // The pathogen sits at the origin, so at 2x zoom with panX = 100 it projects to
     // x = (0 - 100) * 2 + 400 = 200.
@@ -809,6 +883,7 @@ describe('GraphCanvas backdrop wiring', () => {
     context.fillText.mockClear()
 
     interact('onPan', { x: 100, y: 50 })
+    flushFrame()
 
     const [, leftX] = context.fillText.mock.calls[0] as [string, number, number]
     expect(leftX).toBeCloseTo(200)
@@ -822,15 +897,110 @@ describe('GraphCanvas backdrop wiring', () => {
 
     // NVL hands out its ref before the controller has a pan; a repaint must not throw.
     expect(() => viewportTransitionDone()).not.toThrow()
+    flushFrame()
     expect(context.fillText).not.toHaveBeenCalled()
 
     nvlMocks.getScale.mockReturnValue(undefined)
     nvlMocks.getPan.mockReturnValue({ x: 0, y: 0 })
     expect(() => viewportTransitionDone()).not.toThrow()
+    flushFrame()
     expect(context.fillText).not.toHaveBeenCalled()
 
     nvlMocks.getScale.mockReturnValue(1)
     viewportTransitionDone()
+    flushFrame()
     expect(context.fillText).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['Fit graph to view', 'Zoom in', 'Zoom out'])(
+    'follows the %s viewport animation frame by frame until it ends',
+    async (buttonName) => {
+      const user = userEvent.setup()
+      renderCanvas({ graphState: pinnedGraph() })
+      giveCanvasSize(800, 600)
+      context.clearRect.mockClear()
+
+      await user.click(screen.getByRole('button', { name: buttonName }))
+
+      // The zoom-transition loop paints once per animation frame while active.
+      flushFrame()
+      expect(context.clearRect).toHaveBeenCalledTimes(1)
+      flushFrame()
+      expect(context.clearRect).toHaveBeenCalledTimes(2)
+      expect(pendingFrames()).toBe(1)
+
+      // The transition ends: the loop stops after one confirming repaint.
+      viewportTransitionDone()
+      flushFrame()
+      expect(context.clearRect).toHaveBeenCalledTimes(3)
+      expect(pendingFrames()).toBe(0)
+      flushFrame()
+      flushFrame()
+      expect(context.clearRect).toHaveBeenCalledTimes(3)
+    },
+  )
+
+  it('stops following a toolbar zoom animation through the timeout fallback', () => {
+    // Fake only the timeout APIs so the manual rAF stub keeps driving frames.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    renderCanvas({ graphState: pinnedGraph() })
+    giveCanvasSize(800, 600)
+    context.clearRect.mockClear()
+
+    // `onZoomTransitionDone` never fires; the fallback timer must end the loop.
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
+    flushFrame()
+    expect(context.clearRect).toHaveBeenCalledTimes(1)
+
+    act(() => vi.advanceTimersByTime(1000))
+    flushFrame()
+    // The fallback stopped the loop after one confirming repaint.
+    expect(context.clearRect).toHaveBeenCalledTimes(2)
+    expect(pendingFrames()).toBe(0)
+    flushFrame()
+    expect(context.clearRect).toHaveBeenCalledTimes(2)
+  })
+
+  it('follows layout computation frame by frame and repaints on layout steps', () => {
+    renderCanvas({ graphState: pinnedGraph() })
+    giveCanvasSize(800, 600)
+    context.clearRect.mockClear()
+
+    layoutComputing(true)
+    flushFrame()
+    expect(context.clearRect).toHaveBeenCalledTimes(1)
+    flushFrame()
+    expect(context.clearRect).toHaveBeenCalledTimes(2)
+    expect(pendingFrames()).toBe(1)
+
+    // A layout step only requests a repaint; it must not start a loop by itself.
+    context.clearRect.mockClear()
+    layoutStep()
+    flushFrame()
+    expect(context.clearRect).toHaveBeenCalledTimes(1)
+    expect(pendingFrames()).toBe(1)
+
+    // The layout settles: one confirming repaint, then painting stops.
+    layoutComputing(false)
+    flushFrame()
+    expect(context.clearRect).toHaveBeenCalledTimes(2)
+    expect(pendingFrames()).toBe(0)
+    flushFrame()
+    expect(context.clearRect).toHaveBeenCalledTimes(2)
+  })
+
+  it('cancels pending repaint frames when the canvas unmounts', () => {
+    const { unmount } = renderCanvas({ graphState: pinnedGraph() })
+    giveCanvasSize(800, 600)
+    context.clearRect.mockClear()
+
+    interact('onPan', { x: 5, y: 5 })
+    expect(pendingFrames()).toBe(1)
+    unmount()
+
+    // The pending frame was disposed with the canvas: flushing it paints nothing.
+    flushFrame()
+    expect(context.clearRect).not.toHaveBeenCalled()
+    expect(pendingFrames()).toBe(0)
   })
 })
