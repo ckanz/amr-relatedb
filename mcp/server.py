@@ -80,6 +80,7 @@ def _graph_result(
     *,
     layout: str | None = None,
     display_options: dict[str, bool] | None = None,
+    protected_node_ids: list[str] | None = None,
 ) -> CallToolResult:
     node_details, prevalence = snapshots.inspector_snapshots(
         connection, result.graph, filters
@@ -98,6 +99,8 @@ def _graph_result(
         structured["layout"] = layout
     if display_options is not None:
         structured["displayOptions"] = display_options
+    if protected_node_ids is not None:
+        structured["protectedNodeIds"] = list(protected_node_ids)
     return _text_result(
         formatting.with_gene_citations(result.markdown, result.graph), structured
     )
@@ -168,13 +171,16 @@ def create_server(
                     "Supply at least one of pathogen, gene, or drugClass. "
                     "Use search_amr_graph to discover valid names and IDs."
                 )
+            resolved: dict[str, str] = {}
             for label, value, argument in (
                 ("Pathogen", pathogen, "pathogen"),
                 ("ResistanceGene", gene, "gene"),
                 ("DrugClass", drugClass, "drugClass"),
             ):
                 if value is not None:
-                    snapshots.require_entity(connection, label, value, argument)
+                    resolved[label] = snapshots.require_entity(
+                        connection, label, value, argument
+                    )
             result = queries.get_resistance_pathway(
                 connection,
                 pathogen=pathogen,
@@ -186,6 +192,12 @@ def create_server(
                 minPrevalence=minPrevalence,
                 includeStrictVariants=includeStrictVariants,
             )
+            # Protect the view's subject so widget layer toggles never hide it.
+            protected_node_ids = [
+                resolved[label]
+                for label in ("Pathogen", "DrugClass")
+                if label in resolved
+            ]
             return _graph_result(
                 connection,
                 result,
@@ -196,12 +208,9 @@ def create_server(
                     "plasmidOnly": plasmidOnly,
                     "limit": limit,
                 },
-                layout=(
-                    "hierarchical"
-                    if pathogen is not None and drugClass is not None
-                    else "forceDirected"
-                ),
+                layout="forceDirected",
                 display_options=_display_options(plasmidOnly),
+                protected_node_ids=protected_node_ids or None,
             )
         except ToolError:
             raise
@@ -251,6 +260,12 @@ def create_server(
                 },
                 layout="forceDirected",
                 display_options=_display_options(plasmidOnly),
+                # The compared pathogens are the view's protected subject.
+                protected_node_ids=[
+                    node["id"]
+                    for node in result.graph["nodes"]
+                    if node["label"] == "Pathogen"
+                ],
             )
         except ToolError:
             raise
@@ -322,7 +337,7 @@ def create_server(
     )
     async def expand_node(
         nodeId: str,
-        limit: PathwayLimit = 25,
+        limit: PathwayLimit | None = None,
         priorityOnly: bool = True,
         minPrevalence: float = 0.25,
         includeStrictVariants: bool = False,

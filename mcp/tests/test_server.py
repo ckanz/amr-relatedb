@@ -143,8 +143,10 @@ async def test_visualize_pathway_returns_citations_and_widget_graph(db_path):
         }
         assert structured["layout"] == "forceDirected"
         assert structured["displayOptions"] == DISPLAY_OPTIONS
+        # Gene-only views have no protected subject, so the hint is omitted.
+        assert "protectedNodeIds" not in structured
 
-        hierarchical = await session.call_tool(
+        combined = await session.call_tool(
             "visualize_resistance_pathway",
             {
                 "pathogen": "klebsiella",
@@ -152,8 +154,12 @@ async def test_visualize_pathway_returns_citations_and_widget_graph(db_path):
                 "plasmidOnly": True,
             },
         )
-        assert hierarchical.structured_content["layout"] == "hierarchical"
-        assert hierarchical.structured_content["displayOptions"] == {
+        assert combined.structured_content["layout"] == "forceDirected"
+        assert combined.structured_content["protectedNodeIds"] == [
+            "path_klebsiella_pneumoniae",
+            "drug_carbapenem",
+        ]
+        assert combined.structured_content["displayOptions"] == {
             **DISPLAY_OPTIONS,
             "plasmidOnly": True,
         }
@@ -185,6 +191,10 @@ async def test_compare_pathogens_returns_widget_graph_and_layout_hints(db_path):
         }
         assert structured["layout"] == "forceDirected"
         assert structured["displayOptions"] == DISPLAY_OPTIONS
+        assert structured["protectedNodeIds"] == [
+            "path_klebsiella_pneumoniae",
+            "path_escherichia_coli",
+        ]
         assert structured["filters"]["includeStrictVariants"] is True
         assert_graph_contract(structured["graph"])
         rel_ids = {rel["id"] for rel in structured["graph"]["rels"]}
@@ -276,6 +286,50 @@ async def test_expand_node_honors_explicit_widget_arguments(db_path):
             "limit": 2,
         }
         assert "https://card.mcmaster.ca/aro/3002312" in text_of(result)
+
+
+@pytest.mark.anyio
+async def test_expand_node_without_limit_returns_all_neighbours(db_path):
+    async with connected_session(db_path) as session:
+        capped = await session.call_tool(
+            "expand_node",
+            {"nodeId": KPC, "limit": 1, "priorityOnly": False, "minPrevalence": 0},
+        )
+        uncapped = await session.call_tool(
+            "expand_node",
+            {
+                "nodeId": KPC,
+                "limit": None,
+                "priorityOnly": False,
+                "minPrevalence": 0,
+            },
+        )
+        omitted = await session.call_tool(
+            "expand_node",
+            {"nodeId": KPC, "priorityOnly": False, "minPrevalence": 0},
+        )
+        assert capped.is_error is False
+        assert uncapped.is_error is False
+        assert omitted.is_error is False
+        assert len(uncapped.structured_content["graph"]["nodes"]) > len(
+            capped.structured_content["graph"]["nodes"]
+        )
+        assert uncapped.structured_content["graph"] == omitted.structured_content["graph"]
+        assert uncapped.structured_content["truncated"] is False
+        assert omitted.structured_content["truncated"] is False
+        assert omitted.structured_content["filters"]["limit"] is None
+        # The widget keeps the current view's protected nodes itself.
+        assert "protectedNodeIds" not in omitted.structured_content
+
+
+@pytest.mark.anyio
+async def test_expand_node_rejects_integer_limits_outside_0_to_100(db_path):
+    async with connected_session(db_path) as session:
+        for limit in (-1, 101):
+            result = await session.call_tool(
+                "expand_node", {"nodeId": KPC, "limit": limit}
+            )
+            assert result.is_error is True
 
 
 @pytest.mark.anyio

@@ -38,9 +38,13 @@ def labeled_node_match(label: str) -> str:
     return f"MATCH (n:{label} {{id: $id}})"
 
 
-def direct_neighborhood_query(label: str) -> str:
-    """Cypher for direct one-hop expansion of a pathogen or resistance gene."""
+def direct_neighborhood_query(label: str, capped: bool = True) -> str:
+    """Cypher for direct one-hop expansion of a pathogen or resistance gene.
+
+    ``capped=False`` omits the ``LIMIT`` clause for the app's uncapped expansion.
+    """
     active = ACTIVE_PREVALENCE.format(rel="r")
+    limit_clause = "LIMIT $limit" if capped else ""
     return f"""
         MATCH (n:{label} {{id: $id}})-[r]-(m)
         WITH n, r, m, {HARBORS_PATHOGEN} AS p
@@ -51,13 +55,17 @@ def direct_neighborhood_query(label: str) -> str:
         ORDER BY CASE WHEN type(r) = 'HARBORS' THEN 1 ELSE 0 END ASC,
                  ({active}) DESC,
                  m.name ASC
-        LIMIT $limit
+        {limit_clause}
     """
 
 
-def gene_hub_neighborhood_query(label: str) -> str:
-    """Cypher for ranked gene-hub expansion of a drug class or mechanism."""
+def gene_hub_neighborhood_query(label: str, capped: bool = True) -> str:
+    """Cypher for ranked gene-hub expansion of a drug class or mechanism.
+
+    ``capped=False`` omits the ``LIMIT`` clause for the app's uncapped expansion.
+    """
     active = ACTIVE_PREVALENCE.format(rel="h")
+    limit_clause = "LIMIT $limit" if capped else ""
     return f"""
         MATCH (n:{label} {{id: $id}})<-[r]-(m:ResistanceGene)<-[h:HARBORS]-(p:Pathogen)
         WHERE ($priorityOnly = false OR p.isPriority = true)
@@ -65,7 +73,7 @@ def gene_hub_neighborhood_query(label: str) -> str:
         WITH n, r, m, count(DISTINCT p) AS pathogenCount,
              max({active}) AS topPrevalence
         ORDER BY pathogenCount DESC, topPrevalence DESC, m.name ASC
-        LIMIT $limit
+        {limit_clause}
         RETURN n, r, m
     """
 

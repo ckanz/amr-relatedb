@@ -338,26 +338,39 @@ def expand_node_neighbors(
     node_id: str,
     label: str,
     filters: Mapping[str, Any] | None = None,
-    limit: int = 25,
+    limit: int | None = 25,
     *,
     priorityOnly: bool | None = None,
     minPrevalence: float | None = None,
     includeStrictVariants: bool | None = None,
 ) -> QueryResult:
-    """Mirror the app's direct vs. gene-hub ranked one-hop neighborhood split."""
+    """Mirror the app's direct vs. gene-hub ranked one-hop neighborhood split.
+
+    ``limit=None`` omits the ``LIMIT`` clause entirely, mirroring the app's
+    uncapped expansion (``maxNodes='max'``); the MCP ``expand_node`` tool uses
+    it as its default. Integer limits keep the non-negative validation, and
+    ``truncated`` then also reflects the row count reaching the limit.
+    """
     if label not in NODE_LABELS:
         raise ValueError(f"Unsupported node label: {label}")
     params = _filters(filters, priorityOnly, minPrevalence, includeStrictVariants)
-    limit = _limit(limit)
-    params.update({"id": node_id, "limit": limit})
+    if limit is None:
+        capped = False
+    else:
+        capped = True
+        limit = _limit(limit)
+        params["limit"] = limit
+    params.update({"id": node_id})
     cypher = (
-        _direct_neighborhood_query(label)
+        _direct_neighborhood_query(label, capped)
         if label in ("Pathogen", "ResistanceGene")
-        else _gene_hub_neighborhood_query(label)
+        else _gene_hub_neighborhood_query(label, capped)
     )
     execution = _execute_readonly(connection, cypher, params)
     graph = to_graph_data(execution.rows)
-    truncated = execution.truncated or (limit > 0 and len(execution.rows) == limit)
+    truncated = execution.truncated or (
+        capped and limit > 0 and len(execution.rows) == limit
+    )
     return QueryResult(
         markdown=_neighborhood_markdown(graph, node_id, label, params, truncated),
         graph=graph,

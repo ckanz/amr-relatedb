@@ -27,14 +27,16 @@ const DISPLAY_OPTION_KEYS = [
 ] as const satisfies ReadonlyArray<keyof GraphDisplayOptions>
 
 /**
- * Validated `structuredContent` of an MCP graph tool result. `layout` and
- * `displayOptions` are optional server hints; absent or malformed values are omitted.
+ * Validated `structuredContent` of an MCP graph tool result. `layout`,
+ * `displayOptions`, and `protectedNodeIds` are optional server hints; absent or
+ * malformed values are omitted.
  */
 export interface WidgetStructuredContent {
   graph: GraphData
   filters: Partial<QueryFilters>
   layout?: LayoutMode
   displayOptions?: Partial<GraphDisplayOptions>
+  protectedNodeIds?: string[]
   nodeDetails: Record<string, unknown>
   prevalence: Record<string, unknown>
   truncated: boolean
@@ -101,6 +103,16 @@ export function parseLayout(value: unknown): LayoutMode | undefined {
 }
 
 /**
+ * Returns an array of node ids that layer toggles must never hide, or `undefined`
+ * when the hint is absent or malformed.
+ */
+export function parseProtectedNodeIds(value: unknown): string[] | undefined {
+  return Array.isArray(value) && value.every((id) => typeof id === 'string')
+    ? (value as string[])
+    : undefined
+}
+
+/**
  * Copies only recognized boolean layer toggles; unknown keys and wrongly typed values
  * are dropped so callers can spread the result over the defaults.
  */
@@ -139,11 +151,13 @@ export function parseToolResult(result: unknown): WidgetStructuredContent | null
   const elapsedMs = structuredContent.elapsedMs ?? structuredContent.elapsed_ms
   const layout = parseLayout(structuredContent.layout)
   const displayOptions = parseDisplayOptions(structuredContent.displayOptions)
+  const protectedNodeIds = parseProtectedNodeIds(structuredContent.protectedNodeIds)
   return {
     graph,
     filters: parseFilters(structuredContent.filters),
     ...(layout !== undefined ? { layout } : {}),
     ...(Object.keys(displayOptions).length > 0 ? { displayOptions } : {}),
+    ...(protectedNodeIds !== undefined ? { protectedNodeIds } : {}),
     nodeDetails: isRecord(structuredContent.nodeDetails) ? structuredContent.nodeDetails : {},
     prevalence: isRecord(structuredContent.prevalence) ? structuredContent.prevalence : {},
     truncated: structuredContent.truncated === true,

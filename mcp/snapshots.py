@@ -38,8 +38,8 @@ def inspector_snapshots(
     return node_details, prevalence
 
 
-def require_entity(connection: Any, label: str, value: str, argument: str) -> None:
-    """Raise ``ToolError`` unless a node matches the supplied name or ID."""
+def require_entity(connection: Any, label: str, value: str, argument: str) -> str:
+    """Raise ``ToolError`` unless a node matches; return the matched node id."""
     result = queries.run_readonly_cypher(
         connection,
         f"MATCH (n:{label}) "
@@ -52,6 +52,7 @@ def require_entity(connection: Any, label: str, value: str, argument: str) -> No
             f"Unknown {argument} {value!r}. Use search_amr_graph to find a valid "
             "name or ID, or change the selector."
         )
+    return result.graph["nodes"][0]["id"]
 
 
 def find_node(connection: Any, node_id: str) -> dict[str, Any]:

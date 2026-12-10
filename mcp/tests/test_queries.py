@@ -196,6 +196,54 @@ def test_expand_default_limit_is_independent_of_browser_tiers(readonly_connectio
         queries.expand_node_neighbors(readonly_connection, KPC, "Unknown")
 
 
+def test_expand_without_limit_omits_the_limit_clause(readonly_connection):
+    capped = queries.expand_node_neighbors(
+        readonly_connection,
+        KPC,
+        "ResistanceGene",
+        priorityOnly=False,
+        minPrevalence=0,
+        includeStrictVariants=True,
+        limit=1,
+    )
+    uncapped = queries.expand_node_neighbors(
+        readonly_connection,
+        KPC,
+        "ResistanceGene",
+        priorityOnly=False,
+        minPrevalence=0,
+        includeStrictVariants=True,
+        limit=None,
+    )
+    assert capped.truncated is True
+    assert uncapped.truncated is False
+    assert len(rel_ids(uncapped)) > len(rel_ids(capped))
+    assert sum(
+        rel["type"] == "CONFERS_RESISTANCE_TO" for rel in uncapped.graph["rels"]
+    ) == 3
+    assert STRICT_ONLY_REL in rel_ids(uncapped)
+
+    # The uncapped option also spans gene-hub expansion for drug classes.
+    hub_capped = queries.expand_node_neighbors(
+        readonly_connection,
+        CARBAPENEM,
+        "DrugClass",
+        priorityOnly=False,
+        minPrevalence=0,
+        limit=1,
+    )
+    hub_uncapped = queries.expand_node_neighbors(
+        readonly_connection,
+        CARBAPENEM,
+        "DrugClass",
+        priorityOnly=False,
+        minPrevalence=0,
+        limit=None,
+    )
+    assert len(hub_uncapped.graph["nodes"]) > len(hub_capped.graph["nodes"])
+    assert hub_uncapped.truncated is False
+
+
 def test_node_details_and_prevalence_breakdown_match_standalone_contract(
     readonly_connection,
 ):
