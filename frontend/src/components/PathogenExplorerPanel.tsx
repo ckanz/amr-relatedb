@@ -3,7 +3,6 @@ import { Banner, OutlinedButton, Skeleton, TextInput, Typography } from '@neo4j-
 import { MagnifyingGlassOutlineIcon } from '@neo4j-ndl/react/icons'
 import { getAtlasHubSummaries, type AtlasHubSummary } from '../db/atlasQueries'
 import { compareIds, compareNames } from '../db/sorting'
-import { MAX_PINNED_PATHOGENS } from '../graph/pathogenAnchors'
 import { useAsyncResource } from '../hooks/useAsyncResource'
 import type { ActiveQuery } from '../queryPresets'
 import type { QueryFilters } from '../types/amr'
@@ -27,9 +26,10 @@ function comparePathogens(a: AtlasHubSummary, b: AtlasHubSummary): number {
 }
 
 /**
- * Pathogen-first entry point: click a bacterium to focus it, or tick "+ Compare" on up to
- * `MAX_PINNED_PATHOGENS` rows to compare them side by side. The selection is derived from the
- * active `pathogens` query, so the canvas and the panel can never disagree.
+ * Pathogen-first entry point: click a bacterium to focus it, or tick "+ Compare" on any
+ * number of cards to compare them side by side — there is no comparison cap. The
+ * selection is derived from the active `pathogens` query, so the canvas and the panel
+ * can never disagree.
  */
 export function PathogenExplorerPanel({
   filters,
@@ -64,7 +64,6 @@ export function PathogenExplorerPanel({
     [activeQuery],
   )
   const selectedIds = useMemo(() => new Set(selection.map((entry) => entry.id)), [selection])
-  const isAtCap = selection.length >= MAX_PINNED_PATHOGENS
 
   const emit = (next: { id: string; name: string }[]) => {
     const query: PathogensQuery = {
@@ -80,7 +79,7 @@ export function PathogenExplorerPanel({
       if (selection.length > 1) {
         emit(selection.filter((entry) => entry.id !== pathogen.id))
       }
-    } else if (!isAtCap) {
+    } else {
       emit([...selection, { id: pathogen.id, name: pathogen.name }])
     }
   }
@@ -93,7 +92,7 @@ export function PathogenExplorerPanel({
             <Typography variant="body-small" className="entity-browser-muted" aria-live="polite">
               {selection.length === 1
                 ? 'Focused on 1 pathogen'
-                : `Comparing ${selection.length} of ${MAX_PINNED_PATHOGENS} pathogens`}
+                : `Comparing ${selection.length} pathogens`}
             </Typography>
             {selection.length > 1 && (
               <OutlinedButton
@@ -140,7 +139,6 @@ export function PathogenExplorerPanel({
       <Typography variant="body-small" className="entity-browser-count" aria-live="polite">
         {visiblePathogens.length} matching{' '}
         {visiblePathogens.length === 1 ? 'pathogen' : 'pathogens'}
-        {isAtCap && ` · ${MAX_PINNED_PATHOGENS}-pathogen comparison limit reached`}
       </Typography>
       {error !== null && !isLoading && (
         <Banner variant="danger" isAlert hasIcon>
@@ -159,8 +157,7 @@ export function PathogenExplorerPanel({
           visiblePathogens.map((pathogen) => {
             const isSelected = selectedIds.has(pathogen.id)
             const isFocused = isSelected && selection.length === 1
-            const compareDisabled =
-              disabled || (!isSelected && isAtCap) || (isSelected && selection.length === 1)
+            const compareDisabled = disabled || (isSelected && selection.length === 1)
             return (
               <li key={pathogen.id} className="pathogen-row">
                 <button
@@ -188,14 +185,7 @@ export function PathogenExplorerPanel({
                     </span>
                   </span>
                 </button>
-                <label
-                  className="pathogen-compare-toggle"
-                  title={
-                    !isSelected && isAtCap
-                      ? `Up to ${MAX_PINNED_PATHOGENS} pathogens can be compared`
-                      : undefined
-                  }
-                >
+                <label className="pathogen-compare-toggle">
                   <input
                     type="checkbox"
                     checked={isSelected}

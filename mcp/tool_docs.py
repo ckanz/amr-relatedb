@@ -34,7 +34,7 @@ PATHWAY_DESCRIPTION = (
     + _FILTER_DOCUMENTATION
 )
 COMPARE_DESCRIPTION = (
-    "Visualize and compare 1 to 6 pathogens (names match case-insensitively, IDs "
+    "Visualize and compare any number of pathogens (names match case-insensitively, IDs "
     "exactly) as a pinned, pathogen-centric graph: each pathogen's top resistance "
     "genes by active prevalence, every HARBORS bridge among the selected pathogens "
     "so shared genes (for example KPC-2 or OXA-48) connect them, and the drug "

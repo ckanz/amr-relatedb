@@ -65,13 +65,12 @@ describe('ExplorerSidebar', () => {
 
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       'Pathogens',
-      'Browse',
       'Pathway',
     ])
     expect(screen.getByRole('tab', { name: 'Pathogens' }).getAttribute('aria-selected')).toBe(
       'true',
     )
-    expect(screen.getByRole('tab', { name: 'Browse' }).getAttribute('aria-selected')).toBe(
+    expect(screen.getByRole('tab', { name: 'Pathway' }).getAttribute('aria-selected')).toBe(
       'false',
     )
     expect(await screen.findByRole('list', { name: 'Pathogens' })).toBeDefined()
@@ -79,8 +78,7 @@ describe('ExplorerSidebar', () => {
       'Pathogen',
       expect.objectContaining({ maxNodes: 100 }),
     )
-    expect(screen.queryByRole('list', { name: 'Browse Pathogen' })).toBeNull()
-    expect(screen.queryByRole('button', { name: /Superbug Hubs/ })).toBeNull()
+    expect(screen.getByText('Quick views')).toBeDefined()
   })
 
   it('focuses a pathogen from the Pathogens tab', async () => {
@@ -97,11 +95,10 @@ describe('ExplorerSidebar', () => {
     })
   })
 
-  it('keeps every preset reachable as Quick views inside Browse', async () => {
+  it('keeps every preset reachable as Quick views inside Pathogens', async () => {
     const user = userEvent.setup()
     renderSidebar()
 
-    await user.click(screen.getByRole('tab', { name: 'Browse' }))
     await user.click(screen.getByText('Quick views'))
 
     for (const [label, description] of PRESETS) {
@@ -114,21 +111,7 @@ describe('ExplorerSidebar', () => {
     expect(
       screen.getByRole('button', { name: /Efflux Pumps/ }).getAttribute('aria-pressed'),
     ).toBe('false')
-    expect(await screen.findByRole('list', { name: 'Browse Pathogen' })).toBeDefined()
-  })
-
-  it('mounts the entity browser when Browse is selected', async () => {
-    const user = userEvent.setup()
-    renderSidebar()
-
-    await user.click(screen.getByRole('tab', { name: 'Browse' }))
-
-    expect(await screen.findByRole('list', { name: 'Browse Pathogen' })).toBeDefined()
-    expect(screen.queryByRole('list', { name: 'Pathogens' })).toBeNull()
-    expect(browseQueryMocks.listBrowseEntities).toHaveBeenCalledWith(
-      'Pathogen',
-      expect.objectContaining({ maxNodes: 100 }),
-    )
+    expect(await screen.findByRole('list', { name: 'Pathogens' })).toBeDefined()
   })
 
   it('mounts the pathway finder when Pathway is selected', async () => {
@@ -148,37 +131,12 @@ describe('ExplorerSidebar', () => {
     const user = userEvent.setup()
     const { props } = renderSidebar()
 
-    await user.click(screen.getByRole('tab', { name: 'Browse' }))
     await user.click(screen.getByText('Quick views'))
     await user.click(screen.getByRole('button', { name: /Carbapenem Resistance/ }))
 
     expect(props.onQueryChange).toHaveBeenCalledExactlyOnceWith({
       type: 'preset',
       presetId: 'carbapenem-resistance',
-    })
-  })
-
-  it('forwards Browse entity selection as a browseHub query', async () => {
-    const user = userEvent.setup()
-    const entity = {
-      id: 'path_klebsiella',
-      name: 'Klebsiella pneumoniae',
-      label: 'Pathogen',
-      geneCount: 12,
-      plasmidBorneCount: 4,
-      isPriority: true,
-    } as const
-    browseQueryMocks.listBrowseEntities.mockResolvedValue([entity])
-    const { props } = renderSidebar()
-    await user.click(screen.getByRole('tab', { name: 'Browse' }))
-
-    await user.click(await screen.findByRole('button', { name: /Klebsiella pneumoniae/ }))
-
-    expect(props.onQueryChange).toHaveBeenCalledExactlyOnceWith({
-      type: 'browseHub',
-      nodeId: entity.id,
-      label: entity.label,
-      name: entity.name,
     })
   })
 
@@ -194,7 +152,7 @@ describe('ExplorerSidebar', () => {
   it('disables every control when disabled', () => {
     renderSidebar({ disabled: true })
 
-    for (const name of ['Pathogens', 'Browse', 'Pathway']) {
+    for (const name of ['Pathogens', 'Pathway']) {
       expect(screen.getByRole('tab', { name }).getAttribute('aria-disabled')).toBe('true')
     }
   })

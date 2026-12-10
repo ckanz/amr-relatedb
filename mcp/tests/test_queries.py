@@ -530,15 +530,19 @@ def test_compare_resolves_exact_id_and_dedupes(readonly_connection):
     assert "Shared Resistance Genes" not in result.markdown
 
 
-def test_compare_rejects_unknown_empty_and_too_many_pathogens(readonly_connection):
+def test_compare_rejects_unknown_and_empty_pathogens(readonly_connection):
     with pytest.raises(ToolError, match="search_amr_graph"):
         queries.compare_pathogens_graph(readonly_connection, [KLEBSIELLA, "Nope"])
-    with pytest.raises(ValueError, match="1 to 6"):
+    with pytest.raises(ValueError, match="at least 1 pathogen"):
         queries.compare_pathogens_graph(readonly_connection, [])
-    with pytest.raises(ValueError, match="At most 6"):
-        queries.compare_pathogens_graph(readonly_connection, [f"p{i}" for i in range(7)])
     with pytest.raises(ValueError, match="non-empty"):
         queries.compare_pathogens_graph(readonly_connection, ["  "])
+    # Any number of pathogens is accepted: a large comparison fails only on unknown
+    # names, never on a count cap.
+    with pytest.raises(ToolError, match="search_amr_graph"):
+        queries.compare_pathogens_graph(
+            readonly_connection, [f"unknown-{i}" for i in range(12)]
+        )
     for bad in (0, 51, True):
         with pytest.raises(ValueError, match="limit_per_pathogen"):
             queries.compare_pathogens_graph(

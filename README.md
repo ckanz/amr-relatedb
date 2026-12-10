@@ -70,7 +70,7 @@ Build the widget bundle once (`cd frontend && npm run build:mcp`) and build the 
 ### Available Tools
 | Tool | Description |
 | :--- | :--- |
-| `compare_pathogens` | Compare 1–6 pathogens side-by-side with pinned anchors and shared plasmid bridges *(renders NVL UI widget)*. |
+| `compare_pathogens` | Compare any number of pathogens side-by-side with pinned anchors and shared plasmid bridges *(renders NVL UI widget)*. |
 | `visualize_resistance_pathway` | Trace genes and mechanisms connecting a pathogen and/or drug class *(renders NVL UI widget)*. |
 | `expand_node` | Expand neighbors around any node ID *(renders NVL UI widget)*. |
 | `search_amr_graph` | Search pathogens, resistance genes, drug classes, and mechanisms by name or ARO accession. |

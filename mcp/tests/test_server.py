@@ -13,8 +13,14 @@ import server
 KPC = "gene_aro3002312"
 WIDGET_URI = "ui://amr-graph-explorer/widget.html"
 DISPLAY_OPTIONS = {
+    "showPathogens": True,
+    "showResistanceGenes": True,
     "showDrugClasses": True,
     "showMechanisms": False,
+    "showHarbors": True,
+    "showPlasmidBorne": True,
+    "showConfersResistance": True,
+    "showUsesMechanism": False,
     "plasmidOnly": False,
     "groupByGeneFamily": False,
 }
@@ -201,11 +207,45 @@ async def test_compare_pathogens_rejects_bad_selectors(db_path):
         )
         assert unknown.is_error is True
         assert "search_amr_graph" in text_of(unknown)
-        for pathogens in ([], [f"p{i}" for i in range(7)], ["  "]):
+        for pathogens in ([], [f"unknown-{i}" for i in range(7)], ["  "]):
             result = await session.call_tool(
                 "compare_pathogens", {"pathogens": pathogens}
             )
             assert result.is_error is True
+
+
+@pytest.mark.anyio
+async def test_compare_pathogens_accepts_any_number_of_selectors(db_path):
+    async with connected_session(db_path) as session:
+        # Eight selectors (names and IDs, all resolving to the three seeded pathogens):
+        # the count itself must never be rejected.
+        result = await session.call_tool(
+            "compare_pathogens",
+            {
+                "pathogens": [
+                    "Klebsiella pneumoniae",
+                    "path_klebsiella_pneumoniae",
+                    "KLEBSIELLA PNEUMONIAE",
+                    "escherichia coli",
+                    "path_escherichia_coli",
+                    "ESCHERICHIA COLI",
+                    "citrobacter freundii",
+                    "path_citrobacter_freundii",
+                ]
+            },
+        )
+        assert result.is_error is False
+        structured = result.structured_content
+        pathogens = [
+            node["id"]
+            for node in structured["graph"]["nodes"]
+            if node["label"] == "Pathogen"
+        ]
+        assert sorted(pathogens) == [
+            "path_citrobacter_freundii",
+            "path_escherichia_coli",
+            "path_klebsiella_pneumoniae",
+        ]
 
 
 @pytest.mark.anyio

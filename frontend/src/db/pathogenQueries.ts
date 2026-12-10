@@ -16,9 +16,6 @@ export const DEFAULT_GENES_PER_PATHOGEN = 20
 /** Fewest genes any pathogen keeps when a comparison splits the tier budget. */
 const MIN_GENES_PER_PATHOGEN = 10
 
-/** Most pathogens a focus or comparison query accepts. */
-const MAX_FOCUS_PATHOGENS = 6
-
 /** Preferred landing pathogen, used whenever it has genes matching the active filters. */
 const PREFERRED_LANDING_PATHOGEN_ID = 'path_klebsiella_pneumoniae'
 
@@ -105,8 +102,9 @@ export async function getDefaultLandingPathogen(
 }
 
 /**
- * Loads a focused or comparative pathogen subgraph for 1..6 pathogens, using four steps so
- * every shape stays simple and bounded:
+ * Loads a focused or comparative pathogen subgraph for one or more pathogens (with no
+ * cap on how many can be compared), using four steps so every shape stays simple and
+ * bounded:
  *
  * 1. `MATCH (p:Pathogen) WHERE p.id IN $pathogenIds` loads every selected pathogen, even
  *    those with zero HARBORS edges matching `filters`.
@@ -127,8 +125,8 @@ export async function getPathogenFocusSubgraph(
   perPathogenGeneLimit?: number,
 ): Promise<GraphQueryResult> {
   const ids = [...new Set(pathogenIds)]
-  if (ids.length < 1 || ids.length > MAX_FOCUS_PATHOGENS) {
-    throw new RangeError(`Select between 1 and ${MAX_FOCUS_PATHOGENS} pathogens`)
+  if (ids.length < 1) {
+    throw new RangeError('Select at least 1 pathogen')
   }
 
   const params = toQueryParams(filters)

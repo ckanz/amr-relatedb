@@ -67,7 +67,6 @@ from wire import (
 
 
 SEARCH_RANKING_POOL = 2000
-MAX_COMPARED_PATHOGENS = 6
 MAX_GENES_PER_PATHOGEN = 50
 
 
@@ -213,7 +212,7 @@ def compare_pathogens_graph(
     minPrevalence: float | None = None,
     includeStrictVariants: bool | None = None,
 ) -> QueryResult:
-    """Compare 1-6 pathogens by their top HARBORS genes and shared bridges.
+    """Compare any number of pathogens by their top HARBORS genes and shared bridges.
 
     Each selector (exact ID, exact case-insensitive name, else best name
     match) resolves to one pathogen that is always kept in the graph. Each
@@ -329,12 +328,7 @@ def _selectors(pathogens: Sequence[str]) -> list[str]:
         selectors.append(value.strip())
     if not selectors:
         raise ValueError(
-            "Supply 1 to 6 pathogens. Use search_amr_graph to find valid names or IDs."
-        )
-    if len(selectors) > MAX_COMPARED_PATHOGENS:
-        raise ValueError(
-            f"At most {MAX_COMPARED_PATHOGENS} pathogens can be compared; "
-            f"received {len(selectors)}."
+            "Supply at least 1 pathogen. Use search_amr_graph to find valid names or IDs."
         )
     return selectors
 

@@ -1,10 +1,8 @@
 import { useCallback, useState } from 'react'
 import { Flex, Tabs, Typography } from '@neo4j-ndl/react'
 import { Squares2X2OutlineIcon } from '@neo4j-ndl/react/icons'
-import type { BrowseEntity } from '../db/browseQueries'
 import type { ActiveQuery } from '../queryPresets'
 import type { QueryFilters } from '../types/amr'
-import EntityBrowserPanel from './EntityBrowserPanel'
 import PathogenExplorerPanel from './PathogenExplorerPanel'
 import PathwayFinderPanel, {
   type PathwaySelection,
@@ -12,7 +10,7 @@ import PathwayFinderPanel, {
 } from './PathwayFinderPanel'
 import PresetList from './sidebar/PresetList'
 
-type SidebarMode = 'pathogens' | 'browse' | 'pathway'
+type SidebarMode = 'pathogens' | 'pathway'
 
 export interface ExplorerSidebarProps {
   filters: QueryFilters
@@ -32,17 +30,6 @@ export function ExplorerSidebar({
   onQueryChange,
 }: ExplorerSidebarProps) {
   const [mode, setMode] = useState<SidebarMode>('pathogens')
-  const handleSelectEntity = useCallback(
-    (entity: BrowseEntity) => {
-      onQueryChange({
-        type: 'browseHub',
-        nodeId: entity.id,
-        label: entity.label,
-        name: entity.name,
-      })
-    },
-    [onQueryChange],
-  )
   const handleTracePathway = useCallback(
     (selection: PathwaySelection) => {
       onQueryChange({ type: 'pathway', ...selection })
@@ -61,7 +48,7 @@ export function ExplorerSidebar({
             </Typography>
           </Flex>
           <Typography variant="body-small" className="sidebar-description">
-            Pick a pathogen, or compare up to six, then follow the connections that matter.
+            Pick a pathogen, compare any number, or start from a quick view.
           </Typography>
           <Tabs<SidebarMode>
             value={mode}
@@ -75,22 +62,11 @@ export function ExplorerSidebar({
             <Tabs.Tab id="pathogens" isDisabled={disabled}>
               Pathogens
             </Tabs.Tab>
-            <Tabs.Tab id="browse" isDisabled={disabled}>
-              Browse
-            </Tabs.Tab>
             <Tabs.Tab id="pathway" isDisabled={disabled}>
               Pathway
             </Tabs.Tab>
           </Tabs>
           <Tabs.TabPanel value={mode} tabId="pathogens" className="sidebar-mode-panel">
-            <PathogenExplorerPanel
-              filters={filters}
-              disabled={disabled}
-              activeQuery={activeQuery}
-              onQueryChange={onQueryChange}
-            />
-          </Tabs.TabPanel>
-          <Tabs.TabPanel value={mode} tabId="browse" className="sidebar-mode-panel">
             <details className="sidebar-quick-views">
               <summary>Quick views</summary>
               <div className="sidebar-quick-views-body">
@@ -101,10 +77,11 @@ export function ExplorerSidebar({
                 />
               </div>
             </details>
-            <EntityBrowserPanel
+            <PathogenExplorerPanel
               filters={filters}
               disabled={disabled}
-              onSelectEntity={handleSelectEntity}
+              activeQuery={activeQuery}
+              onQueryChange={onQueryChange}
             />
           </Tabs.TabPanel>
           <Tabs.TabPanel value={mode} tabId="pathway" className="sidebar-mode-panel">

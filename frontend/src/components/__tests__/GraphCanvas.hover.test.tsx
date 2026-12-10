@@ -27,7 +27,11 @@ vi.mock('@neo4j-nvl/react', async () => {
         useImperativeHandle(
           ref,
           () =>
-            ({ setNodePositions: nvlMocks.setNodePositions }) as unknown as NVL,
+            ({
+              setNodePositions: nvlMocks.setNodePositions,
+              getScale: () => 1,
+              getPan: () => ({ x: 0, y: 0 }),
+            }) as unknown as NVL,
         )
         nvlMocks.wrapper(props)
         return <div data-testid="nvl-wrapper" />
