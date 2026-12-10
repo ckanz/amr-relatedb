@@ -3,11 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { initRelateNode } from '../../test/initRelateNode'
 import type { AmrSeed, GraphData, QueryFilters } from '../../types/amr'
 import { DEFAULT_QUERY_FILTERS } from '../../types/amr'
-import {
-  getHubSubgraph,
-  getResistancePathway,
-  listBrowseEntities,
-} from '../browseQueries'
+import { getHubSubgraph, listBrowseEntities } from '../browseQueries'
 import { getNodeDetails } from '../queries'
 import { configureRelateInit, resetRelateForTests } from '../relateClient'
 import { hydrateDatabase } from '../seedLoader'
@@ -163,52 +159,6 @@ describe('getHubSubgraph', () => {
     expect(nodeIds(result.data).sort()).toEqual([KLEBSIELLA, KPC_GENE].sort())
     expect(relIds(result.data)).toEqual([`${KLEBSIELLA}|HARBORS|${KPC_GENE}`])
     expect(result.truncated).toBe(true)
-    expectUniqueIds(result.data)
-  })
-})
-
-describe('getResistancePathway', () => {
-  it('returns the selected pathway and all attached mechanisms', async () => {
-    const result = await getResistancePathway(KLEBSIELLA, CARBAPENEM, DEFAULT_QUERY_FILTERS)
-
-    expect(result.pathwayFound).toBe(true)
-    expect(result.truncated).toBe(false)
-    expect(nodeIds(result.data).sort()).toEqual(
-      [KLEBSIELLA, KPC_GENE, CARBAPENEM, INACTIVATION].sort(),
-    )
-    expect(relIds(result.data).sort()).toEqual(
-      [
-        `${KLEBSIELLA}|HARBORS|${KPC_GENE}`,
-        `${KPC_GENE}|CONFERS_RESISTANCE_TO|${CARBAPENEM}`,
-        `${KPC_GENE}|USES_MECHANISM|${INACTIVATION}`,
-      ].sort(),
-    )
-    expectUniqueIds(result.data)
-  })
-
-  it('returns only the two endpoints when no pathway exists', async () => {
-    const result = await getResistancePathway(
-      CITROBACTER,
-      CEPHALOSPORIN,
-      filters({ priorityOnly: false }),
-    )
-
-    expect(result).toMatchObject({ pathwayFound: false, truncated: false })
-    expect(nodeIds(result.data).sort()).toEqual([CITROBACTER, CEPHALOSPORIN].sort())
-    expect(result.data.rels).toEqual([])
-  })
-
-  it('honors an explicit pathway limit of 1 and reports truncation', async () => {
-    const result = await getResistancePathway(
-      KLEBSIELLA,
-      CARBAPENEM,
-      filters({ maxNodes: 1000 }),
-      1,
-    )
-
-    expect(result.pathwayFound).toBe(true)
-    expect(result.truncated).toBe(true)
-    expect(relIds(result.data)).toContain(`${KPC_GENE}|USES_MECHANISM|${INACTIVATION}`)
     expectUniqueIds(result.data)
   })
 })

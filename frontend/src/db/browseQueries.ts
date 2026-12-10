@@ -2,14 +2,12 @@ import type { QueryFilters } from '../types/amr'
 import { DEFAULT_QUERY_FILTERS } from '../types/amr'
 import type { AtlasDimension } from './atlasQueries'
 import { getAtlasHubSummaries } from './atlasQueries'
-import { activePrevalenceExpr, fetchHubNodeGraph, harborsWhereClause } from './cypherFragments'
+import { fetchHubNodeGraph } from './cypherFragments'
 import { queryLimits } from './queryLimits'
-import { toQueryParams } from './queryParams'
 import type { GraphQueryResult } from './queries'
 import { expandNodeNeighborhood } from './queries'
-import { runCypher } from './relateClient'
 import { compareIds, compareNames } from './sorting'
-import { mergeGraphData, toGraphData } from './transform'
+import { mergeGraphData } from './transform'
 
 /** Atlas dimensions that can serve as browse-list hubs. */
 export type BrowseDimension = AtlasDimension
@@ -22,15 +20,6 @@ export interface BrowseEntity {
   geneCount: number
   plasmidBorneCount: number
   isPriority: boolean
-}
-
-/** Graph result that distinguishes an empty path from missing endpoint nodes. */
-export interface PathwayQueryResult extends GraphQueryResult {
-  pathwayFound: boolean
-}
-
-type PathwayRow = Record<string, unknown> & {
-  pathwayGeneId: string
 }
 
 /** Lists hubs with matching genes, ranked by gene count then stable name and ID. */
@@ -78,60 +67,5 @@ export async function getHubSubgraph(
     data: mergeGraphData(hub.data, neighborhood.data),
     truncated: neighborhood.truncated,
     elapsedMs: neighborhood.elapsedMs + hub.elapsedMs,
-  }
-}
-
-/**
- * Finds ranked resistance pathways between two endpoints. When none match, returns
- * the endpoints alone with `pathwayFound: false` so the UI can explain the empty path.
- */
-export async function getResistancePathway(
-  pathogenId: string,
-  drugClassId: string,
-  filters: QueryFilters = DEFAULT_QUERY_FILTERS,
-  limit = queryLimits(filters.maxNodes).pathway,
-): Promise<PathwayQueryResult> {
-  const result = await runCypher<PathwayRow>(
-    `
-      MATCH (p:Pathogen {id: $pathogenId})-[h:HARBORS]->(g:ResistanceGene)-[c:CONFERS_RESISTANCE_TO]->(d:DrugClass {id: $drugClassId})
-      WHERE ${harborsWhereClause('h', 'p')}
-      WITH DISTINCT p, h, g, c, d
-      ORDER BY (${activePrevalenceExpr('h')}) DESC,
-               g.name ASC, g.id ASC
-      LIMIT $limit
-      OPTIONAL MATCH (g)-[u:USES_MECHANISM]->(m:Mechanism)
-      RETURN p, h, g, c, d, u, m, g.id AS pathwayGeneId
-    `,
-    {
-      pathogenId,
-      drugClassId,
-      ...toQueryParams(filters),
-      limit,
-    },
-  )
-
-  if (result.rows.length > 0) {
-    const pathwayCount = new Set(result.rows.map((row) => row.pathwayGeneId)).size
-    return {
-      data: toGraphData(result.rows),
-      truncated: pathwayCount === limit,
-      elapsedMs: result.elapsed_ms,
-      pathwayFound: true,
-    }
-  }
-
-  const endpoints = await runCypher<Record<string, unknown>>(
-    `
-      MATCH (p:Pathogen {id: $pathogenId}), (d:DrugClass {id: $drugClassId})
-      RETURN p, d
-    `,
-    { pathogenId, drugClassId },
-  )
-
-  return {
-    data: toGraphData(endpoints.rows),
-    truncated: false,
-    elapsedMs: result.elapsed_ms + endpoints.elapsed_ms,
-    pathwayFound: false,
   }
 }

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AtlasHubSummary } from '../../db/atlasQueries'
 import type { ActiveQuery } from '../../queryPresets'
 import { makeDefaultFilters, renderWithProps } from '../../test/componentTestUtils'
+import type { GraphNode } from '../../types/amr'
 import { PathogenExplorerPanel, type PathogenExplorerPanelProps } from '../PathogenExplorerPanel'
 
 const atlasQueryMocks = vi.hoisted(() => ({
@@ -55,13 +56,44 @@ function focusQuery(...pathogens: AtlasHubSummary[]): ActiveQuery {
   }
 }
 
+function sceneFromQuery(query: ActiveQuery | null): Map<string, GraphNode> {
+  if (query?.type !== 'pathogens') {
+    return new Map()
+  }
+  return new Map(
+    query.pathogenIds.map((id, index) => [
+      id,
+      {
+        id,
+        label: 'Pathogen',
+        properties: { name: query.pathogenNames[index] ?? id },
+      },
+    ]),
+  )
+}
+
+function sceneFromPathogens(...pathogens: AtlasHubSummary[]): Map<string, GraphNode> {
+  return new Map(
+    pathogens.map((pathogen) => [
+      pathogen.id,
+      {
+        id: pathogen.id,
+        label: 'Pathogen',
+        properties: { name: pathogen.name },
+      },
+    ]),
+  )
+}
+
 function makeProps(
   overrides: Partial<PathogenExplorerPanelProps> = {},
 ): PathogenExplorerPanelProps {
+  const activeQuery = overrides.activeQuery ?? { type: 'preset', presetId: 'superbug-hubs' }
   return {
     filters: makeDefaultFilters(),
     disabled: false,
-    activeQuery: { type: 'preset', presetId: 'superbug-hubs' },
+    activeQuery,
+    graphNodes: sceneFromQuery(activeQuery),
     onQueryChange: vi.fn(),
     ...overrides,
   }
@@ -142,6 +174,19 @@ describe('PathogenExplorerPanel', () => {
     expect(screen.getByText('No matching pathogens.')).toBeDefined()
   })
 
+  it('can show only selected pathogens for easy untoggling', async () => {
+    const user = userEvent.setup()
+    renderPanel({ activeQuery: focusQuery(KLEBSIELLA, ECOLI) })
+    await screen.findByText('Klebsiella pneumoniae')
+
+    await user.click(screen.getByRole('checkbox', { name: 'Show selected pathogens only' }))
+
+    expect(screen.getByText('Klebsiella pneumoniae')).toBeDefined()
+    expect(screen.getByText('Escherichia coli')).toBeDefined()
+    expect(screen.queryByText('Pseudomonas aeruginosa')).toBeNull()
+    expect(screen.getByText('2 matching pathogens')).toBeDefined()
+  })
+
   it('focuses a single pathogen on click', async () => {
     const user = userEvent.setup()
     const { props } = renderPanel()
@@ -178,30 +223,18 @@ describe('PathogenExplorerPanel', () => {
     expect(props.onQueryChange).toHaveBeenCalledExactlyOnceWith(focusQuery(ECOLI))
   })
 
-  it('shows the selected tray and removes a pathogen from the comparison', async () => {
+  it('shows only the comparison count and untoggles from the pathogen list', async () => {
     const user = userEvent.setup()
     const { props } = renderPanel({ activeQuery: focusQuery(KLEBSIELLA, ECOLI, PSEUDOMONAS) })
     await screen.findByText('Klebsiella pneumoniae')
 
-    const chips = within(screen.getByRole('list', { name: 'Pathogens in view' }))
-    expect(chips.getAllByRole('listitem')).toHaveLength(3)
     expect(screen.getByText('Comparing 3 pathogens')).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Clear to 1' })).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Pathogens in view' })).toBeNull()
 
-    await user.click(
-      screen.getByRole('button', { name: 'Remove Escherichia coli from comparison' }),
-    )
+    await user.click(screen.getByRole('checkbox', { name: 'Compare Escherichia coli' }))
 
     expect(props.onQueryChange).toHaveBeenCalledExactlyOnceWith(focusQuery(KLEBSIELLA, PSEUDOMONAS))
-  })
-
-  it('clears a comparison back to its first pathogen', async () => {
-    const user = userEvent.setup()
-    const { props } = renderPanel({ activeQuery: focusQuery(ECOLI, KLEBSIELLA) })
-    await screen.findByText('Klebsiella pneumoniae')
-
-    await user.click(screen.getByRole('button', { name: 'Clear to 1' }))
-
-    expect(props.onQueryChange).toHaveBeenCalledExactlyOnceWith(focusQuery(ECOLI))
   })
 
   it('offers neither Clear to 1 nor removal for a single focused pathogen', async () => {
@@ -236,6 +269,49 @@ describe('PathogenExplorerPanel', () => {
     expect(props.onQueryChange).toHaveBeenCalledExactlyOnceWith(focusQuery(...six, EXTRA[3]))
   })
 
+  it('derives ticks from the scene when it clears or a Quick view changes', async () => {
+    const { props, rerender } = renderPanel({
+      activeQuery: { type: 'preset', presetId: 'superbug-hubs' },
+      graphNodes: sceneFromPathogens(KLEBSIELLA, ECOLI),
+    })
+    await screen.findByText('Klebsiella pneumoniae')
+
+    expect(
+      (screen.getByRole('checkbox', { name: 'Compare Klebsiella pneumoniae' }) as HTMLInputElement)
+        .checked,
+    ).toBe(true)
+    expect(
+      (screen.getByRole('checkbox', { name: 'Compare Escherichia coli' }) as HTMLInputElement)
+        .checked,
+    ).toBe(true)
+    expect(screen.getByText('Comparing 2 pathogens')).toBeDefined()
+
+    rerender(<PathogenExplorerPanel {...props} graphNodes={new Map()} />)
+
+    expect(screen.queryByText('Comparing 2 pathogens')).toBeNull()
+    for (const checkbox of screen.getAllByRole('checkbox', { name: /^Compare / })) {
+      expect((checkbox as HTMLInputElement).checked).toBe(false)
+    }
+
+    rerender(
+      <PathogenExplorerPanel
+        {...props}
+        activeQuery={{ type: 'preset', presetId: 'carbapenem-resistance' }}
+        graphNodes={sceneFromPathogens(ECOLI)}
+      />,
+    )
+
+    expect(
+      (screen.getByRole('checkbox', { name: 'Compare Escherichia coli' }) as HTMLInputElement)
+        .checked,
+    ).toBe(true)
+    expect(
+      (screen.getByRole('checkbox', { name: 'Compare Klebsiella pneumoniae' }) as HTMLInputElement)
+        .checked,
+    ).toBe(false)
+    expect(screen.getByText('Focused on 1 pathogen')).toBeDefined()
+  })
+
   it('waits for the database before loading and disables controls until then', async () => {
     const { props, rerender } = renderPanel({
       disabled: true,
@@ -248,16 +324,9 @@ describe('PathogenExplorerPanel', () => {
     expect(
       (screen.getByRole('textbox', { name: 'Filter pathogens' }) as HTMLInputElement).disabled,
     ).toBe(true)
-    expect((screen.getByRole('button', { name: 'Clear to 1' }) as HTMLButtonElement).disabled).toBe(
-      true,
-    )
-    expect(
-      (
-        screen.getByRole('button', {
-          name: 'Remove Escherichia coli from comparison',
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true)
+    for (const control of screen.getAllByRole('checkbox')) {
+      expect((control as HTMLInputElement).disabled).toBe(true)
+    }
 
     rerender(<PathogenExplorerPanel {...props} disabled={false} />)
 

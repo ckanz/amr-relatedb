@@ -11,12 +11,11 @@ interface QueryUiState {
   isQuerying: boolean
   error: string | null
   noResults: boolean
-  pathwayFound: boolean | null
 }
 
 type QueryUiAction =
   | { type: 'start' }
-  | { type: 'success'; elapsedMs: number; noResults: boolean; pathwayFound: boolean | null }
+  | { type: 'success'; elapsedMs: number; noResults: boolean }
   | { type: 'failure'; message: string }
   | { type: 'dismissError' }
   | { type: 'recordElapsed'; elapsedMs: number }
@@ -26,20 +25,18 @@ const INITIAL_QUERY_UI: QueryUiState = {
   isQuerying: false,
   error: null,
   noResults: false,
-  pathwayFound: null,
 }
 
 function queryUiReducer(state: QueryUiState, action: QueryUiAction): QueryUiState {
   switch (action.type) {
     case 'start':
-      return { ...state, isQuerying: true, error: null, noResults: false, pathwayFound: null }
+      return { ...state, isQuerying: true, error: null, noResults: false }
     case 'success':
       return {
         elapsedMs: action.elapsedMs,
         isQuerying: false,
         error: null,
         noResults: action.noResults,
-        pathwayFound: action.pathwayFound,
       }
     case 'failure':
       return { ...state, isQuerying: false, error: action.message, noResults: false }
@@ -58,8 +55,8 @@ interface UseQueryRunnerOptions {
 
 /**
  * Executes the active query and owns its UI status, view, layout, and hub selection.
- * Effect cleanup ignores stale results; pathway and explicit layout choices pin layout
- * so later query transitions do not silently override the user's chosen arrangement.
+ * Effect cleanup ignores stale results; explicit layout choices pin layout so later query
+ * transitions do not silently override the user's chosen arrangement.
  *
  * Until the user picks a query, the first ready render resolves the default landing pathogen
  * and focuses it (instead of the multi-hub preset). `activeQuery` is `null` while that
@@ -71,7 +68,7 @@ export function useQueryRunner({ isReady, filters, graphState }: UseQueryRunnerO
   const [viewMode, setViewMode] = useState<ViewMode>('canvas')
   const [layoutMode, setLayoutMode] = useState<LayoutMode>('forceDirected')
   const [layoutPinned, setLayoutPinned] = useState(false)
-  const { nodes, replace, setSelectedNodeId } = graphState
+  const { replace, setSelectedNodeId } = graphState
   const activeQuery = chosenQuery
 
   useEffect(() => {
@@ -129,10 +126,6 @@ export function useQueryRunner({ isReady, filters, graphState }: UseQueryRunnerO
             type: 'success',
             elapsedMs: result.elapsedMs,
             noResults: result.data.nodes.length === 0,
-            pathwayFound:
-              chosenQuery.type === 'pathway' && 'pathwayFound' in result
-                ? result.pathwayFound
-                : null,
           })
         }
       })
@@ -152,10 +145,7 @@ export function useQueryRunner({ isReady, filters, graphState }: UseQueryRunnerO
 
   const handleQueryChange = useCallback(
     (query: ActiveQuery) => {
-      if (query.type === 'pathway') {
-        setLayoutMode('hierarchical')
-        setLayoutPinned(true)
-      } else if (query.type === 'browseHub' && !layoutPinned) {
+      if (query.type === 'browseHub' && !layoutPinned) {
         setLayoutMode('circular')
       } else if (query.type === 'pathogens' && !layoutPinned) {
         setLayoutMode('forceDirected')
@@ -191,17 +181,6 @@ export function useQueryRunner({ isReady, filters, graphState }: UseQueryRunnerO
     dispatchQueryUi({ type: 'dismissError' })
   }, [])
 
-  const pathwaySummary =
-    queryUi.pathwayFound === true && activeQuery.type === 'pathway'
-      ? {
-          resistanceGenes: Array.from(nodes.values()).filter(
-            (node) => node.label === 'ResistanceGene',
-          ).length,
-          mechanisms: Array.from(nodes.values()).filter((node) => node.label === 'Mechanism')
-            .length,
-        }
-      : null
-
   return {
     activeQuery,
     queryUi,
@@ -213,6 +192,5 @@ export function useQueryRunner({ isReady, filters, graphState }: UseQueryRunnerO
     handleSelectHub,
     recordQueryElapsed,
     dismissQueryError,
-    pathwaySummary,
   }
 }

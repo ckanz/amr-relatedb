@@ -1,10 +1,5 @@
 import { getFullHubSubgraph, type AtlasDimension } from './db/atlasQueries'
-import {
-  getHubSubgraph,
-  getResistancePathway,
-  type BrowseDimension,
-  type PathwayQueryResult,
-} from './db/browseQueries'
+import { getHubSubgraph, type BrowseDimension } from './db/browseQueries'
 import {
   expandNodeNeighborhood,
   getSuperbugHubs,
@@ -37,13 +32,6 @@ export type ActiveQuery =
   | { type: 'hub'; hubId: string; hubName: string; dimension: AtlasDimension }
   | { type: 'browseHub'; nodeId: string; label: BrowseDimension; name: string }
   | { type: 'pathogens'; pathogenIds: string[]; pathogenNames: string[] }
-  | {
-      type: 'pathway'
-      pathogenId: string
-      drugClassId: string
-      pathogenName: string
-      drugClassName: string
-    }
 
 /**
  * Fallback landing view. The app normally lands on a focused pathogen (see
@@ -62,20 +50,11 @@ function hubHandoffLimit(filters: QueryFilters): number {
   return filters.maxNodes === 'max' ? queryLimits(filters.maxNodes).expansion : 100
 }
 
-/** Executes a pathway query while preserving its `pathwayFound` result metadata. */
-export function executeActiveQuery(
-  query: Extract<ActiveQuery, { type: 'pathway' }>,
-  filters: QueryFilters,
-): Promise<PathwayQueryResult>
 /** Dispatches any active query to its corresponding database operation. */
-export function executeActiveQuery(
-  query: ActiveQuery,
-  filters: QueryFilters,
-): Promise<GraphQueryResult | PathwayQueryResult>
 export async function executeActiveQuery(
   query: ActiveQuery,
   filters: QueryFilters,
-): Promise<GraphQueryResult | PathwayQueryResult> {
+): Promise<GraphQueryResult> {
   if (query.type === 'search') {
     return searchSubgraph(query.term, filters)
   }
@@ -97,10 +76,6 @@ export async function executeActiveQuery(
 
   if (query.type === 'pathogens') {
     return getPathogenFocusSubgraph(query.pathogenIds, filters)
-  }
-
-  if (query.type === 'pathway') {
-    return getResistancePathway(query.pathogenId, query.drugClassId, filters)
   }
 
   switch (query.presetId) {
@@ -154,9 +129,5 @@ export function getActiveViewTitle(query: ActiveQuery): string {
     }
     return `Compare: ${query.pathogenNames.length} Pathogens`
   }
-  if (query.type === 'pathway') {
-    return `Pathway: ${query.pathogenName} → ${query.drugClassName}`
-  }
-
   return PRESET_QUERIES.find((preset) => preset.id === query.presetId)?.label ?? 'Graph view'
 }
