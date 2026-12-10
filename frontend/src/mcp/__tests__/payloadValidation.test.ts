@@ -6,6 +6,7 @@ import {
   parseFilters,
   parseGraph,
   parseLayout,
+  parseProtectedNodeIds,
   parseToolResult,
   toolErrorMessage,
 } from '../payloadValidation'
@@ -106,6 +107,20 @@ describe('parseDisplayOptions', () => {
   })
 })
 
+describe('parseProtectedNodeIds', () => {
+  it('accepts string arrays, including an empty one', () => {
+    expect(parseProtectedNodeIds(['p1', 'g1'])).toEqual(['p1', 'g1'])
+    expect(parseProtectedNodeIds([])).toEqual([])
+  })
+
+  it.each([['p1', 1], ['p1', null], [{}], ['p1'], [null], [undefined]])(
+    'drops %j',
+    (value) => {
+      expect(parseProtectedNodeIds(value)).toBeUndefined()
+    },
+  )
+})
+
 describe('parseToolResult', () => {
   it('carries valid layout, displayOptions, and protectedNodeIds hints', () => {
     const parsed = parseToolResult({
@@ -144,6 +159,27 @@ describe('parseToolResult', () => {
     expect(
       parseToolResult({ structuredContent: { graph, protectedNodeIds: [] } })?.protectedNodeIds,
     ).toEqual([])
+  })
+
+  it('carries a valid protectedNodeIds hint', () => {
+    const parsed = parseToolResult({
+      structuredContent: { graph, protectedNodeIds: ['p1', 'g1'] },
+    })
+    expect(parsed?.protectedNodeIds).toEqual(['p1', 'g1'])
+  })
+
+  it('omits missing and malformed protectedNodeIds hints without rejecting the result', () => {
+    const malformed: unknown[] = [
+      { graph },
+      { graph, protectedNodeIds: 'p1' },
+      { graph, protectedNodeIds: ['p1', 7] },
+      { graph, protectedNodeIds: { id: 'p1' } },
+    ]
+    for (const structuredContent of malformed) {
+      const parsed = parseToolResult({ structuredContent })
+      expect(parsed).not.toBeNull()
+      expect(parsed).not.toHaveProperty('protectedNodeIds')
+    }
   })
 
   it('returns defaults for missing optional fields', () => {
