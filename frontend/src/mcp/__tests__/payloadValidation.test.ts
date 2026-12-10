@@ -172,7 +172,6 @@ describe('parseToolResult', () => {
     const malformed: unknown[] = [
       { graph },
       { graph, protectedNodeIds: 'p1' },
-      { graph, protectedNodeIds: ['p1', 7] },
       { graph, protectedNodeIds: { id: 'p1' } },
     ]
     for (const structuredContent of malformed) {

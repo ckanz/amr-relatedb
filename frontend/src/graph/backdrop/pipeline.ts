@@ -63,6 +63,10 @@ export function createBackdropLayers(): BackdropLayer[] {
 /**
  * Paints the ordered layers onto an already-cleared backdrop context. Layers run in
  * registration order, so later layers (names) draw over earlier ones (dots).
+ *
+ * A layer that throws is fatal: the exception propagates to the caller and later
+ * layers are not painted for that frame. Layers are trusted in-repo code, so a
+ * throw surfaces as a visible regression instead of being silently swallowed.
  */
 export function paintBackdropLayers(
   layers: ReadonlyArray<BackdropLayer>,

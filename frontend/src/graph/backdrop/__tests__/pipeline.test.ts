@@ -46,6 +46,26 @@ describe('paintBackdropLayers', () => {
 
     expect(calls).toEqual(['first', 'second', 'third'])
   })
+
+  it('treats a throwing layer as fatal: the error propagates and later layers do not paint', () => {
+    const calls: string[] = []
+    const failing: BackdropLayer = {
+      id: 'failing',
+      paint: () => {
+        calls.push('failing')
+        throw new Error('layer exploded')
+      },
+    }
+    const after: BackdropLayer = {
+      id: 'after',
+      paint: () => {
+        calls.push('after')
+      },
+    }
+
+    expect(() => paintBackdropLayers([failing, after], context())).toThrow('layer exploded')
+    expect(calls).toEqual(['failing'])
+  })
 })
 
 describe('resolveBackdropBackground', () => {

@@ -471,7 +471,7 @@ describe('MCP widget', () => {
     expect(protectedNodeIds()).toEqual([pathogen.id])
 
     // Expansions merge into the current view: protection must survive them.
-    fireEvent.doubleClick(screen.getByRole('button', { name: 'Expand pathogen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Expand neighbors' }))
     await waitFor(() => expect(screen.getByTestId('node-count').textContent).toBe('3'))
     expect(protectedNodeIds()).toEqual([pathogen.id])
 
