@@ -18,6 +18,22 @@ export const DEFAULT_RELATIONSHIP_COLOR = '#90A4AE'
 export const HARBORS_COLOR = '#607D8B'
 /** Highlight color for HARBORS relationships with plasmid prevalence. */
 export const PLASMID_HARBORS_COLOR = '#8E24AA'
+/** Alpha applied to nodes outside the active hover neighborhood. */
+export const HOVER_DIM_OPACITY = 0.5
+
+/**
+ * Converts an NVL hex color to an equivalent translucent color for hover de-emphasis.
+ * NVL's WebGL shader applies this alpha to both the node face and its icon.
+ */
+export function dimNvlColor(color: string): string {
+  const match = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(color)
+  if (match === null) {
+    return color
+  }
+
+  const [, red, green, blue] = match
+  return `rgba(${parseInt(red, 16)}, ${parseInt(green, 16)}, ${parseInt(blue, 16)}, ${HOVER_DIM_OPACITY})`
+}
 
 const PATHOGEN_NODE_SIZE = 38
 const NON_PRIORITY_PATHOGEN_NODE_SIZE = 28
@@ -45,6 +61,8 @@ export interface NvlNodeOptions {
   compact?: boolean
   /** Fixed layout coordinates; when provided the NVL node is emitted as pinned at this position. */
   pinPosition?: { x: number; y: number }
+  /** Reduce the node's alpha when it is outside the active hover neighborhood. */
+  dimmed?: boolean
 }
 
 /** Presentation controls for converting a domain relationship to NVL. */
@@ -88,14 +106,15 @@ export function toHarborsPrevalence(rel: GraphRel): HarborsPrevalence {
  */
 export function toNvlNode(
   node: GraphNode,
-  { selectedNodeId = null, compact = false, pinPosition }: NvlNodeOptions = {},
+  { selectedNodeId = null, compact = false, pinPosition, dimmed = false }: NvlNodeOptions = {},
 ): Node {
   const name = node.properties.name
   const isNonPriorityPathogen = node.label === 'Pathogen' && node.properties.isPriority === false
+  const color = isNonPriorityPathogen ? NON_PRIORITY_PATHOGEN_COLOR : LABEL_COLORS[node.label]
 
   return {
     id: node.id,
-    color: isNonPriorityPathogen ? NON_PRIORITY_PATHOGEN_COLOR : LABEL_COLORS[node.label],
+    color: dimmed ? dimNvlColor(color) : color,
     icon: NODE_ICONS[node.label],
     ...(compact ? {} : { caption: typeof name === 'string' ? name : node.id }),
     size: compact
