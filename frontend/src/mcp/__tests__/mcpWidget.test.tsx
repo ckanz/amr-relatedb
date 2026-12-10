@@ -402,7 +402,9 @@ describe('MCP widget', () => {
       ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
       showMechanisms: true,
     })
-    expect(protectedNodeIds()).toEqual([pathogen.id])
+    // A mixed protectedNodeIds hint is malformed, so it is dropped whole
+    // (the shared #40 validation rule) and no node is protected.
+    expect(protectedNodeIds()).toEqual([])
   })
 
   it('keeps user layout picks and layer toggles across new results', () => {
@@ -471,7 +473,7 @@ describe('MCP widget', () => {
     expect(protectedNodeIds()).toEqual([pathogen.id])
 
     // Expansions merge into the current view: protection must survive them.
-    fireEvent.doubleClick(screen.getByRole('button', { name: 'Expand pathogen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Expand neighbors' }))
     await waitFor(() => expect(screen.getByTestId('node-count').textContent).toBe('3'))
     expect(protectedNodeIds()).toEqual([pathogen.id])
 

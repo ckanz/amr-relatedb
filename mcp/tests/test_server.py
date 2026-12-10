@@ -1,3 +1,465 @@
-{"type":"step_start","timestamp":1796938865611,"sessionID":"ses_d9e18ef33ffedntoZZEnqhZYz4","part":{"id":"prt_261e71bcb001WGBA6B9PTfU4ZL","sessionID":"ses_d9e18ef33ffedntoZZEnqhZYz4","messageID":"msg_261e710e9001imqvn5jR2SjsFe","type":"step-start","snapshot":"5fdf7c4a342ad5f58e3326c8cd5fa4392a43e29f"}}
-{"type":"text","timestamp":1796938908527,"sessionID":"ses_d9e18ef33ffedntoZZEnqhZYz4","part":{"id":"prt_261e76344002OCWWlWz2vLduH0","sessionID":"ses_d9e18ef33ffedntoZZEnqhZYz4","messageID":"msg_261e710e9001imqvn5jR2SjsFe","type":"text","text":"from contextlib import asynccontextmanager\nimport os\nimport subprocess\nimport sys\n\nimport pytest\nfrom mcp import ClientSession\nfrom mcp.client._memory import InMemoryTransport\n\nimport server\n\n\nKPC = \"gene_aro3002312\"\nWIDGET_URI = \"ui://amr-graph-explorer/widget.html\"\nDISPLAY_OPTIONS = {\n    \"showPathogens\": True,\n    \"showResistanceGenes\": True,\n    \"showDrugClasses\": True,\n    \"showMechanisms\": False,\n    \"showHarbors\": True,\n    \"showPlasmidBorne\": True,\n    \"showConfersResistance\": True,\n    \"showUsesMechanism\": False,\n    \"plasmidOnly\": False,\n    \"groupByGeneFamily\": False,\n}\n\n\n@pytest.fixture\ndef anyio_backend():\n    return \"asyncio\"\n\n\n@asynccontextmanager\nasync def connected_session(db_path):\n    mcp_server = server.create_server(db_path=db_path)\n    async with InMemoryTransport(mcp_server) as (read_stream, write_stream):\n        async with ClientSession(read_stream, write_stream) as session:\n            await session.initialize()\n            yield session\n\n\ndef text_of(result):\n    return \"\\n\".join(\n        item.text for item in result.content if getattr(item, \"type\", None) == \"text\"\n    )\n\n\ndef assert_graph_contract(graph):\n    assert set(graph) == {\"nodes\", \"rels\"}\n    assert graph[\"nodes\"]\n    node_ids = set()\n    for node in graph[\"nodes\"]:\n        assert isinstance(node[\"id\"], str)\n        assert node[\"label\"] in {\n            \"Pathogen\",\n            \"ResistanceGene\",\n            \"DrugClass\",\n            \"Mechanism\",\n        }\n        assert isinstance(node[\"properties\"], dict)\n        node_ids.add(node[\"id\"])\n    for rel in graph[\"rels\"]:\n        assert isinstance(rel[\"id\"], str)\n        assert isinstance(rel[\"type\"], str)\n        assert rel[\"from\"] in node_ids\n        assert rel[\"to\"] in node_ids\n        assert isinstance(rel[\"properties\"], dict)\n\n\n@pytest.mark.anyio\nasync def test_tool_list_metadata_and_widget_resource(db_path):\n    async with connected_session(db_path) as session:\n        tools = {tool.name: tool for tool in (await session.list_tools()).tools}\n        assert set(tools) == {\n            \"visualize_resistance_pathway\",\n            \"compare_pathogens\",\n            \"search_amr_graph\",\n            \"query_amr_cypher\",\n            \"expand_node\",\n        }\n        pathway_meta = tools[\"visualize_resistance_pathway\"].model_dump(\n            by_alias=True\n        )[\"_meta\"]\n        assert pathway_meta[\"ui\"][\"resourceUri\"] == WIDGET_URI\n        expand_meta = tools[\"expand_node\"].model_dump(by_alias=True)[\"_meta\"]\n        assert expand_meta[\"ui\"][\"visibility\"] == [\"app\"]\n        assert \"_meta\" not in tools[\"search_amr_graph\"].model_dump(\n            by_alias=True, exclude_none=True\n        )\n        compare_meta = tools[\"compare_pathogens\"].model_dump(by_alias=True)[\"_meta\"]\n        assert compare_meta[\"ui\"][\"resourceUri\"] == WIDGET_URI\n        for name in (\n            \"visualize_resistance_pathway\",\n            \"compare_pathogens\",\n            \"search_amr_graph\",\n            \"query_amr_cypher\",\n        ):\n            description = tools[name].description\n            assert \"priorityOnly=true\" in description\n            assert \"minPrevalence=0.25\" in description\n            assert \"includeStrictVariants=false\" in description\n            assert \"Null prevalence\" in description\n            assert \"ARO\" in description\n\n        resources = await session.list_resources()\n        resource = next(item for item in resources.resources if str(item.uri) == WIDGET_URI)\n        assert resource.mime_type == \"text/html;profile=mcp-app\"\n        contents = await session.read_resource(WIDGET_URI)\n        assert contents.contents[0].mime_type == \"text/html;profile=mcp-app\"\n        assert '<div id=\"root\"></div>' in contents.contents[0].text\n\n\n@pytest.mark.anyio\nasync def test_visualize_pathway_returns_citations_and_widget_graph(db_path):\n    async with connected_session(db_path) as session:\n        result = await session.call_tool(\n            \"visualize_resistance_pathway\", {\"gene\": \"KPC-2\"}\n        )\n        assert result.is_error is False\n        assert \"https://card.mcmaster.ca/aro/3002312\" in text_of(result)\n        assert \"perfectPct\" in text_of(result)\n        assert \"strictVariantPct\" in text_of(result)\n        structured = result.structured_content\n        assert set(structured) >= {\n            \"graph\",\n            \"nodeDetails\",\n            \"prevalence\",\n            \"filters\",\n            \"truncated\",\n        }\n        assert_graph_contract(structured[\"graph\"])\n        assert structured[\"nodeDetails\"][KPC][\"node\"][\"id\"] == KPC\n        assert structured[\"nodeDetails\"][KPC][\"harbors\"][\"total\"] > 0\n        assert structured[\"prevalence\"][KPC][\"totalMatching\"] > 0\n        assert structured[\"prevalence\"][KPC][\"rows\"][0][\"perfectPct\"] == 11.5\n        assert structured[\"filters\"] == {\n            \"priorityOnly\": True,\n            \"minPrevalence\": 0.25,\n            \"includeStrictVariants\": False,\n            \"plasmidOnly\": False,\n            \"limit\": 40,\n        }\n        assert structured[\"layout\"] == \"forceDirected\"\n        assert structured[\"displayOptions\"] == DISPLAY_OPTIONS\n        # Gene-only views have no protected subject, so the hint is omitted.\n        assert \"protectedNodeIds\" not in structured\n\n        combined = await session.call_tool(\n            \"visualize_resistance_pathway\",\n            {\n                \"pathogen\": \"klebsiella\",\n                \"drugClass\": \"carbapenem\",\n                \"plasmidOnly\": True,\n            },\n        )\n        assert combined.structured_content[\"layout\"] == \"forceDirected\"\n        assert combined.structured_content[\"protectedNodeIds\"] == [\n            \"path_klebsiella_pneumoniae\",\n            \"drug_carbapenem\",\n        ]\n        assert combined.structured_content[\"displayOptions\"] == {\n            **DISPLAY_OPTIONS,\n            \"plasmidOnly\": True,\n        }\n\n\n@pytest.mark.anyio\nasync def test_compare_pathogens_returns_widget_graph_and_layout_hints(db_path):\n    async with connected_session(db_path) as session:\n        result = await session.call_tool(\n            \"compare_pathogens\",\n            {\n                \"pathogens\": [\"Klebsiella pneumoniae\", \"escherichia coli\"],\n                \"includeStrictVariants\": True,\n                \"minPrevalence\": 0,\n            },\n        )\n        assert result.is_error is False\n        assert \"Shared Resistance Genes\" in text_of(result)\n        assert \"https://card.mcmaster.ca/aro/3002312\" in text_of(result)\n        structured = result.structured_content\n        assert set(structured) >= {\n            \"graph\",\n            \"nodeDetails\",\n            \"prevalence\",\n            \"filters\",\n            \"truncated\",\n            \"layout\",\n            \"displayOptions\",\n        }\n        assert structured[\"layout\"] == \"forceDirected\"\n        assert structured[\"displayOptions\"] == DISPLAY_OPTIONS\n        assert structured[\"protectedNodeIds\"] == [\n            \"path_klebsiella_pneumoniae\",\n            \"path_escherichia_coli\",\n        ]\n        assert structured[\"filters\"][\"includeStrictVariants\"] is True\n        assert_graph_contract(structured[\"graph\"])\n        rel_ids = {rel[\"id\"] for rel in structured[\"graph\"][\"rels\"]}\n        assert f\"path_klebsiella_pneumoniae|HARBORS|{KPC}\" in rel_ids\n        assert f\"path_escherichia_coli|HARBORS|{KPC}\" in rel_ids\n        assert structured[\"nodeDetails\"][\"path_escherichia_coli\"][\"node\"][\"id\"]\n\n        single = await session.call_tool(\n            \"compare_pathogens\", {\"pathogens\": [\"klebsiella\"], \"plasmidOnly\": True}\n        )\n        assert single.structured_content[\"displayOptions\"][\"plasmidOnly\"] is True\n        assert single.structured_content[\"layout\"] == \"forceDirected\"\n        assert single.structured_content[\"protectedNodeIds\"] == [\n            \"path_klebsiella_pneumoniae\"\n        ]\n\n\n@pytest.mark.anyio\nasync def test_compare_pathogens_rejects_bad_selectors(db_path):\n    async with connected_session(db_path) as session:\n        unknown = await session.call_tool(\n            \"compare_pathogens\", {\"pathogens\": [\"klebsiella\", \"not-a-pathogen\"]}\n        )\n        assert unknown.is_error is True\n        assert \"search_amr_graph\" in text_of(unknown)\n        for pathogens in ([], [f\"unknown-{i}\" for i in range(7)], [\"  \"]):\n            result = await session.call_tool(\n                \"compare_pathogens\", {\"pathogens\": pathogens}\n            )\n            assert result.is_error is True\n\n\n@pytest.mark.anyio\nasync def test_compare_pathogens_accepts_any_number_of_selectors(db_path):\n    async with connected_session(db_path) as session:\n        # Eight selectors (names and IDs, all resolving to the three seeded pathogens):\n        # the count itself must never be rejected.\n        result = await session.call_tool(\n            \"compare_pathogens\",\n            {\n                \"pathogens\": [\n                    \"Klebsiella pneumoniae\",\n                    \"path_klebsiella_pneumoniae\",\n                    \"KLEBSIELLA PNEUMONIAE\",\n                    \"escherichia coli\",\n                    \"path_escherichia_coli\",\n                    \"ESCHERICHIA COLI\",\n                    \"citrobacter freundii\",\n                    \"path_citrobacter_freundii\",\n                ]\n            },\n        )\n        assert result.is_error is False\n        structured = result.structured_content\n        pathogens = [\n            node[\"id\"]\n            for node in structured[\"graph\"][\"nodes\"]\n            if node[\"label\"] == \"Pathogen\"\n        ]\n        assert sorted(pathogens) == [\n            \"path_citrobacter_freundii\",\n            \"path_escherichia_coli\",\n            \"path_klebsiella_pneumoniae\",\n        ]\n\n\n@pytest.mark.anyio\nasync def test_expand_node_honors_explicit_widget_arguments(db_path):\n    async with connected_session(db_path) as session:\n        result = await session.call_tool(\n            \"expand_node\",\n            {\n                \"nodeId\": KPC,\n                \"limit\": 2,\n                \"priorityOnly\": False,\n                \"minPrevalence\": 0,\n                \"includeStrictVariants\": True,\n            },\n        )\n        assert result.is_error is False\n        structured = result.structured_content\n        assert_graph_contract(structured[\"graph\"])\n        assert KPC in {node[\"id\"] for node in structured[\"graph\"][\"nodes\"]}\n        assert len(structured[\"graph\"][\"nodes\"]) > 1\n        assert structured[\"nodeDetails\"][KPC][\"node\"][\"id\"] == KPC\n        assert structured[\"nodeDetails\"][KPC][\"harbors\"][\"matching\"] > 0\n        assert structured[\"prevalence\"][KPC][\"totalMatching\"] > 0\n        assert structured[\"filters\"] == {\n            \"priorityOnly\": False,\n            \"minPrevalence\": 0,\n            \"includeStrictVariants\": True,\n            \"limit\": 2,\n        }\n        assert \"https://card.mcmaster.ca/aro/3002312\" in text_of(result)\n\n\n@pytest.mark.anyio\nasync def test_expand_node_without_limit_returns_all_neighbours(db_path):\n    async with connected_session(db_path) as session:\n        capped = await session.call_tool(\n            \"expand_node\",\n            {\"nodeId\": KPC, \"limit\": 1, \"priorityOnly\": False, \"minPrevalence\": 0},\n        )\n        uncapped = await session.call_tool(\n            \"expand_node\",\n            {\n                \"nodeId\": KPC,\n                \"limit\": None,\n                \"priorityOnly\": False,\n                \"minPrevalence\": 0,\n            },\n        )\n        omitted = await session.call_tool(\n            \"expand_node\",\n            {\"nodeId\": KPC, \"priorityOnly\": False, \"minPrevalence\": 0},\n        )\n        assert capped.is_error is False\n        assert uncapped.is_error is False\n        assert omitted.is_error is False\n        assert len(uncapped.structured_content[\"graph\"][\"nodes\"]) > len(\n            capped.structured_content[\"graph\"][\"nodes\"]\n        )\n        assert uncapped.structured_content[\"graph\"] == omitted.structured_content[\"graph\"]\n        assert uncapped.structured_content[\"truncated\"] is False\n        assert omitted.structured_content[\"truncated\"] is False\n        assert omitted.structured_content[\"filters\"][\"limit\"] is None\n        # The widget keeps the current view's protected nodes itself.\n        assert \"protectedNodeIds\" not in omitted.structured_content\n\n\n@pytest.mark.anyio\nasync def test_expand_node_rejects_integer_limits_outside_0_to_100(db_path):\n    async with connected_session(db_path) as session:\n        for limit in (-1, 101):\n            result = await session.call_tool(\n                \"expand_node\", {\"nodeId\": KPC, \"limit\": limit}\n            )\n            assert result.is_error is True\n\n\n@pytest.mark.anyio\nasync def test_expand_empty_neighborhood_retains_hub_and_inspector(db_path):\n    async with connected_session(db_path) as session:\n        result = await session.call_tool(\n            \"expand_node\", {\"nodeId\": \"path_escherichia_coli\"}\n        )\n        assert result.is_error is False\n        structured = result.structured_content\n        assert [node[\"id\"] for node in structured[\"graph\"][\"nodes\"]] == [\n            \"path_escherichia_coli\"\n        ]\n        assert structured[\"graph\"][\"rels\"] == []\n        details = structured[\"nodeDetails\"][\"path_escherichia_coli\"]\n        assert details[\"node\"][\"id\"] == \"path_escherichia_coli\"\n        assert details[\"harbors\"][\"total\"] > 0\n        assert details[\"harbors\"][\"matching\"] == 0\n        assert structured[\"prevalence\"][\"path_escherichia_coli\"] == {\n            \"rows\": [],\n            \"totalMatching\": 0,\n        }\n\n\n@pytest.mark.anyio\nasync def test_search_is_markdown_only_with_entity_fields(db_path):\n    async with connected_session(db_path) as session:\n        result = await session.call_tool(\"search_amr_graph\", {\"term\": \"KPC\"})\n        assert result.is_error is False\n        assert result.structured_content is None\n        markdown = text_of(result)\n        assert \"| Type | Name | ID | Priority pathogen |\" in markdown\n        assert \"ResistanceGene\" in markdown\n        assert KPC in markdown\n        assert \"https://card.mcmaster.ca/aro/3002312\" in markdown\n\n        pathogen = await session.call_tool(\n            \"search_amr_graph\", {\"term\": \"Klebsiella\"}\n        )\n        assert \"Pathogen\" in text_of(pathogen)\n        assert \"True\" in text_of(pathogen)\n\n\n@pytest.mark.anyio\nasync def test_cypher_graph_and_scalar_result_contracts(db_path):\n    async with connected_session(db_path) as session:\n        graph_result = await session.call_tool(\n            \"query_amr_cypher\",\n            {\n                \"cypher\": \"MATCH (p:Pathogen)-[r:HARBORS]->\"\n                \"(g:ResistanceGene {id: $gene}) RETURN p, r, g LIMIT 1\",\n                \"params\": {\"gene\": KPC},\n            },\n        )\n        assert graph_result.is_error is False\n        assert_graph_contract(graph_result.structured_content[\"graph\"])\n        assert graph_result.structured_content[\"filters\"] == {}\n        assert \"truncated\" in graph_result.structured_content\n        assert \"nodeDetails\" not in graph_result.structured_content\n        assert \"prevalence\" not in graph_result.structured_content\n\n        scalar = await session.call_tool(\n            \"query_amr_cypher\", {\"cypher\": \"RETURN 1 AS value\"}\n        )\n        assert scalar.is_error is False\n        assert \"graph\" not in scalar.structured_content\n        assert scalar.structured_content[\"filters\"] == {}\n\n\n@pytest.mark.anyio\nasync def test_invalid_calls_and_unknown_entities_are_error_results(db_path):\n    async with connected_session(db_path) as session:\n        write = await session.call_tool(\n            \"query_amr_cypher\", {\"cypher\": \"CREATE (n:Pathogen {id: 'x'})\"}\n        )\n        assert write.is_error is True\n        assert \"read-only\" in text_of(write).lower()\n        assert \"CREATE\" in text_of(write)\n\n        invalid = await session.call_tool(\n            \"query_amr_cypher\", {\"cypher\": \"MATCH (\"}\n        )\n        assert invalid.is_error is True\n        assert \"Cypher\" in text_of(invalid)\n\n        unknown_tool = await session.call_tool(\"not_a_tool\", {})\n        assert unknown_tool.is_error is True\n        assert \"not_a_tool\" in text_of(unknown_tool)\n\n        unknown_entity = await session.call_tool(\n            \"visualize_resistance_pathway\", {\"gene\": \"not-a-real-gene\"}\n        )\n        assert unknown_entity.is_error is True\n        assert \"Unknown gene\" in text_of(unknown_entity)\n        assert \"search_amr_graph\" in text_of(unknown_entity)\n\n        missing_node = await session.call_tool(\n            \"expand_node\", {\"nodeId\": \"not-a-real-node\"}\n        )\n        assert missing_node.is_error is True\n        assert \"Node not found\" in text_of(missing_node)\n\n        missing_selector = await session.call_tool(\n            \"visualize_resistance_pathway\", {}\n        )\n        assert missing_selector.is_error is True\n        assert \"at least one\" in text_of(missing_selector)\n\n\ndef test_missing_database_subprocess_fails_with_setup_command(tmp_path):\n    missing = tmp_path / \"missing.rl\"\n    environment = os.environ.copy()\n    environment[\"AMR_DB_PATH\"] = str(missing)\n    completed = subprocess.run(\n        [sys.executable, str(server.REPOSITORY_ROOT / \"mcp\" / \"server.py\")],\n        cwd=server.REPOSITORY_ROOT,\n        env=environment,\n        capture_output=True,\n        text=True,\n        timeout=20,\n        check=False,\n    )\n    assert completed.returncode != 0\n    assert str(missing) in completed.stderr\n    assert \"etl/build_relate_db.py\" in completed.stderr\n\n\ndef test_missing_widget_names_build_command(db_path, tmp_path):\n    missing = tmp_path / \"missing-widget.html\"\n    with pytest.raises(server.StartupError) as error:\n        server.create_server(db_path=db_path, widget_path=missing)\n    assert str(missing) in str(error.value)\n    assert \"cd frontend && npm run build:mcp\" in str(error.value)","time":{"start":1796938883908,"end":1796938908527}}}
-{"type":"step_finish","timestamp":1796938908535,"sessionID":"ses_d9e18ef33ffedntoZZEnqhZYz4","part":{"id":"prt_261e7c377001ySKCmDXxMR58Fk","sessionID":"ses_d9e18ef33ffedntoZZEnqhZYz4","messageID":"msg_261e710e9001imqvn5jR2SjsFe","type":"step-finish","reason":"stop","snapshot":"5fdf7c4a342ad5f58e3326c8cd5fa4392a43e29f","cost":0.045338119999999996,"tokens":{"input":11731,"output":4033,"reasoning":2045,"cache":{"read":8352,"write":0}}}}
+from contextlib import asynccontextmanager
+import os
+import subprocess
+import sys
+
+import pytest
+from mcp import ClientSession
+from mcp.client._memory import InMemoryTransport
+
+import server
+
+
+KPC = "gene_aro3002312"
+WIDGET_URI = "ui://amr-graph-explorer/widget.html"
+DISPLAY_OPTIONS = {
+    "showPathogens": True,
+    "showResistanceGenes": True,
+    "showDrugClasses": True,
+    "showMechanisms": False,
+    "showHarbors": True,
+    "showPlasmidBorne": True,
+    "showConfersResistance": True,
+    "showUsesMechanism": False,
+    "plasmidOnly": False,
+    "groupByGeneFamily": False,
+}
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+@asynccontextmanager
+async def connected_session(db_path):
+    mcp_server = server.create_server(db_path=db_path)
+    async with InMemoryTransport(mcp_server) as (read_stream, write_stream):
+        async with ClientSession(read_stream, write_stream) as session:
+            await session.initialize()
+            yield session
+
+
+def text_of(result):
+    return "\n".join(
+        item.text for item in result.content if getattr(item, "type", None) == "text"
+    )
+
+
+def assert_graph_contract(graph):
+    assert set(graph) == {"nodes", "rels"}
+    assert graph["nodes"]
+    node_ids = set()
+    for node in graph["nodes"]:
+        assert isinstance(node["id"], str)
+        assert node["label"] in {
+            "Pathogen",
+            "ResistanceGene",
+            "DrugClass",
+            "Mechanism",
+        }
+        assert isinstance(node["properties"], dict)
+        node_ids.add(node["id"])
+    for rel in graph["rels"]:
+        assert isinstance(rel["id"], str)
+        assert isinstance(rel["type"], str)
+        assert rel["from"] in node_ids
+        assert rel["to"] in node_ids
+        assert isinstance(rel["properties"], dict)
+
+
+@pytest.mark.anyio
+async def test_tool_list_metadata_and_widget_resource(db_path):
+    async with connected_session(db_path) as session:
+        tools = {tool.name: tool for tool in (await session.list_tools()).tools}
+        assert set(tools) == {
+            "visualize_resistance_pathway",
+            "compare_pathogens",
+            "search_amr_graph",
+            "query_amr_cypher",
+            "expand_node",
+        }
+        pathway_meta = tools["visualize_resistance_pathway"].model_dump(
+            by_alias=True
+        )["_meta"]
+        assert pathway_meta["ui"]["resourceUri"] == WIDGET_URI
+        expand_meta = tools["expand_node"].model_dump(by_alias=True)["_meta"]
+        assert expand_meta["ui"]["visibility"] == ["app"]
+        assert "_meta" not in tools["search_amr_graph"].model_dump(
+            by_alias=True, exclude_none=True
+        )
+        compare_meta = tools["compare_pathogens"].model_dump(by_alias=True)["_meta"]
+        assert compare_meta["ui"]["resourceUri"] == WIDGET_URI
+        for name in (
+            "visualize_resistance_pathway",
+            "compare_pathogens",
+            "search_amr_graph",
+            "query_amr_cypher",
+        ):
+            description = tools[name].description
+            assert "priorityOnly=true" in description
+            assert "minPrevalence=0.25" in description
+            assert "includeStrictVariants=false" in description
+            assert "Null prevalence" in description
+            assert "ARO" in description
+
+        resources = await session.list_resources()
+        resource = next(item for item in resources.resources if str(item.uri) == WIDGET_URI)
+        assert resource.mime_type == "text/html;profile=mcp-app"
+        contents = await session.read_resource(WIDGET_URI)
+        assert contents.contents[0].mime_type == "text/html;profile=mcp-app"
+        assert '<div id="root"></div>' in contents.contents[0].text
+
+
+@pytest.mark.anyio
+async def test_visualize_pathway_returns_citations_and_widget_graph(db_path):
+    async with connected_session(db_path) as session:
+        result = await session.call_tool(
+            "visualize_resistance_pathway", {"gene": "KPC-2"}
+        )
+        assert result.is_error is False
+        assert "https://card.mcmaster.ca/aro/3002312" in text_of(result)
+        assert "perfectPct" in text_of(result)
+        assert "strictVariantPct" in text_of(result)
+        structured = result.structured_content
+        assert set(structured) >= {
+            "graph",
+            "nodeDetails",
+            "prevalence",
+            "filters",
+            "truncated",
+        }
+        assert_graph_contract(structured["graph"])
+        assert structured["nodeDetails"][KPC]["node"]["id"] == KPC
+        assert structured["nodeDetails"][KPC]["harbors"]["total"] > 0
+        assert structured["prevalence"][KPC]["totalMatching"] > 0
+        assert structured["prevalence"][KPC]["rows"][0]["perfectPct"] == 11.5
+        assert structured["filters"] == {
+            "priorityOnly": True,
+            "minPrevalence": 0.25,
+            "includeStrictVariants": False,
+            "plasmidOnly": False,
+            "limit": 40,
+        }
+        assert structured["layout"] == "forceDirected"
+        assert structured["displayOptions"] == DISPLAY_OPTIONS
+        # Gene-only views have no protected subject, so the hint is omitted.
+        assert "protectedNodeIds" not in structured
+
+        combined = await session.call_tool(
+            "visualize_resistance_pathway",
+            {
+                "pathogen": "klebsiella",
+                "drugClass": "carbapenem",
+                "plasmidOnly": True,
+            },
+        )
+        assert combined.structured_content["layout"] == "forceDirected"
+        assert combined.structured_content["protectedNodeIds"] == [
+            "path_klebsiella_pneumoniae",
+            "drug_carbapenem",
+        ]
+        assert combined.structured_content["displayOptions"] == {
+            **DISPLAY_OPTIONS,
+            "plasmidOnly": True,
+        }
+
+
+@pytest.mark.anyio
+async def test_compare_pathogens_returns_widget_graph_and_layout_hints(db_path):
+    async with connected_session(db_path) as session:
+        result = await session.call_tool(
+            "compare_pathogens",
+            {
+                "pathogens": ["Klebsiella pneumoniae", "escherichia coli"],
+                "includeStrictVariants": True,
+                "minPrevalence": 0,
+            },
+        )
+        assert result.is_error is False
+        assert "Shared Resistance Genes" in text_of(result)
+        assert "https://card.mcmaster.ca/aro/3002312" in text_of(result)
+        structured = result.structured_content
+        assert set(structured) >= {
+            "graph",
+            "nodeDetails",
+            "prevalence",
+            "filters",
+            "truncated",
+            "layout",
+            "displayOptions",
+        }
+        assert structured["layout"] == "forceDirected"
+        assert structured["displayOptions"] == DISPLAY_OPTIONS
+        assert structured["protectedNodeIds"] == [
+            "path_klebsiella_pneumoniae",
+            "path_escherichia_coli",
+        ]
+        assert structured["filters"]["includeStrictVariants"] is True
+        assert_graph_contract(structured["graph"])
+        rel_ids = {rel["id"] for rel in structured["graph"]["rels"]}
+        assert f"path_klebsiella_pneumoniae|HARBORS|{KPC}" in rel_ids
+        assert f"path_escherichia_coli|HARBORS|{KPC}" in rel_ids
+        assert structured["nodeDetails"]["path_escherichia_coli"]["node"]["id"]
+
+        single = await session.call_tool(
+            "compare_pathogens", {"pathogens": ["klebsiella"], "plasmidOnly": True}
+        )
+        assert single.structured_content["displayOptions"]["plasmidOnly"] is True
+        assert single.structured_content["layout"] == "forceDirected"
+
+
+@pytest.mark.anyio
+async def test_compare_pathogens_rejects_bad_selectors(db_path):
+    async with connected_session(db_path) as session:
+        unknown = await session.call_tool(
+            "compare_pathogens", {"pathogens": ["klebsiella", "not-a-pathogen"]}
+        )
+        assert unknown.is_error is True
+        assert "search_amr_graph" in text_of(unknown)
+        for pathogens in ([], [f"unknown-{i}" for i in range(7)], ["  "]):
+            result = await session.call_tool(
+                "compare_pathogens", {"pathogens": pathogens}
+            )
+            assert result.is_error is True
+
+
+@pytest.mark.anyio
+async def test_compare_pathogens_accepts_any_number_of_selectors(db_path):
+    async with connected_session(db_path) as session:
+        # Eight selectors (names and IDs, all resolving to the three seeded pathogens):
+        # the count itself must never be rejected.
+        result = await session.call_tool(
+            "compare_pathogens",
+            {
+                "pathogens": [
+                    "Klebsiella pneumoniae",
+                    "path_klebsiella_pneumoniae",
+                    "KLEBSIELLA PNEUMONIAE",
+                    "escherichia coli",
+                    "path_escherichia_coli",
+                    "ESCHERICHIA COLI",
+                    "citrobacter freundii",
+                    "path_citrobacter_freundii",
+                ]
+            },
+        )
+        assert result.is_error is False
+        structured = result.structured_content
+        pathogens = [
+            node["id"]
+            for node in structured["graph"]["nodes"]
+            if node["label"] == "Pathogen"
+        ]
+        assert sorted(pathogens) == [
+            "path_citrobacter_freundii",
+            "path_escherichia_coli",
+            "path_klebsiella_pneumoniae",
+        ]
+
+
+@pytest.mark.anyio
+async def test_expand_node_honors_explicit_widget_arguments(db_path):
+    async with connected_session(db_path) as session:
+        result = await session.call_tool(
+            "expand_node",
+            {
+                "nodeId": KPC,
+                "limit": 2,
+                "priorityOnly": False,
+                "minPrevalence": 0,
+                "includeStrictVariants": True,
+            },
+        )
+        assert result.is_error is False
+        structured = result.structured_content
+        assert_graph_contract(structured["graph"])
+        assert KPC in {node["id"] for node in structured["graph"]["nodes"]}
+        assert len(structured["graph"]["nodes"]) > 1
+        assert structured["nodeDetails"][KPC]["node"]["id"] == KPC
+        assert structured["nodeDetails"][KPC]["harbors"]["matching"] > 0
+        assert structured["prevalence"][KPC]["totalMatching"] > 0
+        assert structured["filters"] == {
+            "priorityOnly": False,
+            "minPrevalence": 0,
+            "includeStrictVariants": True,
+            "limit": 2,
+        }
+        assert "https://card.mcmaster.ca/aro/3002312" in text_of(result)
+
+
+@pytest.mark.anyio
+async def test_expand_node_without_limit_returns_all_neighbours(db_path):
+    async with connected_session(db_path) as session:
+        capped = await session.call_tool(
+            "expand_node",
+            {"nodeId": KPC, "limit": 1, "priorityOnly": False, "minPrevalence": 0},
+        )
+        uncapped = await session.call_tool(
+            "expand_node",
+            {
+                "nodeId": KPC,
+                "limit": None,
+                "priorityOnly": False,
+                "minPrevalence": 0,
+            },
+        )
+        omitted = await session.call_tool(
+            "expand_node",
+            {"nodeId": KPC, "priorityOnly": False, "minPrevalence": 0},
+        )
+        assert capped.is_error is False
+        assert uncapped.is_error is False
+        assert omitted.is_error is False
+        assert len(uncapped.structured_content["graph"]["nodes"]) > len(
+            capped.structured_content["graph"]["nodes"]
+        )
+        assert uncapped.structured_content["graph"] == omitted.structured_content["graph"]
+        assert uncapped.structured_content["truncated"] is False
+        assert omitted.structured_content["truncated"] is False
+        assert omitted.structured_content["filters"]["limit"] is None
+        # The widget keeps the current view's protected nodes itself.
+        assert "protectedNodeIds" not in omitted.structured_content
+
+
+@pytest.mark.anyio
+async def test_expand_node_rejects_integer_limits_outside_0_to_100(db_path):
+    async with connected_session(db_path) as session:
+        for limit in (-1, 101):
+            result = await session.call_tool(
+                "expand_node", {"nodeId": KPC, "limit": limit}
+            )
+            assert result.is_error is True
+
+
+@pytest.mark.anyio
+async def test_expand_empty_neighborhood_retains_hub_and_inspector(db_path):
+    async with connected_session(db_path) as session:
+        result = await session.call_tool(
+            "expand_node", {"nodeId": "path_escherichia_coli"}
+        )
+        assert result.is_error is False
+        structured = result.structured_content
+        assert [node["id"] for node in structured["graph"]["nodes"]] == [
+            "path_escherichia_coli"
+        ]
+        assert structured["graph"]["rels"] == []
+        details = structured["nodeDetails"]["path_escherichia_coli"]
+        assert details["node"]["id"] == "path_escherichia_coli"
+        assert details["harbors"]["total"] > 0
+        assert details["harbors"]["matching"] == 0
+        assert structured["prevalence"]["path_escherichia_coli"] == {
+            "rows": [],
+            "totalMatching": 0,
+        }
+
+
+@pytest.mark.anyio
+async def test_search_is_markdown_only_with_entity_fields(db_path):
+    async with connected_session(db_path) as session:
+        result = await session.call_tool("search_amr_graph", {"term": "KPC"})
+        assert result.is_error is False
+        assert result.structured_content is None
+        markdown = text_of(result)
+        assert "| Type | Name | ID | Priority pathogen |" in markdown
+        assert "ResistanceGene" in markdown
+        assert KPC in markdown
+        assert "https://card.mcmaster.ca/aro/3002312" in markdown
+
+        pathogen = await session.call_tool(
+            "search_amr_graph", {"term": "Klebsiella"}
+        )
+        assert "Pathogen" in text_of(pathogen)
+        assert "True" in text_of(pathogen)
+
+
+@pytest.mark.anyio
+async def test_cypher_graph_and_scalar_result_contracts(db_path):
+    async with connected_session(db_path) as session:
+        graph_result = await session.call_tool(
+            "query_amr_cypher",
+            {
+                "cypher": "MATCH (p:Pathogen)-[r:HARBORS]->"
+                "(g:ResistanceGene {id: $gene}) RETURN p, r, g LIMIT 1",
+                "params": {"gene": KPC},
+            },
+        )
+        assert graph_result.is_error is False
+        assert_graph_contract(graph_result.structured_content["graph"])
+        assert graph_result.structured_content["filters"] == {}
+        assert "truncated" in graph_result.structured_content
+        assert "nodeDetails" not in graph_result.structured_content
+        assert "prevalence" not in graph_result.structured_content
+
+        scalar = await session.call_tool(
+            "query_amr_cypher", {"cypher": "RETURN 1 AS value"}
+        )
+        assert scalar.is_error is False
+        assert "graph" not in scalar.structured_content
+        assert scalar.structured_content["filters"] == {}
+
+
+@pytest.mark.anyio
+async def test_invalid_calls_and_unknown_entities_are_error_results(db_path):
+    async with connected_session(db_path) as session:
+        write = await session.call_tool(
+            "query_amr_cypher", {"cypher": "CREATE (n:Pathogen {id: 'x'})"}
+        )
+        assert write.is_error is True
+        assert "read-only" in text_of(write).lower()
+        assert "CREATE" in text_of(write)
+
+        invalid = await session.call_tool(
+            "query_amr_cypher", {"cypher": "MATCH ("}
+        )
+        assert invalid.is_error is True
+        assert "Cypher" in text_of(invalid)
+
+        unknown_tool = await session.call_tool("not_a_tool", {})
+        assert unknown_tool.is_error is True
+        assert "not_a_tool" in text_of(unknown_tool)
+
+        unknown_entity = await session.call_tool(
+            "visualize_resistance_pathway", {"gene": "not-a-real-gene"}
+        )
+        assert unknown_entity.is_error is True
+        assert "Unknown gene" in text_of(unknown_entity)
+        assert "search_amr_graph" in text_of(unknown_entity)
+
+        missing_node = await session.call_tool(
+            "expand_node", {"nodeId": "not-a-real-node"}
+        )
+        assert missing_node.is_error is True
+        assert "Node not found" in text_of(missing_node)
+
+        missing_selector = await session.call_tool(
+            "visualize_resistance_pathway", {}
+        )
+        assert missing_selector.is_error is True
+        assert "at least one" in text_of(missing_selector)
+
+
+def test_missing_database_subprocess_fails_with_setup_command(tmp_path):
+    missing = tmp_path / "missing.rl"
+    environment = os.environ.copy()
+    environment["AMR_DB_PATH"] = str(missing)
+    completed = subprocess.run(
+        [sys.executable, str(server.REPOSITORY_ROOT / "mcp" / "server.py")],
+        cwd=server.REPOSITORY_ROOT,
+        env=environment,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    assert completed.returncode != 0
+    assert str(missing) in completed.stderr
+    assert "etl/build_relate_db.py" in completed.stderr
+
+
+def test_missing_widget_names_build_command(db_path, tmp_path):
+    missing = tmp_path / "missing-widget.html"
+    with pytest.raises(server.StartupError) as error:
+        server.create_server(db_path=db_path, widget_path=missing)
+    assert str(missing) in str(error.value)
+    assert "cd frontend && npm run build:mcp" in str(error.value)

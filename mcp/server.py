@@ -1,13 +1,393 @@
-{"type":"step_start","timestamp":1796938831818,"sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","part":{"id":"prt_261e697ca001i1ilPRy8Qzk5d0","sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","messageID":"msg_261e68cad001Zm0zNpk4tRvaKU","type":"step-start","snapshot":"e6d45e0e4ad7495b94135af43d7094b7588a3d70"}}
-{"type":"tool_use","timestamp":1796938835913,"sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","part":{"partID":"prt_261e6a712002ez4CL46Ysl1OGC","sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","messageID":"msg_261e68cad001Zm0zNpk4tRvaKU","type":"tool","id":"chatcmpl-tool-971024cc075ad6bd","tool":"grep","state":{"status":"completed","input":{"path":"mcp","pattern":"def require_entity"},"output":"Found 2 matches\n/home/clemens/Documents/Git/amr-graph-explorer/mcp/snapshots.py:\n  Line 42: def require_entity(connection: Any, label: str, value: str, argument: str) -> dict[str, Any]:\n\n  Line 45: def require_entity(connection: Any, label: str, value: str, argument: str) -> str:\n","title":"grep","metadata":{"metadata":{"matches":2,"truncated":false},"content":[{"type":"text","text":"Found 2 matches\n/home/clemens/Documents/Git/amr-graph-explorer/mcp/snapshots.py:\n  Line 42: def require_entity(connection: Any, label: str, value: str, argument: str) -> dict[str, Any]:\n\n  Line 45: def require_entity(connection: Any, label: str, value: str, argument: str) -> str:\n"}],"providerCall":{"executed":false},"providerResult":{"executed":false},"rawInput":"{\"path\": \"mcp\", \"pattern\": \"def require_entity\"}"},"time":{"start":1796938835730,"end":1796938835913}}}}
-{"type":"tool_use","timestamp":1796938835915,"sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","part":{"partID":"prt_261e6a774001OlzSmVBABoQm7l","sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","messageID":"msg_261e68cad001Zm0zNpk4tRvaKU","type":"tool","id":"chatcmpl-tool-9976270eed239a17","tool":"glob","state":{"status":"completed","input":{"pattern":"mcp/*.py"},"output":"/home/clemens/Documents/Git/amr-graph-explorer/mcp/snapshots.py\n/home/clemens/Documents/Git/amr-graph-explorer/mcp/server.py\n/home/clemens/Documents/Git/amr-graph-explorer/mcp/node_queries.py\n/home/clemens/Documents/Git/amr-graph-explorer/mcp/formatting.py\n/home/clemens/Documents/Git/amr-graph-explorer/mcp/markdown.py\n/home/clemens/Documents/Git/amr-graph-explorer/mcp/tool_docs.py\n/home/clemens/Documents/Git/amr-graph-explorer/mcp/query_builders.py\n/home/clemens/Documents/Git/amr-graph-explorer/mcp/wire.py\n/home/clemens/Documents/Git/amr-graph-explorer/mcp/cypher_guard.py\n/home/clemens/Documents/Git/amr-graph-explorer/mcp/queries.py\n/home/clemens/Documents/Git/amr-graph-explorer/mcp/query_filters.py","title":"glob","metadata":{"metadata":{"count":11,"truncated":false},"content":[{"type":"text","text":"/home/clemens/Documents/Git/amr-graph-explorer/mcp/snapshots.py\n/home/clemens/Documents/Git/amr-graph-explorer/mcp/server.py\n/home/clemens/Documents/Git/amr-graph-explorer/mcp/node_queries.py\n/home/clemens/Documents/Git/amr-graph-explorer/mcp/formatting.py\n/home/clemens/Documents/Git/amr-graph-explorer/mcp/markdown.py\n/home/clemens/Documents/Git/amr-graph-explorer/mcp/tool_docs.py\n/home/clemens/Documents/Git/amr-graph-explorer/mcp/query_builders.py\n/home/clemens/Documents/Git/amr-graph-explorer/mcp/wire.py\n/home/clemens/Documents/Git/amr-graph-explorer/mcp/cypher_guard.py\n/home/clemens/Documents/Git/amr-graph-explorer/mcp/queries.py\n/home/clemens/Documents/Git/amr-graph-explorer/mcp/query_filters.py"}],"providerCall":{"executed":false},"providerResult":{"executed":false},"rawInput":"{\"pattern\": \"mcp/*.py\"}"},"time":{"start":1796938835828,"end":1796938835915}}}}
-{"type":"step_finish","timestamp":1796938835919,"sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","part":{"id":"prt_261e6a7cf001pBjej8Kmh7Hrid","sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","messageID":"msg_261e68cad001Zm0zNpk4tRvaKU","type":"step-finish","reason":"tool-calls","snapshot":"e6d45e0e4ad7495b94135af43d7094b7588a3d70","cost":0.0030369,"tokens":{"input":17376,"output":32,"reasoning":829,"cache":{"read":0,"write":0}}}}
-{"type":"step_start","timestamp":1796938836942,"sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","part":{"id":"prt_261e6abce001CFmkO3rugDefr9","sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","messageID":"msg_261e6a7d5001TqAI7hvCEFZ9Ec","type":"step-start","snapshot":"e6d45e0e4ad7495b94135af43d7094b7588a3d70"}}
-{"type":"tool_use","timestamp":1796938836980,"sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","part":{"partID":"prt_261e6abd0001xhPTWzze5ztRQ1","sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","messageID":"msg_261e6a7d5001TqAI7hvCEFZ9Ec","type":"tool","id":"chatcmpl-tool-a5d4befab51bbb74","tool":"read","state":{"status":"completed","input":{"path":"mcp/snapshots.py","limit":30,"offset":30},"output":"Read file mcp/snapshots.py, lines 30-59\n30:         label = node[\"label\"]\n31:         node_details[node_id] = node_queries.get_node_details(\n32:             connection, node_id, label, query_filters\n33:         )\n34:         if label in (\"Pathogen\", \"ResistanceGene\"):\n35:             prevalence[node_id] = node_queries.get_prevalence_breakdown(\n36:                 connection, node_id, label, query_filters\n37:             )\n38:     return node_details, prevalence\n39: \n40: \n41: <<<<<<< HEAD\n42: def require_entity(connection: Any, label: str, value: str, argument: str) -> dict[str, Any]:\n43:     \"\"\"Return the node matching a supplied name or ID, or raise ``ToolError``.\"\"\"\n44: =======\n45: def require_entity(connection: Any, label: str, value: str, argument: str) -> str:\n46:     \"\"\"Raise ``ToolError`` unless a node matches; return the matched node id.\"\"\"\n47: >>>>>>> ralph-parallel/21208cc9-446c-40a9-b694-61569e1f4632/#40\n48:     result = queries.run_readonly_cypher(\n49:         connection,\n50:         f\"MATCH (n:{label}) \"\n51:         \"WHERE n.id = $value OR toLower(n.name) CONTAINS toLower($value) \"\n52:         \"RETURN n LIMIT 1\",\n53:         {\"value\": value},\n54:     )\n55:     if not result.graph[\"nodes\"]:\n56:         raise ToolError(\n57:             f\"Unknown {argument} {value!r}. Use search_amr_graph to find a valid \"\n58:             \"name or ID, or change the selector.\"\n59:         )\n[Output truncated. Continue reading with offset: 60]","title":"read","metadata":{"metadata":{"truncated":true},"content":[{"type":"text","text":"Read file mcp/snapshots.py, lines 30-59\n30:         label = node[\"label\"]\n31:         node_details[node_id] = node_queries.get_node_details(\n32:             connection, node_id, label, query_filters\n33:         )\n34:         if label in (\"Pathogen\", \"ResistanceGene\"):\n35:             prevalence[node_id] = node_queries.get_prevalence_breakdown(\n36:                 connection, node_id, label, query_filters\n37:             )\n38:     return node_details, prevalence\n39: \n40: \n41: <<<<<<< HEAD\n42: def require_entity(connection: Any, label: str, value: str, argument: str) -> dict[str, Any]:\n43:     \"\"\"Return the node matching a supplied name or ID, or raise ``ToolError``.\"\"\"\n44: =======\n45: def require_entity(connection: Any, label: str, value: str, argument: str) -> str:\n46:     \"\"\"Raise ``ToolError`` unless a node matches; return the matched node id.\"\"\"\n47: >>>>>>> ralph-parallel/21208cc9-446c-40a9-b694-61569e1f4632/#40\n48:     result = queries.run_readonly_cypher(\n49:         connection,\n50:         f\"MATCH (n:{label}) \"\n51:         \"WHERE n.id = $value OR toLower(n.name) CONTAINS toLower($value) \"\n52:         \"RETURN n LIMIT 1\",\n53:         {\"value\": value},\n54:     )\n55:     if not result.graph[\"nodes\"]:\n56:         raise ToolError(\n57:             f\"Unknown {argument} {value!r}. Use search_amr_graph to find a valid \"\n58:             \"name or ID, or change the selector.\"\n59:         )\n[Output truncated. Continue reading with offset: 60]"}],"providerCall":{"executed":false},"providerResult":{"executed":false},"rawInput":"{\"path\": \"mcp/snapshots.py\", \"limit\": 30, \"offset\": 30}"},"time":{"start":1796938836944,"end":1796938836980}}}}
-{"type":"step_finish","timestamp":1796938836986,"sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","part":{"id":"prt_261e6abfa001r7Rkejfk6CaP63","sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","messageID":"msg_261e6a7d5001TqAI7hvCEFZ9Ec","type":"step-finish","reason":"tool-calls","snapshot":"e6d45e0e4ad7495b94135af43d7094b7588a3d70","cost":0.0007113199999999999,"tokens":{"input":1180,"output":28,"reasoning":0,"cache":{"read":17344,"write":0}}}}
-{"type":"step_start","timestamp":1796938838475,"sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","part":{"id":"prt_261e6b1cb001woGV6n2s2d2Nbh","sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","messageID":"msg_261e6abff001MiiAWs1huJmLvJ","type":"step-start","snapshot":"e6d45e0e4ad7495b94135af43d7094b7588a3d70"}}
-{"type":"tool_use","timestamp":1796938846105,"sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","part":{"partID":"prt_261e6cf24002lCba2ortJn4OW3","sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","messageID":"msg_261e6abff001MiiAWs1huJmLvJ","type":"tool","id":"chatcmpl-tool-a0a037a35f09b1aa","tool":"read","state":{"status":"completed","input":{"path":"mcp/snapshots.py","limit":20,"offset":55},"output":"Read file mcp/snapshots.py, lines 55-74\n55:     if not result.graph[\"nodes\"]:\n56:         raise ToolError(\n57:             f\"Unknown {argument} {value!r}. Use search_amr_graph to find a valid \"\n58:             \"name or ID, or change the selector.\"\n59:         )\n60: <<<<<<< HEAD\n61:     return result.graph[\"nodes\"][0]\n62: =======\n63:     return result.graph[\"nodes\"][0][\"id\"]\n64: >>>>>>> ralph-parallel/21208cc9-446c-40a9-b694-61569e1f4632/#40\n65: \n66: \n67: def find_node(connection: Any, node_id: str) -> dict[str, Any]:\n68:     \"\"\"Return the single graph node with ``node_id``, or raise ``ToolError``.\"\"\"\n69:     result = queries.run_readonly_cypher(\n70:         connection,\n71:         \"MATCH (n) WHERE n.id = $nodeId RETURN n LIMIT 1\",\n72:         {\"nodeId\": node_id},\n73:     )\n74:     if not result.graph[\"nodes\"]:\n[Output truncated. Continue reading with offset: 75]","title":"read","metadata":{"metadata":{"truncated":true},"content":[{"type":"text","text":"Read file mcp/snapshots.py, lines 55-74\n55:     if not result.graph[\"nodes\"]:\n56:         raise ToolError(\n57:             f\"Unknown {argument} {value!r}. Use search_amr_graph to find a valid \"\n58:             \"name or ID, or change the selector.\"\n59:         )\n60: <<<<<<< HEAD\n61:     return result.graph[\"nodes\"][0]\n62: =======\n63:     return result.graph[\"nodes\"][0][\"id\"]\n64: >>>>>>> ralph-parallel/21208cc9-446c-40a9-b694-61569e1f4632/#40\n65: \n66: \n67: def find_node(connection: Any, node_id: str) -> dict[str, Any]:\n68:     \"\"\"Return the single graph node with ``node_id``, or raise ``ToolError``.\"\"\"\n69:     result = queries.run_readonly_cypher(\n70:         connection,\n71:         \"MATCH (n) WHERE n.id = $nodeId RETURN n LIMIT 1\",\n72:         {\"nodeId\": node_id},\n73:     )\n74:     if not result.graph[\"nodes\"]:\n[Output truncated. Continue reading with offset: 75]"}],"providerCall":{"executed":false},"providerResult":{"executed":false},"rawInput":"{\"path\": \"mcp/snapshots.py\", \"limit\": 20, \"offset\": 55}"},"time":{"start":1796938845988,"end":1796938846105}}}}
-{"type":"step_finish","timestamp":1796938846111,"sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","part":{"id":"prt_261e6cf9f0010OLvihW5pu0M6P","sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","messageID":"msg_261e6abff001MiiAWs1huJmLvJ","type":"step-finish","reason":"tool-calls","snapshot":"e6d45e0e4ad7495b94135af43d7094b7588a3d70","cost":0.00140263,"tokens":{"input":465,"output":28,"reasoning":1528,"cache":{"read":18496,"write":0}}}}
-{"type":"step_start","timestamp":1796938847264,"sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","part":{"id":"prt_261e6d420001R20rj5xgyC5hQ4","sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","messageID":"msg_261e6cfad001001ADWzXkffLy8","type":"step-start","snapshot":"e6d45e0e4ad7495b94135af43d7094b7588a3d70"}}
-{"type":"text","timestamp":1796938857508,"sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","part":{"id":"prt_261e6d6ac002addOwyvc7BP7mV","sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","messageID":"msg_261e6cfad001001ADWzXkffLy8","type":"text","text":"\"\"\"Stdio-only MCP server for read-only AMR graph exploration.\"\"\"\n\nfrom __future__ import annotations\n\nimport sys\nfrom contextlib import asynccontextmanager\nfrom pathlib import Path\nfrom typing import Annotated, Any\n\nfrom mcp.server.apps import Apps\nfrom mcp.server.mcpserver import MCPServer\nfrom mcp.server.mcpserver.exceptions import ToolError\nfrom mcp.types import CallToolResult, TextContent\nfrom pydantic import Field\n\nimport formatting\nimport queries\nimport snapshots\nimport tool_docs\nfrom tool_docs import (\n    COMPARE_DESCRIPTION as _COMPARE_DESCRIPTION,\n    CYPHER_DESCRIPTION as _CYPHER_DESCRIPTION,\n    DEFAULT_DB_PATH,\n    DEFAULT_WIDGET_PATH,\n    EXPAND_DESCRIPTION as _EXPAND_DESCRIPTION,\n    PATHWAY_DESCRIPTION as _PATHWAY_DESCRIPTION,\n    REPOSITORY_ROOT,\n    SEARCH_DESCRIPTION as _SEARCH_DESCRIPTION,\n    WIDGET_URI,\n    StartupError,\n    resolve_path as _resolve_path,\n)\n\n\nPathwayLimit = Annotated[int, Field(ge=0, le=100)]\nGenesPerPathogenLimit = Annotated[int, Field(ge=1, le=50)]\nPathogenSelectors = Annotated[list[str], Field(min_length=1)]\nExpandLimit = Annotated[int | None, Field(ge=0, le=100)]\n\n\ndef _display_options(plasmid_only: bool) -> dict[str, bool]:\n    \"\"\"Anti-hairball layer defaults handed to the widget as ``displayOptions``.\"\"\"\n    return {\n        \"showPathogens\": True,\n        \"showResistanceGenes\": True,\n        \"showDrugClasses\": True,\n        \"showMechanisms\": False,\n        \"showHarbors\": True,\n        \"showPlasmidBorne\": True,\n        \"showConfersResistance\": True,\n        \"showUsesMechanism\": False,\n        \"plasmidOnly\": plasmid_only,\n        \"groupByGeneFamily\": False,\n    }\n\n\ndef _require_selector(value: str | None, name: str) -> str | None:\n    if value is None:\n        return None\n    value = value.strip()\n    if not value:\n        raise ToolError(f\"{name} must not be empty; omit it or supply a name or ID.\")\n    return value\n\n\ndef _text_result(markdown: str, structured: dict[str, Any] | None = None):\n    return CallToolResult(\n        content=[TextContent(type=\"text\", text=markdown)],\n        structured_content=structured,\n    )\n\n\ndef _tool_failure(action: str, exc: Exception) -> ToolError:\n    return ToolError(f\"{action}: {exc}\")\n\n\ndef _graph_result(\n    connection: Any,\n    result: queries.QueryResult,\n    filters: dict[str, Any],\n    *,\n    layout: str | None = None,\n    display_options: dict[str, bool] | None = None,\n    protected_node_ids: list[str] | None = None,\n) -> CallToolResult:\n    node_details, prevalence = snapshots.inspector_snapshots(\n        connection, result.graph, filters\n    )\n    # Keep all widget keys present even when inspector snapshots do not apply.\n    structured = {\n        \"graph\": result.graph,\n        \"nodeDetails\": node_details,\n        \"prevalence\": prevalence,\n        \"filters\": filters,\n        \"truncated\": result.truncated,\n        \"elapsedMs\": result.elapsed_ms,\n    }\n    # Optional widget hints are top-level so every existing key stays unchanged.\n    if layout is not None:\n        structured[\"layout\"] = layout\n    if display_options is not None:\n        structured[\"displayOptions\"] = display_options\n    if protected_node_ids is not None:\n        structured[\"protectedNodeIds\"] = list(protected_node_ids)\n    return _text_result(\n        formatting.with_gene_citations(result.markdown, result.graph), structured\n    )\n\n\ndef _compared_pathogen_ids(result: queries.QueryResult) -> list[str]:\n    \"\"\"IDs of the pathogens a comparison is about; they are always protected.\"\"\"\n    return [\n        node[\"id\"]\n        for node in result.graph[\"nodes\"]\n        if node[\"label\"] == \"Pathogen\"\n    ]\n\n\ndef create_server(\n    db_path: str | Path | None = None,\n    widget_path: str | Path | None = None,\n) -> MCPServer:\n    \"\"\"Validate local assets, open Relate read-only, and build an MCP server.\"\"\"\n    resolved_db = (\n        _resolve_path(db_path, DEFAULT_DB_PATH)\n        if db_path is not None\n        else tool_docs.environment_path(\"AMR_DB_PATH\", DEFAULT_DB_PATH)\n    )\n    resolved_widget = (\n        _resolve_path(widget_path, DEFAULT_WIDGET_PATH)\n        if widget_path is not None\n        else tool_docs.environment_path(\"AMR_WIDGET_PATH\", DEFAULT_WIDGET_PATH)\n    )\n    # Validate both paths before the stdio loop starts. Neither asset is modified.\n    connection = tool_docs.open_database(resolved_db)\n\n    @asynccontextmanager\n    async def lifespan(_: MCPServer):\n        try:\n            yield {}\n        finally:\n            connection.close()\n\n    try:\n        widget_html = tool_docs.read_widget(resolved_widget)\n        apps = Apps()\n        apps.add_html_resource(\n            WIDGET_URI,\n            widget_html,\n            name=\"AMR Graph Explorer\",\n            description=\"Interactive antimicrobial-resistance graph explorer\",\n        )\n        server = MCPServer(\n            \"amr-graph-explorer\", extensions=[apps], lifespan=lifespan\n        )\n    except Exception:\n        connection.close()\n        raise\n\n    @server.tool(\n        meta={\"ui\": {\"resourceUri\": WIDGET_URI}},\n        description=_PATHWAY_DESCRIPTION,\n        structured_output=False,\n    )\n    async def visualize_resistance_pathway(\n        pathogen: str | None = None,\n        gene: str | None = None,\n        drugClass: str | None = None,\n        plasmidOnly: bool = False,\n        priorityOnly: bool = True,\n        minPrevalence: float = 0.25,\n        includeStrictVariants: bool = False,\n        limit: PathwayLimit = 40,\n    ) -> CallToolResult:\n        try:\n            pathogen = _require_selector(pathogen, \"pathogen\")\n            gene = _require_selector(gene, \"gene\")\n            drugClass = _require_selector(drugClass, \"drugClass\")\n            if pathogen is None and gene is None and drugClass is None:\n                raise ToolError(\n                    \"Supply at least one of pathogen, gene, or drugClass. \"\n                    \"Use search_amr_graph to discover valid names and IDs.\"\n                )\n            resolved: dict[str, str] = {}\n            for label, value, argument in (\n                (\"Pathogen\", pathogen, \"pathogen\"),\n                (\"ResistanceGene\", gene, \"gene\"),\n                (\"DrugClass\", drugClass, \"drugClass\"),\n            ):\n                if value is not None:\n                    resolved[label] = snapshots.require_entity(\n                        connection, label, value, argument\n                    )\n            result = queries.get_resistance_pathway(\n                connection,\n                pathogen=pathogen,\n                gene=gene,\n                drugClass=drugClass,\n                plasmid_only=plasmidOnly,\n                limit=limit,\n                priorityOnly=priorityOnly,\n                minPrevalence=minPrevalence,\n                includeStrictVariants=includeStrictVariants,\n            )\n            # Protect the view's subject so widget layer toggles never hide it.\n            protected_node_ids = [\n                resolved[label]\n                for label in (\"Pathogen\", \"DrugClass\")\n                if label in resolved\n            ]\n            return _graph_result(\n                connection,\n                result,\n                {\n                    \"priorityOnly\": priorityOnly,\n                    \"minPrevalence\": minPrevalence,\n                    \"includeStrictVariants\": includeStrictVariants,\n                    \"plasmidOnly\": plasmidOnly,\n                    \"limit\": limit,\n                },\n                layout=\"forceDirected\",\n                display_options=_display_options(plasmidOnly),\n                protected_node_ids=protected_node_ids or None,\n            )\n        except ToolError:\n            raise\n        except Exception as exc:\n            raise _tool_failure(\"Could not visualize the resistance pathway\", exc) from exc\n\n    @server.tool(\n        meta={\"ui\": {\"resourceUri\": WIDGET_URI}},\n        description=_COMPARE_DESCRIPTION,\n        structured_output=False,\n    )\n    async def compare_pathogens(\n        pathogens: PathogenSelectors,\n        plasmidOnly: bool = False,\n        limitPerPathogen: GenesPerPathogenLimit = 20,\n        priorityOnly: bool = True,\n        minPrevalence: float = 0.25,\n        includeStrictVariants: bool = False,\n    ) -> CallToolResult:\n        try:\n            selectors = [\n                _require_selector(value, \"pathogens entry\") for value in pathogens\n            ]\n            if len(selectors) < 1:\n                raise ToolError(\n                    \"Supply at least 1 pathogen. Use search_amr_graph to discover \"\n                    \"valid names and IDs.\"\n                )\n            result = queries.compare_pathogens_graph(\n                connection,\n                [value for value in selectors if value is not None],\n                plasmid_only=plasmidOnly,\n                limit_per_pathogen=limitPerPathogen,\n                priorityOnly=priorityOnly,\n                minPrevalence=minPrevalence,\n                includeStrictVariants=includeStrictVariants,\n            )\n            return _graph_result(\n                connection,\n                result,\n                {\n                    \"priorityOnly\": priorityOnly,\n                    \"minPrevalence\": minPrevalence,\n                    \"includeStrictVariants\": includeStrictVariants,\n                    \"plasmidOnly\": plasmidOnly,\n                    \"limit\": limitPerPathogen,\n                },\n                layout=\"forceDirected\",\n                display_options=_display_options(plasmidOnly),\n                protected_node_ids=_compared_pathogen_ids(result),\n            )\n        except ToolError:\n            raise\n        except Exception as exc:\n            raise _tool_failure(\"Could not compare pathogens\", exc) from exc\n\n    @server.tool(description=_SEARCH_DESCRIPTION, structured_output=False)\n    async def search_amr_graph(\n        term: str,\n        priorityOnly: bool = True,\n        minPrevalence: float = 0.25,\n        includeStrictVariants: bool = False,\n        limit: PathwayLimit = 40,\n    ) -> CallToolResult:\n        try:\n            term = term.strip()\n            if not term:\n                raise ToolError(\"Search term must not be empty; supply a name or ID fragment.\")\n            result = queries.search_amr_entities(\n                connection,\n                term,\n                limit=limit,\n                priorityOnly=priorityOnly,\n                minPrevalence=minPrevalence,\n                includeStrictVariants=includeStrictVariants,\n            )\n            filters = {\n                \"priorityOnly\": priorityOnly,\n                \"minPrevalence\": minPrevalence,\n                \"includeStrictVariants\": includeStrictVariants,\n            }\n            # Deliberately no structuredContent: this model-facing tool is text-only.\n            return _text_result(formatting.search_markdown(term, result, filters))\n        except ToolError:\n            raise\n        except Exception as exc:\n            raise _tool_failure(\"Could not search the AMR graph\", exc) from exc\n\n    @server.tool(description=_CYPHER_DESCRIPTION, structured_output=False)\n    async def query_amr_cypher(\n        cypher: str,\n        params: dict[str, Any] | None = None,\n    ) -> CallToolResult:\n        try:\n            result = queries.run_readonly_cypher(connection, cypher, params)\n            structured: dict[str, Any] = {\n                \"filters\": {},\n                \"truncated\": result.truncated,\n                \"elapsedMs\": result.elapsed_ms,\n            }\n            if result.graph[\"nodes\"] or result.graph[\"rels\"]:\n                structured[\"graph\"] = result.graph\n            return _text_result(\n                formatting.with_gene_citations(result.markdown, result.graph), structured\n            )\n        except ToolError:\n            raise\n        except Exception as exc:\n            raise _tool_failure(\n                \"Invalid or failed read-only Cypher; check the syntax, parameters, \"\n                \"and read-only guard\",\n                exc,\n            ) from exc\n\n    @server.tool(\n        meta={\"ui\": {\"resourceUri\": WIDGET_URI, \"visibility\": [\"app\"]}},\n        description=_EXPAND_DESCRIPTION,\n        structured_output=False,\n    )\n    async def expand_node(\n        nodeId: str,\n        limit: ExpandLimit = None,\n        priorityOnly: bool = True,\n        minPrevalence: float = 0.25,\n        includeStrictVariants: bool = False,\n    ) -> CallToolResult:\n        try:\n            nodeId = nodeId.strip()\n            if not nodeId:\n                raise ToolError(\"nodeId must not be empty; select a node from the graph.\")\n            node = snapshots.find_node(connection, nodeId)\n            result = queries.expand_node_neighbors(\n                connection,\n                nodeId,\n                node[\"label\"],\n                limit=limit,\n                priorityOnly=priorityOnly,\n                minPrevalence=minPrevalence,\n                includeStrictVariants=includeStrictVariants,\n            )\n            # Keep the hub available to the widget and Inspector even when every\n            # neighborhood relationship is filtered out.\n            if not any(item[\"id\"] == nodeId for item in result.graph[\"nodes\"]):\n                result.graph[\"nodes\"].insert(0, node)\n            filters = {\n                \"priorityOnly\": priorityOnly,\n                \"minPrevalence\": minPrevalence,\n                \"includeStrictVariants\": includeStrictVariants,\n            }\n            # An omitted limit means the uncapped neighborhood; only explicit\n            # row caps are reported back to the widget.\n            if limit is not None:\n                filters[\"limit\"] = limit\n            return _graph_result(connection, result, filters)\n        except ToolError:\n            raise\n        except Exception as exc:\n            raise _tool_failure(f\"Could not expand node {nodeId!r}\", exc) from exc\n\n    return server\n\n\ndef main() -> int:\n    try:\n        server = create_server()\n    except StartupError as exc:\n        print(f\"AMR MCP startup failed: {exc}\", file=sys.stderr)\n        return 1\n\n    server.run(\"stdio\")\n    return 0\n\n\nif __name__ == \"__main__\":\n    raise SystemExit(main())","time":{"start":1796938847916,"end":1796938857508}}}
-{"type":"step_finish","timestamp":1796938857514,"sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","part":{"id":"prt_261e6fc2a001IefbMBh2azSOyd","sessionID":"ses_d9e197374ffe8hb43QbjJZQflD","messageID":"msg_261e6cfad001001ADWzXkffLy8","type":"step-finish","reason":"stop","snapshot":"e6d45e0e4ad7495b94135af43d7094b7588a3d70","cost":0.002417,"tokens":{"input":1828,"output":2998,"reasoning":150,"cache":{"read":18960,"write":0}}}}
+"""Stdio-only MCP server for read-only AMR graph exploration."""
+
+from __future__ import annotations
+
+import sys
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated, Any
+
+from mcp.server.apps import Apps
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import CallToolResult, TextContent
+from pydantic import Field
+
+import formatting
+import queries
+import snapshots
+import tool_docs
+from tool_docs import (
+    COMPARE_DESCRIPTION as _COMPARE_DESCRIPTION,
+    CYPHER_DESCRIPTION as _CYPHER_DESCRIPTION,
+    DEFAULT_DB_PATH,
+    DEFAULT_WIDGET_PATH,
+    EXPAND_DESCRIPTION as _EXPAND_DESCRIPTION,
+    PATHWAY_DESCRIPTION as _PATHWAY_DESCRIPTION,
+    REPOSITORY_ROOT,
+    SEARCH_DESCRIPTION as _SEARCH_DESCRIPTION,
+    WIDGET_URI,
+    StartupError,
+    resolve_path as _resolve_path,
+)
+
+
+PathwayLimit = Annotated[int, Field(ge=0, le=100)]
+GenesPerPathogenLimit = Annotated[int, Field(ge=1, le=50)]
+PathogenSelectors = Annotated[list[str], Field(min_length=1)]
+
+
+def _display_options(plasmid_only: bool) -> dict[str, bool]:
+    """Anti-hairball layer defaults handed to the widget as ``displayOptions``."""
+    return {
+        "showPathogens": True,
+        "showResistanceGenes": True,
+        "showDrugClasses": True,
+        "showMechanisms": False,
+        "showHarbors": True,
+        "showPlasmidBorne": True,
+        "showConfersResistance": True,
+        "showUsesMechanism": False,
+        "plasmidOnly": plasmid_only,
+        "groupByGeneFamily": False,
+    }
+
+
+def _require_selector(value: str | None, name: str) -> str | None:
+    if value is None:
+        return None
+    value = value.strip()
+    if not value:
+        raise ToolError(f"{name} must not be empty; omit it or supply a name or ID.")
+    return value
+
+
+def _text_result(markdown: str, structured: dict[str, Any] | None = None):
+    return CallToolResult(
+        content=[TextContent(type="text", text=markdown)],
+        structured_content=structured,
+    )
+
+
+def _tool_failure(action: str, exc: Exception) -> ToolError:
+    return ToolError(f"{action}: {exc}")
+
+
+def _graph_result(
+    connection: Any,
+    result: queries.QueryResult,
+    filters: dict[str, Any],
+    *,
+    layout: str | None = None,
+    display_options: dict[str, bool] | None = None,
+    protected_node_ids: list[str] | None = None,
+) -> CallToolResult:
+    node_details, prevalence = snapshots.inspector_snapshots(
+        connection, result.graph, filters
+    )
+    # Keep all widget keys present even when inspector snapshots do not apply.
+    structured = {
+        "graph": result.graph,
+        "nodeDetails": node_details,
+        "prevalence": prevalence,
+        "filters": filters,
+        "truncated": result.truncated,
+        "elapsedMs": result.elapsed_ms,
+    }
+    # Optional widget hints are top-level so every existing key stays unchanged.
+    if layout is not None:
+        structured["layout"] = layout
+    if display_options is not None:
+        structured["displayOptions"] = display_options
+    if protected_node_ids is not None:
+        structured["protectedNodeIds"] = list(protected_node_ids)
+    return _text_result(
+        formatting.with_gene_citations(result.markdown, result.graph), structured
+    )
+
+
+def create_server(
+    db_path: str | Path | None = None,
+    widget_path: str | Path | None = None,
+) -> MCPServer:
+    """Validate local assets, open Relate read-only, and build an MCP server."""
+    resolved_db = (
+        _resolve_path(db_path, DEFAULT_DB_PATH)
+        if db_path is not None
+        else tool_docs.environment_path("AMR_DB_PATH", DEFAULT_DB_PATH)
+    )
+    resolved_widget = (
+        _resolve_path(widget_path, DEFAULT_WIDGET_PATH)
+        if widget_path is not None
+        else tool_docs.environment_path("AMR_WIDGET_PATH", DEFAULT_WIDGET_PATH)
+    )
+    # Validate both paths before the stdio loop starts. Neither asset is modified.
+    connection = tool_docs.open_database(resolved_db)
+
+    @asynccontextmanager
+    async def lifespan(_: MCPServer):
+        try:
+            yield {}
+        finally:
+            connection.close()
+
+    try:
+        widget_html = tool_docs.read_widget(resolved_widget)
+        apps = Apps()
+        apps.add_html_resource(
+            WIDGET_URI,
+            widget_html,
+            name="AMR Graph Explorer",
+            description="Interactive antimicrobial-resistance graph explorer",
+        )
+        server = MCPServer(
+            "amr-graph-explorer", extensions=[apps], lifespan=lifespan
+        )
+    except Exception:
+        connection.close()
+        raise
+
+    @server.tool(
+        meta={"ui": {"resourceUri": WIDGET_URI}},
+        description=_PATHWAY_DESCRIPTION,
+        structured_output=False,
+    )
+    async def visualize_resistance_pathway(
+        pathogen: str | None = None,
+        gene: str | None = None,
+        drugClass: str | None = None,
+        plasmidOnly: bool = False,
+        priorityOnly: bool = True,
+        minPrevalence: float = 0.25,
+        includeStrictVariants: bool = False,
+        limit: PathwayLimit = 40,
+    ) -> CallToolResult:
+        try:
+            pathogen = _require_selector(pathogen, "pathogen")
+            gene = _require_selector(gene, "gene")
+            drugClass = _require_selector(drugClass, "drugClass")
+            if pathogen is None and gene is None and drugClass is None:
+                raise ToolError(
+                    "Supply at least one of pathogen, gene, or drugClass. "
+                    "Use search_amr_graph to discover valid names and IDs."
+                )
+            resolved: dict[str, str] = {}
+            for label, value, argument in (
+                ("Pathogen", pathogen, "pathogen"),
+                ("ResistanceGene", gene, "gene"),
+                ("DrugClass", drugClass, "drugClass"),
+            ):
+                if value is not None:
+                    resolved[label] = snapshots.require_entity(
+                        connection, label, value, argument
+                    )
+            result = queries.get_resistance_pathway(
+                connection,
+                pathogen=pathogen,
+                gene=gene,
+                drugClass=drugClass,
+                plasmid_only=plasmidOnly,
+                limit=limit,
+                priorityOnly=priorityOnly,
+                minPrevalence=minPrevalence,
+                includeStrictVariants=includeStrictVariants,
+            )
+            # Protect the view's subject so widget layer toggles never hide it.
+            protected_node_ids = [
+                resolved[label]
+                for label in ("Pathogen", "DrugClass")
+                if label in resolved
+            ]
+            return _graph_result(
+                connection,
+                result,
+                {
+                    "priorityOnly": priorityOnly,
+                    "minPrevalence": minPrevalence,
+                    "includeStrictVariants": includeStrictVariants,
+                    "plasmidOnly": plasmidOnly,
+                    "limit": limit,
+                },
+                layout="forceDirected",
+                display_options=_display_options(plasmidOnly),
+                protected_node_ids=protected_node_ids or None,
+            )
+        except ToolError:
+            raise
+        except Exception as exc:
+            raise _tool_failure("Could not visualize the resistance pathway", exc) from exc
+
+    @server.tool(
+        meta={"ui": {"resourceUri": WIDGET_URI}},
+        description=_COMPARE_DESCRIPTION,
+        structured_output=False,
+    )
+    async def compare_pathogens(
+        pathogens: PathogenSelectors,
+        plasmidOnly: bool = False,
+        limitPerPathogen: GenesPerPathogenLimit = 20,
+        priorityOnly: bool = True,
+        minPrevalence: float = 0.25,
+        includeStrictVariants: bool = False,
+    ) -> CallToolResult:
+        try:
+            selectors = [
+                _require_selector(value, "pathogens entry") for value in pathogens
+            ]
+            if len(selectors) < 1:
+                raise ToolError(
+                    "Supply at least 1 pathogen. Use search_amr_graph to discover "
+                    "valid names and IDs."
+                )
+            result = queries.compare_pathogens_graph(
+                connection,
+                [value for value in selectors if value is not None],
+                plasmid_only=plasmidOnly,
+                limit_per_pathogen=limitPerPathogen,
+                priorityOnly=priorityOnly,
+                minPrevalence=minPrevalence,
+                includeStrictVariants=includeStrictVariants,
+            )
+            return _graph_result(
+                connection,
+                result,
+                {
+                    "priorityOnly": priorityOnly,
+                    "minPrevalence": minPrevalence,
+                    "includeStrictVariants": includeStrictVariants,
+                    "plasmidOnly": plasmidOnly,
+                    "limit": limitPerPathogen,
+                },
+                layout="forceDirected",
+                display_options=_display_options(plasmidOnly),
+                # The compared pathogens are the view's protected subject.
+                protected_node_ids=[
+                    node["id"]
+                    for node in result.graph["nodes"]
+                    if node["label"] == "Pathogen"
+                ],
+            )
+        except ToolError:
+            raise
+        except Exception as exc:
+            raise _tool_failure("Could not compare pathogens", exc) from exc
+
+    @server.tool(description=_SEARCH_DESCRIPTION, structured_output=False)
+    async def search_amr_graph(
+        term: str,
+        priorityOnly: bool = True,
+        minPrevalence: float = 0.25,
+        includeStrictVariants: bool = False,
+        limit: PathwayLimit = 40,
+    ) -> CallToolResult:
+        try:
+            term = term.strip()
+            if not term:
+                raise ToolError("Search term must not be empty; supply a name or ID fragment.")
+            result = queries.search_amr_entities(
+                connection,
+                term,
+                limit=limit,
+                priorityOnly=priorityOnly,
+                minPrevalence=minPrevalence,
+                includeStrictVariants=includeStrictVariants,
+            )
+            filters = {
+                "priorityOnly": priorityOnly,
+                "minPrevalence": minPrevalence,
+                "includeStrictVariants": includeStrictVariants,
+            }
+            # Deliberately no structuredContent: this model-facing tool is text-only.
+            return _text_result(formatting.search_markdown(term, result, filters))
+        except ToolError:
+            raise
+        except Exception as exc:
+            raise _tool_failure("Could not search the AMR graph", exc) from exc
+
+    @server.tool(description=_CYPHER_DESCRIPTION, structured_output=False)
+    async def query_amr_cypher(
+        cypher: str,
+        params: dict[str, Any] | None = None,
+    ) -> CallToolResult:
+        try:
+            result = queries.run_readonly_cypher(connection, cypher, params)
+            structured: dict[str, Any] = {
+                "filters": {},
+                "truncated": result.truncated,
+                "elapsedMs": result.elapsed_ms,
+            }
+            if result.graph["nodes"] or result.graph["rels"]:
+                structured["graph"] = result.graph
+            return _text_result(
+                formatting.with_gene_citations(result.markdown, result.graph), structured
+            )
+        except ToolError:
+            raise
+        except Exception as exc:
+            raise _tool_failure(
+                "Invalid or failed read-only Cypher; check the syntax, parameters, "
+                "and read-only guard",
+                exc,
+            ) from exc
+
+    @server.tool(
+        meta={"ui": {"resourceUri": WIDGET_URI, "visibility": ["app"]}},
+        description=_EXPAND_DESCRIPTION,
+        structured_output=False,
+    )
+    async def expand_node(
+        nodeId: str,
+        limit: PathwayLimit | None = None,
+        priorityOnly: bool = True,
+        minPrevalence: float = 0.25,
+        includeStrictVariants: bool = False,
+    ) -> CallToolResult:
+        try:
+            nodeId = nodeId.strip()
+            if not nodeId:
+                raise ToolError("nodeId must not be empty; select a node from the graph.")
+            node = snapshots.find_node(connection, nodeId)
+            result = queries.expand_node_neighbors(
+                connection,
+                nodeId,
+                node["label"],
+                limit=limit,
+                priorityOnly=priorityOnly,
+                minPrevalence=minPrevalence,
+                includeStrictVariants=includeStrictVariants,
+            )
+            # Keep the hub available to the widget and Inspector even when every
+            # neighborhood relationship is filtered out.
+            if not any(item["id"] == nodeId for item in result.graph["nodes"]):
+                result.graph["nodes"].insert(0, node)
+            return _graph_result(
+                connection,
+                result,
+                {
+                    "priorityOnly": priorityOnly,
+                    "minPrevalence": minPrevalence,
+                    "includeStrictVariants": includeStrictVariants,
+                    "limit": limit,
+                },
+            )
+        except ToolError:
+            raise
+        except Exception as exc:
+            raise _tool_failure(f"Could not expand node {nodeId!r}", exc) from exc
+
+    return server
+
+
+def main() -> int:
+    try:
+        server = create_server()
+    except StartupError as exc:
+        print(f"AMR MCP startup failed: {exc}", file=sys.stderr)
+        return 1
+
+    server.run("stdio")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,3 +1,157 @@
-{"type":"step_start","timestamp":1796938815844,"sessionID":"ses_d9e19b0c7ffeH8M2VvMJuxwEMq","part":{"id":"prt_261e65964001qxNC5DPTuugE5v","sessionID":"ses_d9e19b0c7ffeH8M2VvMJuxwEMq","messageID":"msg_261e64f53001OMkIbDXfpz4224","type":"step-start","snapshot":"975178e792cac23f95dc98a23c6c54240b026c8f"}}
-{"type":"text","timestamp":1796938828843,"sessionID":"ses_d9e19b0c7ffeH8M2VvMJuxwEMq","part":{"id":"prt_261e6686a002n2jhZJK5oKCcF5","sessionID":"ses_d9e19b0c7ffeH8M2VvMJuxwEMq","messageID":"msg_261e64f53001OMkIbDXfpz4224","type":"text","text":"\"\"\"Shared Cypher expression and neighborhood query builders for the MCP layer.\n\nThese fragments mirror the frontend's active-prevalence semantics: the\n``strictVariant`` criteria are selected only when ``includeStrictVariants`` is\ntrue, otherwise ``perfect`` criteria are used. Null values are preserved and\nnever coerced to zero.\n\"\"\"\n\nfrom __future__ import annotations\n\nfrom wire import NODE_LABELS\n\n\nPATHWAY_MATCH = (\n    \"MATCH (p:Pathogen)-[r1:HARBORS]->(g:ResistanceGene)\"\n    \"-[r2:CONFERS_RESISTANCE_TO]->(d:DrugClass)\"\n)\nACTIVE_PREVALENCE = (\n    \"CASE WHEN $includeStrictVariants THEN {rel}.strictVariantPct \"\n    \"ELSE {rel}.perfectPct END\"\n)\nACTIVE_PLASMID_PREVALENCE = (\n    \"CASE WHEN $includeStrictVariants THEN {rel}.strictVariantPlasmidPct \"\n    \"ELSE {rel}.perfectPlasmidPct END\"\n)\nHARBORS_PATHOGEN = \"CASE WHEN n:Pathogen THEN n ELSE m END\"\nPATHWAY_ORDER = (\n    \"ORDER BY (\"\n    + ACTIVE_PREVALENCE.format(rel=\"r1\")\n    + \") DESC, p.name ASC, g.name ASC, d.name ASC\"\n)\n\n\ndef labeled_node_match(label: str) -> str:\n    \"\"\"Return the anchored node match used by detail and prevalence queries.\"\"\"\n    if label not in NODE_LABELS:\n        raise ValueError(f\"Unsupported node label: {label}\")\n    return f\"MATCH (n:{label} {{id: $id}})\"\n\n\ndef direct_neighborhood_query(label: str, capped: bool = True) -> str:\n    \"\"\"Cypher for direct one-hop expansion of a pathogen or resistance gene.\n\n    ``capped=False`` omits the ``LIMIT`` clause for the app's uncapped expansion.\n    \"\"\"\n    active = ACTIVE_PREVALENCE.format(rel=\"r\")\n    limit_clause = \"LIMIT $limit\" if capped else \"\"\n    return f\"\"\"\n        MATCH (n:{label} {{id: $id}})-[r]-(m)\n        WITH n, r, m, {HARBORS_PATHOGEN} AS p\n        WHERE type(r) <> 'HARBORS'\n           OR (($priorityOnly = false OR p.isPriority = true)\n               AND ({active}) >= $minPrevalence)\n        RETURN n, r, m\n        ORDER BY CASE WHEN type(r) = 'HARBORS' THEN 1 ELSE 0 END ASC,\n                 ({active}) DESC,\n                 m.name ASC\n        {limit_clause}\n    \"\"\"\n\n\ndef gene_hub_neighborhood_query(label: str, capped: bool = True) -> str:\n    \"\"\"Cypher for ranked gene-hub expansion of a drug class or mechanism.\n\n    ``capped=False`` omits the ``LIMIT`` clause for the app's uncapped expansion.\n    \"\"\"\n    active = ACTIVE_PREVALENCE.format(rel=\"h\")\n    limit_clause = \"LIMIT $limit\" if capped else \"\"\n    return f\"\"\"\n        MATCH (n:{label} {{id: $id}})<-[r]-(m:ResistanceGene)<-[h:HARBORS]-(p:Pathogen)\n        WHERE ($priorityOnly = false OR p.isPriority = true)\n          AND ({active}) >= $minPrevalence\n        WITH n, r, m, count(DISTINCT p) AS pathogenCount,\n             max({active}) AS topPrevalence\n        ORDER BY pathogenCount DESC, topPrevalence DESC, m.name ASC\n        {limit_clause}\n        RETURN n, r, m\n    \"\"\"\n\n\ndef pathogen_lookup_query() -> str:\n    \"\"\"Cypher resolving one selector to the best-matching pathogen.\n\n    Exact ID wins, then an exact case-insensitive name, then a name substring;\n    ties prefer priority pathogens and then alphabetical order.\n    \"\"\"\n    return \"\"\"\n        MATCH (p:Pathogen)\n        WHERE p.id = $selector\n           OR toLower(p.name) CONTAINS toLower($selector)\n        RETURN p\n        ORDER BY CASE WHEN p.id = $selector THEN 0\n                      WHEN toLower(p.name) = toLower($selector) THEN 1\n                      ELSE 2 END ASC,\n                 CASE WHEN p.isPriority = true THEN 0 ELSE 1 END ASC,\n                 p.name ASC,\n                 p.id ASC\n        LIMIT 1\n    \"\"\"\n\n\ndef _harbors_filter(plasmid_only: bool) -> str:\n    active = ACTIVE_PREVALENCE.format(rel=\"h\")\n    active_plasmid = ACTIVE_PLASMID_PREVALENCE.format(rel=\"h\")\n    plasmid_clause = f\"AND ({active_plasmid}) > 0\" if plasmid_only else \"\"\n    return (\n        \"($priorityOnly = false OR p.isPriority = true) \"\n        f\"AND ({active}) >= $minPrevalence {plasmid_clause}\"\n    )\n\n\ndef pathogen_top_genes_query(plasmid_only: bool) -> str:\n    \"\"\"Cypher for one pathogen's top-ranked HARBORS genes (mirrors US-002 focus).\"\"\"\n    active = ACTIVE_PREVALENCE.format(rel=\"h\")\n    return f\"\"\"\n        MATCH (p:Pathogen {{id: $pathogenId}})-[h:HARBORS]->(g:ResistanceGene)\n        WHERE {_harbors_filter(plasmid_only)}\n        WITH p, h, g\n        ORDER BY ({active}) DESC, g.name ASC, g.id ASC\n        LIMIT $limit\n        RETURN p, h, g\n    \"\"\"\n\n\ndef pathogen_bridges_query(plasmid_only: bool) -> str:\n    \"\"\"Cypher for every HARBORS edge from a selected pathogen to a returned gene.\n\n    Guarantees shared genes show all bridges among the compared pathogens even\n    when the gene ranks far lower for one of them.\n    \"\"\"\n    return f\"\"\"\n        MATCH (p:Pathogen)-[h:HARBORS]->(g:ResistanceGene)\n        WHERE p.id IN $pathogenIds AND g.id IN $geneIds\n          AND {_harbors_filter(plasmid_only)}\n        RETURN p, h, g\n        ORDER BY p.name ASC, g.name ASC, g.id ASC\n    \"\"\"\n\n\ndef gene_drug_classes_query() -> str:\n    \"\"\"Cypher attaching drug classes to already-limited genes.\"\"\"\n    return \"\"\"\n        MATCH (g:ResistanceGene)-[c:CONFERS_RESISTANCE_TO]->(d:DrugClass)\n        WHERE g.id IN $geneIds\n        RETURN g, c, d\n        ORDER BY g.name ASC, d.name ASC\n    \"\"\"\n\n\ndef gene_mechanisms_query() -> str:\n    \"\"\"Cypher attaching mechanisms to already-limited genes.\"\"\"\n    return \"\"\"\n        MATCH (g:ResistanceGene)-[u:USES_MECHANISM]->(m:Mechanism)\n        WHERE g.id IN $geneIds\n        RETURN g, u, m\n        ORDER BY g.name ASC, m.name ASC\n    \"\"\"","time":{"start":1796938819690,"end":1796938828843}}}
-{"type":"step_finish","timestamp":1796938828851,"sessionID":"ses_d9e19b0c7ffeH8M2VvMJuxwEMq","part":{"id":"prt_261e68c33001NiK2VQ4Y27hHLF","sessionID":"ses_d9e19b0c7ffeH8M2VvMJuxwEMq","messageID":"msg_261e64f53001OMkIbDXfpz4224","type":"step-finish","reason":"stop","snapshot":"975178e792cac23f95dc98a23c6c54240b026c8f","cost":0.01713592,"tokens":{"input":4686,"output":1486,"reasoning":424,"cache":{"read":8352,"write":0}}}}
+"""Shared Cypher expression and neighborhood query builders for the MCP layer.
+
+These fragments mirror the frontend's active-prevalence semantics: the
+``strictVariant`` criteria are selected only when ``includeStrictVariants`` is
+true, otherwise ``perfect`` criteria are used. Null values are preserved and
+never coerced to zero.
+"""
+
+from __future__ import annotations
+
+from wire import NODE_LABELS
+
+
+PATHWAY_MATCH = (
+    "MATCH (p:Pathogen)-[r1:HARBORS]->(g:ResistanceGene)"
+    "-[r2:CONFERS_RESISTANCE_TO]->(d:DrugClass)"
+)
+ACTIVE_PREVALENCE = (
+    "CASE WHEN $includeStrictVariants THEN {rel}.strictVariantPct "
+    "ELSE {rel}.perfectPct END"
+)
+ACTIVE_PLASMID_PREVALENCE = (
+    "CASE WHEN $includeStrictVariants THEN {rel}.strictVariantPlasmidPct "
+    "ELSE {rel}.perfectPlasmidPct END"
+)
+HARBORS_PATHOGEN = "CASE WHEN n:Pathogen THEN n ELSE m END"
+PATHWAY_ORDER = (
+    "ORDER BY ("
+    + ACTIVE_PREVALENCE.format(rel="r1")
+    + ") DESC, p.name ASC, g.name ASC, d.name ASC"
+)
+
+
+def labeled_node_match(label: str) -> str:
+    """Return the anchored node match used by detail and prevalence queries."""
+    if label not in NODE_LABELS:
+        raise ValueError(f"Unsupported node label: {label}")
+    return f"MATCH (n:{label} {{id: $id}})"
+
+
+def direct_neighborhood_query(label: str, capped: bool = True) -> str:
+    """Cypher for direct one-hop expansion of a pathogen or resistance gene.
+
+    ``capped=False`` omits the ``LIMIT`` clause for the app's uncapped expansion.
+    """
+    active = ACTIVE_PREVALENCE.format(rel="r")
+    limit_clause = "LIMIT $limit" if capped else ""
+    return f"""
+        MATCH (n:{label} {{id: $id}})-[r]-(m)
+        WITH n, r, m, {HARBORS_PATHOGEN} AS p
+        WHERE type(r) <> 'HARBORS'
+           OR (($priorityOnly = false OR p.isPriority = true)
+               AND ({active}) >= $minPrevalence)
+        RETURN n, r, m
+        ORDER BY CASE WHEN type(r) = 'HARBORS' THEN 1 ELSE 0 END ASC,
+                 ({active}) DESC,
+                 m.name ASC
+        {limit_clause}
+    """
+
+
+def gene_hub_neighborhood_query(label: str, capped: bool = True) -> str:
+    """Cypher for ranked gene-hub expansion of a drug class or mechanism.
+
+    ``capped=False`` omits the ``LIMIT`` clause for the app's uncapped expansion.
+    """
+    active = ACTIVE_PREVALENCE.format(rel="h")
+    limit_clause = "LIMIT $limit" if capped else ""
+    return f"""
+        MATCH (n:{label} {{id: $id}})<-[r]-(m:ResistanceGene)<-[h:HARBORS]-(p:Pathogen)
+        WHERE ($priorityOnly = false OR p.isPriority = true)
+          AND ({active}) >= $minPrevalence
+        WITH n, r, m, count(DISTINCT p) AS pathogenCount,
+             max({active}) AS topPrevalence
+        ORDER BY pathogenCount DESC, topPrevalence DESC, m.name ASC
+        {limit_clause}
+        RETURN n, r, m
+    """
+
+
+def pathogen_lookup_query() -> str:
+    """Cypher resolving one selector to the best-matching pathogen.
+
+    Exact ID wins, then an exact case-insensitive name, then a name substring;
+    ties prefer priority pathogens and then alphabetical order.
+    """
+    return """
+        MATCH (p:Pathogen)
+        WHERE p.id = $selector
+           OR toLower(p.name) CONTAINS toLower($selector)
+        RETURN p
+        ORDER BY CASE WHEN p.id = $selector THEN 0
+                      WHEN toLower(p.name) = toLower($selector) THEN 1
+                      ELSE 2 END ASC,
+                 CASE WHEN p.isPriority = true THEN 0 ELSE 1 END ASC,
+                 p.name ASC,
+                 p.id ASC
+        LIMIT 1
+    """
+
+
+def _harbors_filter(plasmid_only: bool) -> str:
+    active = ACTIVE_PREVALENCE.format(rel="h")
+    active_plasmid = ACTIVE_PLASMID_PREVALENCE.format(rel="h")
+    plasmid_clause = f"AND ({active_plasmid}) > 0" if plasmid_only else ""
+    return (
+        "($priorityOnly = false OR p.isPriority = true) "
+        f"AND ({active}) >= $minPrevalence {plasmid_clause}"
+    )
+
+
+def pathogen_top_genes_query(plasmid_only: bool) -> str:
+    """Cypher for one pathogen's top-ranked HARBORS genes (mirrors US-002 focus)."""
+    active = ACTIVE_PREVALENCE.format(rel="h")
+    return f"""
+        MATCH (p:Pathogen {{id: $pathogenId}})-[h:HARBORS]->(g:ResistanceGene)
+        WHERE {_harbors_filter(plasmid_only)}
+        WITH p, h, g
+        ORDER BY ({active}) DESC, g.name ASC, g.id ASC
+        LIMIT $limit
+        RETURN p, h, g
+    """
+
+
+def pathogen_bridges_query(plasmid_only: bool) -> str:
+    """Cypher for every HARBORS edge from a selected pathogen to a returned gene.
+
+    Guarantees shared genes show all bridges among the compared pathogens even
+    when the gene ranks far lower for one of them.
+    """
+    return f"""
+        MATCH (p:Pathogen)-[h:HARBORS]->(g:ResistanceGene)
+        WHERE p.id IN $pathogenIds AND g.id IN $geneIds
+          AND {_harbors_filter(plasmid_only)}
+        RETURN p, h, g
+        ORDER BY p.name ASC, g.name ASC, g.id ASC
+    """
+
+
+def gene_drug_classes_query() -> str:
+    """Cypher attaching drug classes to already-limited genes."""
+    return """
+        MATCH (g:ResistanceGene)-[c:CONFERS_RESISTANCE_TO]->(d:DrugClass)
+        WHERE g.id IN $geneIds
+        RETURN g, c, d
+        ORDER BY g.name ASC, d.name ASC
+    """
+
+
+def gene_mechanisms_query() -> str:
+    """Cypher attaching mechanisms to already-limited genes."""
+    return """
+        MATCH (g:ResistanceGene)-[u:USES_MECHANISM]->(m:Mechanism)
+        WHERE g.id IN $geneIds
+        RETURN g, u, m
+        ORDER BY g.name ASC, m.name ASC
+    """
