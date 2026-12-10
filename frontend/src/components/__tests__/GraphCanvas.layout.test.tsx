@@ -697,16 +697,26 @@ describe('GraphCanvas backdrop wiring', () => {
     ])
 
   /** Invokes one NVL mouse callback as the wrapper would on a real interaction. */
-  function interact(name: 'onPan' | 'onDrag' | 'onZoomAndPan'): void {
+  function interact(name: 'onPan' | 'onDrag' | 'onZoomAndPan', ...args: unknown[]): void {
     const callbacks = latestWrapperProps().mouseEventCallbacks as
-      | Record<string, ((...args: unknown[]) => void) | boolean | undefined>
+      | Record<string, ((...callbackArgs: unknown[]) => void) | boolean | undefined>
       | undefined
     const callback = callbacks?.[name]
     if (typeof callback !== 'function') {
       throw new Error(`${name} callback was not wired`)
     }
 
-    act(() => callback(new MouseEvent('mousemove')))
+    act(() => callback(...args))
+  }
+
+  /** Fires the NVL transition-done callback, which repaints from the committed viewport. */
+  function viewportTransitionDone(): void {
+    const callback = latestWrapperProps().nvlCallbacks?.onZoomTransitionDone
+    if (typeof callback !== 'function') {
+      throw new Error('onZoomTransitionDone callback was not wired')
+    }
+
+    act(() => callback())
   }
 
   it('repaints the mural through the NVL pan, zoom, and drag callbacks', () => {
@@ -714,26 +724,29 @@ describe('GraphCanvas backdrop wiring', () => {
     giveCanvasSize(800, 600)
     context.fillText.mockClear()
 
-    interact('onPan')
+    interact('onPan', { x: 0, y: 0 })
     expect(context.fillText.mock.calls.map(([name]) => name)).toEqual(['p1', 'p2'])
 
     context.fillText.mockClear()
     interact('onDrag')
-    expect(context.fillText).toHaveBeenCalledTimes(2)
+    // Dragging nodes does not move the pinned pins, so the mural is left untouched.
+    expect(context.fillText).not.toHaveBeenCalled()
 
     context.fillText.mockClear()
-    interact('onZoomAndPan')
+    interact('onZoomAndPan', 1, 0, 0)
     expect(context.fillText).toHaveBeenCalledTimes(2)
   })
 
-  it('projects the mural with the live NVL scale and pan', () => {
+  it('paints the viewport reported by the callback instead of NVL pending state', () => {
     renderCanvas({ graphState: pinnedGraph() })
     giveCanvasSize(800, 600)
-    nvlMocks.getScale.mockReturnValue(2)
-    nvlMocks.getPan.mockReturnValue({ x: 100, y: 50 })
+    // NVL applies setZoomAndPan on its next animation frame, so getScale/getPan still
+    // return the previous viewport inside the callback.
+    nvlMocks.getScale.mockReturnValue(1)
+    nvlMocks.getPan.mockReturnValue({ x: 0, y: 0 })
     context.fillText.mockClear()
 
-    interact('onPan')
+    interact('onZoomAndPan', 2, 100, 50)
 
     const offset =
       BACKDROP_LABEL_GAP_PX +
@@ -745,23 +758,40 @@ describe('GraphCanvas backdrop wiring', () => {
     expect(leftX).toBeCloseTo((-380 - 100) * 2 + 400 - offset)
   })
 
-  it('skips painting until NVL exposes a real viewport', () => {
+  it('uses the callback pan together with the current NVL scale', () => {
+    renderCanvas({ graphState: pinnedGraph() })
+    giveCanvasSize(800, 600)
+    nvlMocks.getScale.mockReturnValue(2)
+    nvlMocks.getPan.mockReturnValue({ x: 0, y: 0 })
+    context.fillText.mockClear()
+
+    interact('onPan', { x: 100, y: 50 })
+
+    const offset =
+      BACKDROP_LABEL_GAP_PX +
+      BACKDROP_NODE_WORLD_RADIUS * 2 +
+      (BACKDROP_WORLD_FONT_SIZE * 2) / 2
+    const [, leftX] = context.fillText.mock.calls[0] as [string, number, number]
+    expect(leftX).toBeCloseTo((-380 - 100) * 2 + 400 - offset)
+  })
+
+  it('skips painting until NVL exposes a pan and zoom', () => {
     renderCanvas({ graphState: pinnedGraph() })
     giveCanvasSize(800, 600)
     nvlMocks.getPan.mockReturnValue(null)
     context.fillText.mockClear()
 
     // NVL hands out its ref before the controller has a pan; a repaint must not throw.
-    expect(() => interact('onPan')).not.toThrow()
+    expect(() => viewportTransitionDone()).not.toThrow()
     expect(context.fillText).not.toHaveBeenCalled()
 
     nvlMocks.getScale.mockReturnValue(undefined)
     nvlMocks.getPan.mockReturnValue({ x: 0, y: 0 })
-    expect(() => interact('onPan')).not.toThrow()
+    expect(() => viewportTransitionDone()).not.toThrow()
     expect(context.fillText).not.toHaveBeenCalled()
 
     nvlMocks.getScale.mockReturnValue(1)
-    interact('onPan')
+    viewportTransitionDone()
     expect(context.fillText).toHaveBeenCalledTimes(2)
   })
 })

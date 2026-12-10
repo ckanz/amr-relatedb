@@ -109,6 +109,20 @@ describe('GraphBackdrop', () => {
     expect(leftX).toBe((-380 - 100) * 2 + 400 - offset)
   })
 
+  it('uses an explicit viewport snapshot before NVL commits the new pan and zoom', () => {
+    const getViewport = vi.fn(() => ({ zoom: 1, panX: 0, panY: 0 }))
+    const { canvas, handle } = renderBackdrop(getViewport)
+    giveSize(canvas, 800, 600)
+
+    handle()?.repaint({ zoom: 2, panX: 100, panY: 50 })
+
+    expect(getViewport).not.toHaveBeenCalled()
+    const offset =
+      BACKDROP_LABEL_GAP_PX + BACKDROP_NODE_WORLD_RADIUS * 2 + (BACKDROP_WORLD_FONT_SIZE * 2) / 2
+    const [, leftX] = context.fillText.mock.calls[0] as [string, number, number]
+    expect(leftX).toBeCloseTo((-380 - 100) * 2 + 400 - offset)
+  })
+
   it('leaves the mural untouched while NVL has no viewport', () => {
     const { canvas, handle } = renderBackdrop(() => null)
     giveSize(canvas, 800, 600)

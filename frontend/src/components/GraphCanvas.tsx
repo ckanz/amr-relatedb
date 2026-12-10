@@ -166,7 +166,12 @@ export function GraphCanvas({
   useEffect(() => cancelHoverTimer, [cancelHoverTimer])
 
   // The mural is repainted imperatively so viewport changes never re-render the tree.
-  const repaintBackdrop = useCallback(() => backdropRef.current?.repaint(), [])
+  // Callbacks that report a viewport pass it through: NVL applies `setZoomAndPan` on its
+  // next animation frame, so reading `getScale`/`getPan` synchronously would paint the
+  // previous frame and the names would lag (or never move for a single wheel notch).
+  const repaintBackdrop = useCallback((viewport?: NvlViewportSnapshot) => {
+    backdropRef.current?.repaint(viewport)
+  }, [])
   const getBackdropViewport = useCallback((): NvlViewportSnapshot | null => {
     const nvl = nvlRef.current
     if (nvl === null) {
@@ -194,23 +199,26 @@ export function GraphCanvas({
       },
       onNodeDoubleClick: (node: Node) => expand(node.id),
       // Panning, dragging, and zooming move the graph under the pointer, so any pending
-      // or open hover tooltip is dropped immediately and the backdrop mural is repainted
-      // so pathogen names track the new viewport.
-      onPan: () => {
+      // or open hover tooltip is dropped immediately. Pan and zoom callbacks carry the
+      // final viewport values; use them so the mural does not paint one frame behind.
+      onPan: (pan) => {
         hideNodeHover()
-        repaintBackdrop()
+        // Panning never changes the zoom, so the committed NVL scale is current.
+        const viewport = getBackdropViewport()
+        if (viewport !== null) {
+          repaintBackdrop({ zoom: viewport.zoom, panX: pan.x, panY: pan.y })
+        }
       },
       onDrag: () => {
         hideNodeHover()
-        repaintBackdrop()
       },
-      onZoomAndPan: () => {
+      onZoomAndPan: (zoom, panX, panY) => {
         hideNodeHover()
-        repaintBackdrop()
+        repaintBackdrop({ zoom, panX, panY })
       },
       onHover: handleNodeHover,
     }),
-    [expand, handleNodeHover, hideNodeHover, repaintBackdrop, setSelectedNodeId],
+    [expand, getBackdropViewport, handleNodeHover, hideNodeHover, repaintBackdrop, setSelectedNodeId],
   )
 
   const handleFit = useCallback(() => {

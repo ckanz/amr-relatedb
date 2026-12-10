@@ -11,6 +11,8 @@ import { GraphKey } from '../../components/graph/GraphKey'
 import { GraphBackdrop } from '../../components/graph/GraphBackdrop'
 import { computePathogenPinMap } from '../../graph/pathogenAnchors'
 import {
+  BACKDROP_LABEL_GAP_PX,
+  BACKDROP_NODE_WORLD_RADIUS,
   backdropFitFontSizePx,
   collectBackdropLandmarks,
 } from '../../graph/pathogenBackdrop'
@@ -546,7 +548,9 @@ describe('MCP widget', () => {
       ([text]) => text === 'Citrobacter freundii',
     ) as [string, number, number]
     expect(initial[1]).toBeCloseTo(320)
-    expect(initial[2]).toBeCloseTo(-380 + 240 - (30 + fontAtZoom(1) / 2))
+    const offsetAtZoom = (zoom: number) =>
+      BACKDROP_LABEL_GAP_PX + BACKDROP_NODE_WORLD_RADIUS * zoom + fontAtZoom(zoom) / 2
+    expect(initial[2]).toBeCloseTo(-380 + 240 - offsetAtZoom(1))
     muralContext.fillText.mockClear()
 
     fireEvent.click(screen.getByRole('button', { name: 'Pan and zoom graph' }))
@@ -560,6 +564,6 @@ describe('MCP widget', () => {
       ([text]) => text === 'Citrobacter freundii',
     ) as [string, number, number]
     expect(citrobacter[1]).toBeCloseTo(170)
-    expect(citrobacter[2]).toBeCloseTo((-380 - 60) * 1.5 + 240 - (40 + fontAtZoom(1.5) / 2))
+    expect(citrobacter[2]).toBeCloseTo((-380 - 60) * 1.5 + 240 - offsetAtZoom(1.5))
   })
 })

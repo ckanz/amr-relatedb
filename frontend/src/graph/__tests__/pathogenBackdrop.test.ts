@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { GraphNode } from '../../types/amr'
 import { computePathogenPinMap } from '../pathogenAnchors'
+import { toNvlNode } from '../nvlStyling'
 import {
   BACKDROP_FADE_END_ZOOM,
   BACKDROP_GLYPH_WIDTH_RATIO,
@@ -8,6 +9,7 @@ import {
   BACKDROP_LABEL_PADDING_PX,
   BACKDROP_MAX_FONT_PX,
   BACKDROP_MIN_FONT_PX,
+  BACKDROP_NODE_WORLD_RADIUS,
   BACKDROP_WORLD_FONT_SIZE,
   backdropFitFontSizePx,
   backdropFontSizePx,
@@ -189,6 +191,18 @@ describe('backdropFitFontSizePx', () => {
     expect(zoomed).toBeCloseTo(separationAtZoom(2))
     expect(zoomed).toBeGreaterThan(backdropFitFontSizePx(landmarks, viewport()) * 1.9)
     expect(zoomed).toBeLessThanOrEqual(backdropFontSizePx(viewport({ zoom: 2 })))
+  })
+})
+
+describe('BACKDROP_NODE_WORLD_RADIUS', () => {
+  it('matches the NVL radius of a pinned priority pathogen', () => {
+    const pathogen = toNvlNode({
+      id: 'p1',
+      label: 'Pathogen',
+      properties: { isPriority: true },
+    })
+
+    expect(pathogen.size).toBe(BACKDROP_NODE_WORLD_RADIUS)
   })
 })
 

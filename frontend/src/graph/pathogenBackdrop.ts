@@ -35,8 +35,11 @@ export const BACKDROP_WORLD_FONT_SIZE = 64
 export const BACKDROP_MIN_FONT_PX = 12
 /** Largest mural font size in CSS pixels, so deep zooms stay tasteful. */
 export const BACKDROP_MAX_FONT_PX = 200
-/** Pinned pathogen radius in layout units, used to offset names clear of the node. */
-export const BACKDROP_NODE_WORLD_RADIUS = 20
+/**
+ * Pinned pathogen radius in layout units, used to offset names clear of the node.
+ * NVL's `size` is a radius, and `nvlStyling` gives priority pathogens size 38.
+ */
+export const BACKDROP_NODE_WORLD_RADIUS = 38
 /** Extra clearance between a node edge and its mural name, in CSS pixels. */
 export const BACKDROP_LABEL_GAP_PX = 10
 /** Mural ink opacity applied on top of the theme color. */

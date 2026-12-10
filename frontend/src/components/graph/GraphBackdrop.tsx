@@ -23,8 +23,12 @@ export type NvlViewportReader = () => NvlViewportSnapshot | null
 
 /** Imperative handle used by the graph canvas to repaint the mural. */
 export interface GraphBackdropHandle {
-  /** Repaints the mural synchronously from the current NVL viewport. */
-  repaint: () => void
+  /**
+   * Repaints the mural synchronously from the current NVL viewport, or from an explicit
+   * viewport snapshot when NVL's own state has not committed yet (wheel zoom and pan
+   * callbacks report the final pan/zoom before NVL applies it on the next frame).
+   */
+  repaint: (viewport?: NvlViewportSnapshot) => void
 }
 
 /** Props for the pathogen-name mural painted behind the NVL canvas. */
@@ -63,7 +67,7 @@ export function GraphBackdrop({ landmarks, getViewport, ref }: GraphBackdropProp
   // Latest props for imperative repaints, which run outside the render cycle.
   const latestRef = useRef({ landmarks, getViewport })
 
-  const paint = useCallback(() => {
+  const paint = useCallback((viewportOverride?: NvlViewportSnapshot) => {
     const canvas = canvasRef.current
     if (canvas === null) {
       return
@@ -77,7 +81,7 @@ export function GraphBackdrop({ landmarks, getViewport, ref }: GraphBackdropProp
       return
     }
 
-    const viewport = latestRef.current.getViewport()
+    const viewport = viewportOverride ?? latestRef.current.getViewport()
     if (viewport === null) {
       return
     }
