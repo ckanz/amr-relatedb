@@ -229,6 +229,30 @@ export function GraphBackdrop({ landmarks, getViewport, getNodes, relationships,
     return () => observer.disconnect()
   }, [repaint])
 
+  // Theme switches change the computed grid ink, name ink, and halo background without
+  // touching the canvas itself: the app and the MCP widget swap the `ndl-theme-*` class
+  // on an ancestor shell, and MCP hosts set `data-theme`, a `dark` class, or inline
+  // CSS variables (`style`) on the document element. Watch those attributes on the
+  // ancestor chain (not the subtree, so unrelated UI class churn never repaints).
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (canvas === null || typeof MutationObserver === 'undefined') {
+      return
+    }
+
+    const observer = new MutationObserver(() => repaint())
+    for (let element = canvas.parentElement; element !== null; element = element.parentElement) {
+      observer.observe(element, {
+        attributes: true,
+        attributeFilter: element === document.documentElement
+          ? ['class', 'data-theme', 'style']
+          : ['class', 'data-theme'],
+      })
+    }
+
+    return () => observer.disconnect()
+  }, [repaint])
+
   return <canvas ref={canvasRef} className="graph-backdrop" aria-hidden="true" />
 }
 

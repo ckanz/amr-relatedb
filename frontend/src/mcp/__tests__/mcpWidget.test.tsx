@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { useMemo } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { App, UseAppOptions } from '@modelcontextprotocol/ext-apps/react'
@@ -34,6 +35,11 @@ const hostMocks = vi.hoisted(() => ({
   viewport: { zoom: 1, panX: 0, panY: 0 },
   /** Latest mural handle, used to simulate NVL repaint events. */
   backdropHandle: null as { repaint: () => void } | null,
+  // Stable readers, like the real canvas's memoized callbacks: re-renders alone
+  // (e.g. a theme class change) must not be what repaints the backdrop.
+  getViewport: () => ({ ...hostMocks.viewport }),
+  getNodes: () => new Map(),
+  relationships: [] as never[],
 }))
 
 vi.mock('@modelcontextprotocol/ext-apps/react', () => ({
@@ -46,15 +52,21 @@ vi.mock('@modelcontextprotocol/ext-apps/react', () => ({
 }))
 
 vi.mock('../../components/GraphCanvas', () => ({
-  default: (props: GraphCanvasProps) => {
+  default: function MockGraphCanvas(props: GraphCanvasProps) {
     hostMocks.canvasProps(props)
     // Mirror the real canvas: pinned pathogens become mural landmarks painted
     // behind the NVL container, using the production anchor and landmark code.
-    const pinMap = computePathogenPinMap(
-      Array.from(props.graphState.nodes.values()),
-      props.layout === 'forceDirected',
+    // Memoized like the real canvas, so a re-render alone never repaints the backdrop.
+    const { nodes } = props.graphState
+    const forceDirected = props.layout === 'forceDirected'
+    const landmarks = useMemo(
+      () =>
+        collectBackdropLandmarks(
+          nodes,
+          computePathogenPinMap(Array.from(nodes.values()), forceDirected),
+        ),
+      [nodes, forceDirected],
     )
-    const landmarks = collectBackdropLandmarks(props.graphState.nodes, pinMap)
     return (
       <div data-testid="graph-canvas">
         <div className="graph-nvl-container">
@@ -63,9 +75,9 @@ vi.mock('../../components/GraphCanvas', () => ({
               hostMocks.backdropHandle = handle
             }}
             landmarks={landmarks}
-            getViewport={() => ({ ...hostMocks.viewport })}
-            getNodes={() => new Map()}
-            relationships={[]}
+            getViewport={hostMocks.getViewport}
+            getNodes={hostMocks.getNodes}
+            relationships={hostMocks.relationships}
           />
         </div>
         <span data-testid="node-count">{props.graphState.nodes.size}</span>
@@ -658,6 +670,141 @@ describe('MCP widget', () => {
     // painted again, so the widget's map canvas moves exactly with the graph.
     expect(muralContext.clearRect).toHaveBeenCalledWith(0, 0, 640, 480)
     expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(names)
+  })
+})
+
+describe('MCP widget backdrop parity', () => {
+  /** Captured `ResizeObserver` instances, so tests can simulate host-driven resizes. */
+  let resizeObservers: Array<{ callback: ResizeObserverCallback; targets: Element[] }> = []
+  const originalResizeObserver = globalThis.ResizeObserver
+  let themeStyles: HTMLStyleElement | null = null
+
+  beforeEach(() => {
+    resizeObservers = []
+    globalThis.ResizeObserver = class {
+      private readonly entry: { callback: ResizeObserverCallback; targets: Element[] }
+      constructor(callback: ResizeObserverCallback) {
+        this.entry = { callback, targets: [] }
+        resizeObservers.push(this.entry)
+      }
+      observe(target: Element) {
+        this.entry.targets.push(target)
+      }
+      unobserve() {}
+      disconnect() {
+        this.entry.targets = []
+      }
+    } as unknown as typeof ResizeObserver
+  })
+
+  afterEach(() => {
+    globalThis.ResizeObserver = originalResizeObserver
+    themeStyles?.remove()
+    themeStyles = null
+  })
+
+  /** Simulates the host resizing the widget iframe, which resizes the backdrop box. */
+  function resizeBackdrop(canvas: HTMLCanvasElement, width: number, height: number): void {
+    giveMuralSize(canvas, width, height)
+    act(() => {
+      for (const observer of resizeObservers) {
+        if (observer.targets.includes(canvas)) {
+          observer.callback([], observer as unknown as ResizeObserver)
+        }
+      }
+    })
+  }
+
+  /** Records the fill style active at each `fill()` call (the dot grid's only fill). */
+  function recordGridFillStyles(): string[] {
+    const styles: string[] = []
+    muralContext.fill.mockImplementation(() => {
+      styles.push(muralContext.fillStyle)
+    })
+    return styles
+  }
+
+  it('mounts the backdrop inside the widget canvas with the grid only when nothing is pinned', () => {
+    render(<McpWidget />)
+    // A snapshot without pathogens: nothing can be pinned, so only the grid paints.
+    emitToolResult({
+      ...initialToolResult(),
+      structuredContent: {
+        ...initialToolResult().structuredContent,
+        graph: { nodes: [gene, mechanism], rels: expansionGraph.rels },
+      },
+    })
+
+    const canvas = muralCanvas()
+    // The backdrop lives inside the widget shell and the NVL container, behind the graph.
+    expect(canvas.closest('.mcp-widget')).not.toBeNull()
+    expect(canvas.closest('.graph-nvl-container')).not.toBeNull()
+
+    resizeBackdrop(canvas, 720, 560)
+
+    expect(canvas.width).toBe(720)
+    expect(canvas.height).toBe(560)
+    // Grid dots are painted; no pathogen is pinned, so no names.
+    expect(muralContext.arc).toHaveBeenCalled()
+    expect(muralContext.fillText).not.toHaveBeenCalled()
+  })
+
+  it('mounts the backdrop with the grid and names when pathogens are pinned', () => {
+    const names = ['Citrobacter freundii', 'Escherichia coli', 'Klebsiella pneumoniae']
+    render(<McpWidget />)
+    emitToolResult(muralToolResult(names))
+
+    resizeBackdrop(muralCanvas(), 720, 560)
+
+    expect(muralContext.arc).toHaveBeenCalled()
+    expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(names)
+  })
+
+  it('repaints the backdrop at the new size when the host resizes the widget', () => {
+    const names = ['Citrobacter freundii', 'Escherichia coli']
+    render(<McpWidget />)
+    emitToolResult(muralToolResult(names))
+
+    const canvas = muralCanvas()
+    resizeBackdrop(canvas, 720, 560)
+    expect(canvas.width).toBe(720)
+    muralContext.clearRect.mockClear()
+    muralContext.fillText.mockClear()
+
+    // The host grows the inline iframe; the backdrop follows without a graph change.
+    resizeBackdrop(canvas, 960, 640)
+
+    expect(canvas.width).toBe(960)
+    expect(canvas.height).toBe(640)
+    expect(muralContext.clearRect).toHaveBeenCalledWith(0, 0, 960, 640)
+    expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(names)
+  })
+
+  it('repaints the backdrop with the new theme colours when the host switches theme', async () => {
+    // Theme tokens as the design system declares them per theme class.
+    themeStyles = document.createElement('style')
+    themeStyles.textContent = `
+      .ndl-theme-light .graph-backdrop { --theme-color-neutral-border-weak: rgb(1, 2, 3); }
+      .ndl-theme-dark .graph-backdrop { --theme-color-neutral-border-weak: rgb(4, 5, 6); }
+    `
+    document.head.appendChild(themeStyles)
+    applyHostTheme('light')
+    const gridFillStyles = recordGridFillStyles()
+
+    render(<McpWidget />)
+    emitToolResult(initialToolResult())
+    const canvas = muralCanvas()
+    resizeBackdrop(canvas, 720, 560)
+    expect(gridFillStyles.at(-1)).toBe('rgb(1, 2, 3)')
+    muralContext.clearRect.mockClear()
+    gridFillStyles.length = 0
+
+    // No resize, pan, or graph change: only the host theme flips.
+    applyHostTheme('dark')
+    await waitFor(() => expect(widgetTheme()).toBe('dark'))
+
+    await waitFor(() => expect(muralContext.clearRect).toHaveBeenCalledWith(0, 0, 720, 560))
+    await waitFor(() => expect(gridFillStyles.at(-1)).toBe('rgb(4, 5, 6)'))
   })
 })
 
