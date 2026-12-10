@@ -318,3 +318,38 @@ function hoverRelationships(): Map<string, GraphRel> {
     ['confers-1', makeRel('confers-1', 'CONFERS_RESISTANCE_TO', 'gene-1', 'drug-1')],
   ])
 }
+
+describe('GraphCanvas protected nodes', () => {
+  function visibleNodeIds(): string[] {
+    const props = nvlMocks.wrapper.mock.calls.at(-1)?.[0] as
+      | InteractiveNvlWrapperProps
+      | undefined
+    return (props?.nodes ?? []).map((node) => String(node.id))
+  }
+
+  it('keeps protected nodes visible when their layer is toggled off', () => {
+    render(
+      <GraphCanvas
+        {...makeProps()}
+        displayOptions={{ ...DEFAULT_GRAPH_DISPLAY_OPTIONS, showDrugClasses: false }}
+        protectedNodeIds={['drug-1']}
+      />,
+    )
+
+    // The DrugClass layer is off, but the server-protected drug class stays.
+    expect(visibleNodeIds()).toContain('drug-1')
+    expect(visibleNodeIds()).toContain('pathogen-1')
+  })
+
+  it('hides unprotected nodes when their layer is toggled off', () => {
+    render(
+      <GraphCanvas
+        {...makeProps()}
+        displayOptions={{ ...DEFAULT_GRAPH_DISPLAY_OPTIONS, showDrugClasses: false }}
+      />,
+    )
+
+    expect(visibleNodeIds()).not.toContain('drug-1')
+    expect(visibleNodeIds()).toContain('pathogen-1')
+  })
+})

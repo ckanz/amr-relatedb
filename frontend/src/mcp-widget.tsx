@@ -18,6 +18,7 @@ import {
   toolErrorMessage,
   type WidgetStructuredContent,
 } from './mcp/payloadValidation'
+import { expansionRequestArguments } from './mcp/expansionRequest'
 import { resolveTheme } from './theme'
 import type { InspectorLoaders } from './types/inspector'
 
@@ -38,7 +39,7 @@ export function McpWidget() {
   const [structuredContent, setStructuredContent] = useState<WidgetStructuredContent | null>(null)
 
   const fetchNeighborhood = useCallback<ExplorerDataSource['fetchNeighborhood']>(
-    async (nodeId, _label, filters) => {
+    async (nodeId, _label, filters, limit) => {
       const currentApp = appRef.current
       if (currentApp === null) {
         throw new Error('The MCP host is not connected.')
@@ -46,14 +47,10 @@ export function McpWidget() {
 
       const result = await currentApp.callServerTool({
         name: 'expand_node',
-        arguments: {
-          nodeId,
-          // No limit argument: expansions are uncapped like the app's Max tier,
-          // and the server treats an omitted limit as no row cap.
-          priorityOnly: filters.priorityOnly,
-          minPrevalence: filters.minPrevalence,
-          includeStrictVariants: filters.includeStrictVariants,
-        },
+        // Uncapped like the app's Max tier: `expansionRequestArguments` omits
+        // the limit for the `UNLIMITED_ROWS` budget, which the server treats
+        // as no row cap.
+        arguments: expansionRequestArguments(nodeId, filters, limit),
       })
       const nextContent = parseToolResult(result)
       if (result.isError === true || nextContent === null) {

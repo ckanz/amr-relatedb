@@ -402,9 +402,9 @@ describe('MCP widget', () => {
       ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
       showMechanisms: true,
     })
-    // A mixed protectedNodeIds hint is malformed, so it is dropped whole
-    // (the shared #40 validation rule) and no node is protected.
-    expect(protectedNodeIds()).toEqual([])
+    // Non-string entries are dropped so a bad value cannot smuggle an
+    // arbitrary object into the protected set; the valid ID stays protected.
+    expect(protectedNodeIds()).toEqual([pathogen.id])
   })
 
   it('keeps user layout picks and layer toggles across new results', () => {
