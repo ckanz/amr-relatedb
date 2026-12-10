@@ -32,5 +32,5 @@ When testing UI changes locally (`npm run dev` or `npm run preview`):
 
 1. **Canvas & Pathogens:** App hydrates to 100% and opens on a single pinned pathogen hub. Adding 2–6 bacteria via **+ Compare** arranges them in poles/rings with shared resistance genes pulled between them.
 2. **Layer Pills & Layouts:** Toggling **Antibiotics**, **How it resists**, and **Spreadable only** updates the visible graph immediately without losing selections, and switching between Force-directed, Hierarchical, and Circular layouts re-fits cleanly.
-3. **Inspector & Expansion:** Clicking a node opens the right-hand Inspector (with CARD ARO links on genes and prevalence breakdowns); double-clicking expands its 1-hop neighborhood.
+3. **Inspector & Expansion:** Clicking a node opens the right-hand Inspector (with CARD ARO links on genes and prevalence breakdowns); its **Expand neighbors** button expands the node's 1-hop neighborhood.
 4. **Atlas & Theme:** Switching to **Atlas** renders paginated mini-graph cards that open in Canvas when clicked; light/dark theme toggle persists across reloads.

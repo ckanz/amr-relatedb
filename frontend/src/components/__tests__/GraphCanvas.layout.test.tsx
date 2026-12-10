@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 import type NVL from '@neo4j-nvl/base'
 import type { LayoutOptions, Node, NvlOptions } from '@neo4j-nvl/base'
 import type { InteractiveNvlWrapperProps } from '@neo4j-nvl/react'
-import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useMemo, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -357,14 +357,15 @@ describe('GraphCanvas layouts', () => {
     expect(nvlMocks.fit).toHaveBeenCalledWith(['node-1', 'node-2', 'node-3'])
   })
 
-  it('does not refit when the node set is unchanged, so drags track the cursor', () => {
+  it('does not refit when the node set is unchanged, so layout restarts keep the viewport', () => {
     nvlMocks.getNodes.mockReturnValue([{ id: 'node-1' }, { id: 'node-2' }])
     renderCanvas({ layout: 'forceDirected' })
 
     act(() => latestWrapperProps().nvlCallbacks?.onLayoutDone?.())
     nvlMocks.fit.mockClear()
 
-    // A drag reheats the force layout, which fires onLayoutDone with the same nodes.
+    // Re-applying the pathogen pins (e.g. after switching back to the force-directed
+    // layout) restarts the layout with the same nodes.
     act(() => latestWrapperProps().nvlCallbacks?.onLayoutDone?.())
     expect(nvlMocks.fit).not.toHaveBeenCalled()
 
@@ -407,24 +408,26 @@ describe('GraphCanvas layouts', () => {
     }
   })
 
-  it('wires node click, canvas click, and node double-click to graph actions', () => {
+  it('wires node click, canvas click, pan, and zoom but not drag or double-click', () => {
     const graphState = makeGraphState([makeNode('node-1')])
     const expansion = makeExpansion()
     renderCanvas({ graphState, expansion })
 
     const callbacks = latestWrapperProps().mouseEventCallbacks
     expect(callbacks?.onPan).toBeTypeOf('function')
-    expect(callbacks?.onDrag).toBeTypeOf('function')
     expect(callbacks?.onHover).toBeTypeOf('function')
     expect(callbacks?.onZoomAndPan).toBeTypeOf('function')
+    // Node dragging and double-click expansion are removed: no callback may be wired,
+    // so the wrapper never creates NVL's DragNodeInteraction or double-click handler.
+    // Any of onDrag/onDragStart/onDragEnd would instantiate the drag interaction.
+    expect(callbacks?.onDrag).toBeUndefined()
+    expect(callbacks?.onDragStart).toBeUndefined()
+    expect(callbacks?.onDragEnd).toBeUndefined()
+    expect(callbacks?.onNodeDoubleClick).toBeUndefined()
+
     const onNodeClick = callbacks?.onNodeClick
     const onCanvasClick = callbacks?.onCanvasClick
-    const onNodeDoubleClick = callbacks?.onNodeDoubleClick
-    if (
-      typeof onNodeClick !== 'function' ||
-      typeof onCanvasClick !== 'function' ||
-      typeof onNodeDoubleClick !== 'function'
-    ) {
+    if (typeof onNodeClick !== 'function' || typeof onCanvasClick !== 'function') {
       throw new Error('Expected mouse callbacks to be functions')
     }
 
@@ -434,9 +437,22 @@ describe('GraphCanvas layouts', () => {
 
     onCanvasClick(new MouseEvent('click'))
     expect(graphState.setSelectedNodeId).toHaveBeenCalledWith(null)
+    expect(expansion.expand).not.toHaveBeenCalled()
+  })
 
-    onNodeDoubleClick(node, undefined as never, new MouseEvent('dblclick'))
-    expect(expansion.expand).toHaveBeenCalledWith('node-1')
+  it('leaves the graph and expansion untouched when a node is double-clicked', () => {
+    const graphState = makeGraphState([makeNode('node-1')])
+    const expansion = makeExpansion()
+    renderCanvas({ graphState, expansion })
+
+    // No onNodeDoubleClick callback exists, so a double-click reaches nothing: the
+    // graph is neither merged nor replaced and the node is not expanded.
+    fireEvent.doubleClick(screen.getByTestId('nvl-wrapper'))
+
+    expect(expansion.expand).not.toHaveBeenCalled()
+    expect(graphState.merge).not.toHaveBeenCalled()
+    expect(graphState.replace).not.toHaveBeenCalled()
+    expect(graphState.setSelectedNodeId).not.toHaveBeenCalled()
   })
 
   it('marks only the selected node in the NVL node input', () => {
@@ -733,7 +749,7 @@ describe('GraphCanvas backdrop wiring', () => {
   const singlePinnedGraph = () => makeGraphState([makeNode('p1')])
 
   /** Invokes one NVL mouse callback as the wrapper would on a real interaction. */
-  function interact(name: 'onPan' | 'onDrag' | 'onZoomAndPan', ...args: unknown[]): void {
+  function interact(name: 'onPan' | 'onZoomAndPan', ...args: unknown[]): void {
     const callbacks = latestWrapperProps().mouseEventCallbacks as
       | Record<string, ((...callbackArgs: unknown[]) => void) | boolean | undefined>
       | undefined
@@ -755,18 +771,13 @@ describe('GraphCanvas backdrop wiring', () => {
     act(() => callback())
   }
 
-  it('repaints the backdrop through the NVL pan, zoom, and drag callbacks', () => {
+  it('repaints the backdrop through the NVL pan and zoom callbacks', () => {
     renderCanvas({ graphState: pinnedGraph() })
     giveCanvasSize(800, 600)
     context.fillText.mockClear()
 
     interact('onPan', { x: 0, y: 0 })
     expect(context.fillText.mock.calls.map(([name]) => name)).toEqual(['p1', 'p2'])
-
-    context.fillText.mockClear()
-    interact('onDrag')
-    // Dragging moves live nodes; the follow loop repaints the backdrop around them.
-    expect(context.fillText).toHaveBeenCalledTimes(2)
 
     context.fillText.mockClear()
     interact('onZoomAndPan', 1, 0, 0)

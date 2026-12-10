@@ -79,14 +79,15 @@ export function GraphCanvas({
   emptyStateDescription = DEFAULT_EMPTY_STATE_DESCRIPTION,
 }: GraphCanvasProps) {
   const { nodes, relationships, selectedNodeId, clear, setSelectedNodeId } = graphState
-  const { expand, invalidate } = expansion
+  const { invalidate } = expansion
   const [initializationError, setInitializationError] = useState<Error | null>(null)
   const nvlRef = useRef<NVL>(null)
   // NVL requires the minimap element to exist before it creates the graph instance.
   const [minimapContainer, setMinimapContainer] = useState<HTMLDivElement | null>(null)
   // Backdrop mural handle: pan/zoom events repaint it imperatively, without re-rendering.
   const backdropRef = useRef<GraphBackdropHandle>(null)
-  // Signature of the node ids last auto-fitted, so drag-induced layout reheats don't refit.
+  // Signature of the node ids last auto-fitted, so layout restarts that keep the node
+  // set (e.g. re-applying the pathogen pins after a layout switch) don't refit.
   const fittedNodeSignatureRef = useRef<string | null>(null)
   // Node hover debounce: the pending timer, the node currently under the pointer, and the
   // latest pointer coordinates (NVL reports hover on every mouse move).
@@ -228,10 +229,15 @@ export function GraphCanvas({
         hideNodeHover()
         setSelectedNodeId(null)
       },
-      onNodeDoubleClick: (node: Node) => expand(node.id),
-      // Panning, dragging, and zooming move the graph under the pointer, so any pending
-      // or open hover tooltip is dropped immediately. Pan and zoom callbacks carry the
-      // final viewport values; use them so the mural does not paint one frame behind.
+      // Panning and zooming move the graph under the pointer, so any pending or open
+      // hover tooltip is dropped immediately. Both callbacks carry the final viewport
+      // values; use them so the mural does not paint one frame behind.
+      //
+      // Node dragging and double-click expansion are intentionally not wired: node
+      // positions are computed (pathogens pinned in a ring, the rest force-directed)
+      // and expanding is only available through the Inspector's "Expand neighbors"
+      // button. Omitting `onDrag`/`onNodeDoubleClick` also keeps the wrapper from
+      // creating NVL's DragNodeInteraction and double-click handler at all.
       onPan: (pan) => {
         hideNodeHover()
         // Panning never changes the zoom, so the committed NVL scale is current.
@@ -240,18 +246,13 @@ export function GraphCanvas({
           repaintBackdrop({ zoom: viewport.zoom, panX: pan.x, panY: pan.y })
         }
       },
-      onDrag: () => {
-        hideNodeHover()
-        // Dragging moves live nodes; the follow loop keeps labels clear of them.
-        repaintBackdrop()
-      },
       onZoomAndPan: (zoom, panX, panY) => {
         hideNodeHover()
         repaintBackdrop({ zoom, panX, panY })
       },
       onHover: handleNodeHover,
     }),
-    [expand, getBackdropViewport, handleNodeHover, hideNodeHover, repaintBackdrop, setSelectedNodeId],
+    [getBackdropViewport, handleNodeHover, hideNodeHover, repaintBackdrop, setSelectedNodeId],
   )
 
   const handleFit = useCallback(() => {
@@ -326,9 +327,10 @@ export function GraphCanvas({
           return
         }
 
-        // Force-directed drags reheat the layout, which fires `onLayoutDone` mid-drag.
-        // Refitting then would move the viewport out from under the cursor, so only fit
-        // when the set of nodes actually changed (new graph, expansion, removal).
+        // Layout restarts that keep the node set (e.g. re-applying the pathogen pins
+        // after a layout switch) also fire `onLayoutDone`. Refitting then would yank
+        // the viewport away from the user, so only fit when the set of nodes actually
+        // changed (new graph, expansion, removal).
         const signature = [...nodeIds].sort().join('\u0000')
         if (fittedNodeSignatureRef.current === signature) {
           return
