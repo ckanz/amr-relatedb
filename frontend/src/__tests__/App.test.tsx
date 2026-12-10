@@ -5,13 +5,14 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
+import type { ExplorerSidebarProps } from '../components/ExplorerSidebar'
 import type { GraphCanvasProps } from '../components/GraphCanvas'
 import type { TopNavBarProps } from '../components/TopNavBar'
 import { getDefaultLandingPathogen } from '../db/pathogenQueries'
 import { hydrateDatabase, loadSeed } from '../db/seedLoader'
 import { executeActiveQuery } from '../queryPresets'
 import { deferred, makeDefaultFilters } from '../test/componentTestUtils'
-import { EXPLORER_QUERY_FILTERS, type AmrSeed } from '../types/amr'
+import { EXPLORER_QUERY_FILTERS, type AmrSeed, type GraphNode } from '../types/amr'
 import type { GraphQueryResult } from '../types/graphQuery'
 
 vi.mock('@relate/relate-wasm', () => ({ default: vi.fn() }))
@@ -53,13 +54,29 @@ vi.mock('../components/TopNavBar', () => ({
   ),
 }))
 vi.mock('../components/ExplorerSidebar', () => ({
-  default: ({ disabled }: { disabled: boolean }) => (
-    <div data-testid="explorer-sidebar" data-disabled={disabled} />
+  default: ({ disabled, graphNodes }: ExplorerSidebarProps) => (
+    <div
+      data-testid="explorer-sidebar"
+      data-disabled={disabled}
+      data-graph-node-ids={Array.from(graphNodes.keys()).join(',')}
+    />
   ),
 }))
 vi.mock('../components/GraphCanvas', () => ({
-  default: ({ isReady }: GraphCanvasProps) => (
-    <div data-testid="graph-canvas" data-ready={isReady} />
+  default: ({ isReady, displayOptions, onDisplayOptionsChange }: GraphCanvasProps) => (
+    <div data-testid="graph-canvas" data-ready={isReady}>
+      <button
+        type="button"
+        onClick={() =>
+          onDisplayOptionsChange({
+            ...displayOptions,
+            showPathogens: !displayOptions.showPathogens,
+          })
+        }
+      >
+        Toggle pathogens
+      </button>
+    </div>
   ),
 }))
 vi.mock('../components/InspectorDrawer', () => ({
@@ -194,6 +211,31 @@ describe('App hydration and query composition', () => {
     await waitFor(() => expect(executeActiveQuery).toHaveBeenCalledOnce())
     expect(loadSeed).toHaveBeenCalledOnce()
     expect(hydrateDatabase).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps sidebar pathogen selection in sync with the visible pathogen layer', async () => {
+    const pathogen: GraphNode = {
+      id: LANDING_PATHOGEN.id,
+      label: 'Pathogen',
+      properties: { name: LANDING_PATHOGEN.name },
+    }
+    vi.mocked(executeActiveQuery).mockResolvedValue({
+      ...EMPTY_QUERY_RESULT,
+      data: { nodes: [pathogen], rels: [] },
+    })
+    const user = userEvent.setup()
+    render(<App />)
+
+    const sidebar = screen.getByTestId('explorer-sidebar')
+    await waitFor(() =>
+      expect(sidebar.getAttribute('data-graph-node-ids')).toBe(LANDING_PATHOGEN.id),
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Toggle pathogens' }))
+    expect(sidebar.getAttribute('data-graph-node-ids')).toBe('')
+
+    await user.click(screen.getByRole('button', { name: 'Toggle pathogens' }))
+    expect(sidebar.getAttribute('data-graph-node-ids')).toBe(LANDING_PATHOGEN.id)
   })
 
   it('surfaces and dismisses query failures after hydration', async () => {

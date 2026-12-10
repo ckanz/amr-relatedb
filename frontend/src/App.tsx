@@ -29,6 +29,9 @@ configureRelateInit(async () => {
   await init({ module_or_path: wasmUrl })
 })
 
+// Atlas remains implemented for a future view, but Canvas is the only exposed view for now.
+const SHOW_VIEW_SWITCHER = false
+
 function App() {
   const filters: QueryFilters = EXPLORER_QUERY_FILTERS
   const [displayOptions, setDisplayOptions] = useState(DEFAULT_GRAPH_DISPLAY_OPTIONS)
@@ -47,7 +50,6 @@ function App() {
     handleSelectHub,
     recordQueryElapsed,
     dismissQueryError,
-    pathwaySummary,
   } = useQueryRunner({ isReady, filters, graphState })
   const protectedNodeIds = useMemo(() => getProtectedNodeIds(activeQuery), [activeQuery])
   const visibleGraph = useVisibleGraph(
@@ -78,14 +80,15 @@ function App() {
         onThemeChange={changeTheme}
         onViewModeChange={setViewMode}
         onDismissQueryError={dismissQueryError}
+        showViewSwitcher={SHOW_VIEW_SWITCHER}
       />
       <div className="app-workspace">
         <ExplorerSidebar
           filters={filters}
           disabled={!isReady}
+          isQuerying={queryUi.isQuerying}
           activeQuery={activeQuery}
-          pathwayFound={queryUi.pathwayFound}
-          pathwaySummary={pathwaySummary}
+          graphNodes={visibleGraph.nodes}
           onQueryChange={handleQueryChange}
         />
         <main className="app-main">

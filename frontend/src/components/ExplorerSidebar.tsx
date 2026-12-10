@@ -1,42 +1,29 @@
-import { useCallback, useState } from 'react'
-import { Flex, Tabs, Typography } from '@neo4j-ndl/react'
+import { Flex, Typography } from '@neo4j-ndl/react'
 import { Squares2X2OutlineIcon } from '@neo4j-ndl/react/icons'
 import type { ActiveQuery } from '../queryPresets'
-import type { QueryFilters } from '../types/amr'
+import type { GraphNode, QueryFilters } from '../types/amr'
 import PathogenExplorerPanel from './PathogenExplorerPanel'
-import PathwayFinderPanel, {
-  type PathwaySelection,
-  type PathwaySummary,
-} from './PathwayFinderPanel'
 import PresetList from './sidebar/PresetList'
-
-type SidebarMode = 'pathogens' | 'pathway'
 
 export interface ExplorerSidebarProps {
   filters: QueryFilters
   disabled: boolean
+  isQuerying: boolean
   activeQuery: ActiveQuery | null
-  pathwayFound: boolean | null
-  pathwaySummary?: PathwaySummary | null
+  /** Nodes currently visible in the scene; pathogen selection is derived from these. */
+  graphNodes: ReadonlyMap<string, GraphNode>
   onQueryChange: (query: ActiveQuery) => void
 }
 
+/** Pathogen and quick-view controls for the single Canvas explorer view. */
 export function ExplorerSidebar({
   filters,
   disabled,
+  isQuerying,
   activeQuery,
-  pathwayFound,
-  pathwaySummary = null,
+  graphNodes,
   onQueryChange,
 }: ExplorerSidebarProps) {
-  const [mode, setMode] = useState<SidebarMode>('pathogens')
-  const handleTracePathway = useCallback(
-    (selection: PathwaySelection) => {
-      onQueryChange({ type: 'pathway', ...selection })
-    },
-    [onQueryChange],
-  )
-
   return (
     <aside className="explorer-sidebar" aria-label="Graph exploration controls">
       <Flex className="sidebar-content" gap="24">
@@ -50,23 +37,7 @@ export function ExplorerSidebar({
           <Typography variant="body-small" className="sidebar-description">
             Pick a pathogen, compare any number, or start from a quick view.
           </Typography>
-          <Tabs<SidebarMode>
-            value={mode}
-            onChange={setMode}
-            className="sidebar-mode-tabs"
-            size="small"
-            fill="filled"
-            onBackground="default"
-            htmlAttributes={{ 'aria-label': 'Explorer mode' }}
-          >
-            <Tabs.Tab id="pathogens" isDisabled={disabled}>
-              Pathogens
-            </Tabs.Tab>
-            <Tabs.Tab id="pathway" isDisabled={disabled}>
-              Pathway
-            </Tabs.Tab>
-          </Tabs>
-          <Tabs.TabPanel value={mode} tabId="pathogens" className="sidebar-mode-panel">
+          <div className="sidebar-mode-panel">
             <details className="sidebar-quick-views">
               <summary>Quick views</summary>
               <div className="sidebar-quick-views-body">
@@ -80,20 +51,12 @@ export function ExplorerSidebar({
             <PathogenExplorerPanel
               filters={filters}
               disabled={disabled}
+              isQuerying={isQuerying}
               activeQuery={activeQuery}
+              graphNodes={graphNodes}
               onQueryChange={onQueryChange}
             />
-          </Tabs.TabPanel>
-          <Tabs.TabPanel value={mode} tabId="pathway" className="sidebar-mode-panel">
-            <PathwayFinderPanel
-              filters={filters}
-              disabled={disabled}
-              activeQuery={activeQuery}
-              pathwayFound={pathwayFound}
-              pathwaySummary={pathwaySummary}
-              onTracePathway={handleTracePathway}
-            />
-          </Tabs.TabPanel>
+          </div>
         </Flex>
       </Flex>
     </aside>

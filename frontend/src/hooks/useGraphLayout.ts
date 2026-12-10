@@ -13,8 +13,12 @@ const EMPTY_LAYOUT_OPTIONS: LayoutOptions = Object.freeze({})
  * influence on renderer selection.
  *
  * The hierarchical layout flows top-to-bottom and is available for graphs of any size.
+ * An optional minimap container is passed through as a creation-time NVL option.
  */
-export function useGraphLayout(layout: LayoutMode) {
+export function useGraphLayout(
+  layout: LayoutMode,
+  minimapContainer: HTMLElement | null = null,
+) {
   const layoutOptions = useMemo<LayoutOptions>(() => {
     if (layout !== 'hierarchical') {
       return EMPTY_LAYOUT_OPTIONS
@@ -30,8 +34,10 @@ export function useGraphLayout(layout: LayoutMode) {
       renderer: 'webgl' as const,
       disableWebWorkers: true,
       disableTelemetry: true,
+      // NVL defers creation until this callback-ref element exists.
+      minimapContainer,
     }),
-    [layout, layoutOptions],
+    [layout, layoutOptions, minimapContainer],
   )
 
   return {

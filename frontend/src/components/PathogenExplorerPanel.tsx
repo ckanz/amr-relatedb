@@ -1,18 +1,27 @@
 import { useMemo, useState } from 'react'
-import { Banner, OutlinedButton, Skeleton, TextInput, Typography } from '@neo4j-ndl/react'
+import { Banner, Skeleton, TextInput, Typography } from '@neo4j-ndl/react'
 import { MagnifyingGlassOutlineIcon } from '@neo4j-ndl/react/icons'
 import { getAtlasHubSummaries, type AtlasHubSummary } from '../db/atlasQueries'
 import { compareIds, compareNames } from '../db/sorting'
 import { useAsyncResource } from '../hooks/useAsyncResource'
 import type { ActiveQuery } from '../queryPresets'
-import type { QueryFilters } from '../types/amr'
+import type { GraphNode, QueryFilters } from '../types/amr'
 
 type PathogensQuery = Extract<ActiveQuery, { type: 'pathogens' }>
+
+interface SelectionEntry {
+  id: string
+  name: string
+}
 
 export interface PathogenExplorerPanelProps {
   filters: QueryFilters
   disabled: boolean
+  /** Prevents successive toggles from overwriting a comparison query that is still pending. */
+  isQuerying: boolean
   activeQuery: ActiveQuery | null
+  /** Nodes currently visible in the scene, used to keep compare ticks in sync with the canvas. */
+  graphNodes: ReadonlyMap<string, GraphNode>
   onQueryChange: (query: ActiveQuery) => void
 }
 
@@ -25,19 +34,28 @@ function comparePathogens(a: AtlasHubSummary, b: AtlasHubSummary): number {
   )
 }
 
+function sceneName(node: GraphNode): string {
+  return typeof node.properties.name === 'string' && node.properties.name !== ''
+    ? node.properties.name
+    : node.id
+}
+
 /**
  * Pathogen-first entry point: click a bacterium to focus it, or tick "+ Compare" on any
- * number of cards to compare them side by side — there is no comparison cap. The
- * selection is derived from the active `pathogens` query, so the canvas and the panel
- * can never disagree.
+ * number of cards to compare them side by side — there is no comparison cap. Selection is
+ * derived from the actual scene rather than the last query, so Clear, Quick views, and
+ * searches always leave the compare ticks reflecting what is rendered.
  */
 export function PathogenExplorerPanel({
   filters,
   disabled,
+  isQuerying,
   activeQuery,
+  graphNodes,
   onQueryChange,
 }: PathogenExplorerPanelProps) {
   const [filterText, setFilterText] = useState('')
+  const [showSelectedOnly, setShowSelectedOnly] = useState(false)
   // `disabled` is true until the database is hydrated, so the load must wait for it.
   const { data, status, error } = useAsyncResource(
     () => getAtlasHubSummaries('Pathogen', filters),
@@ -46,26 +64,35 @@ export function PathogenExplorerPanel({
   )
   const isLoading = status === 'loading' || (status === 'idle' && disabled)
   const pathogens = useMemo(() => [...(data ?? [])].sort(comparePathogens), [data])
+
+  const selection = useMemo<SelectionEntry[]>(() => {
+    const sceneEntries = Array.from(graphNodes.values())
+      .filter((node) => node.label === 'Pathogen')
+      .map((node) => ({ id: node.id, name: sceneName(node) }))
+    if (activeQuery?.type !== 'pathogens') {
+      return sceneEntries
+    }
+
+    // Preserve the user's comparison order for pathogen queries, then include any other
+    // pathogens introduced by a quick view, search, or expansion.
+    const sceneById = new Map(sceneEntries.map((entry) => [entry.id, entry]))
+    const ordered = activeQuery.pathogenIds
+      .map((id) => sceneById.get(id))
+      .filter((entry): entry is SelectionEntry => entry !== undefined)
+    const orderedIds = new Set(ordered.map((entry) => entry.id))
+    return [...ordered, ...sceneEntries.filter((entry) => !orderedIds.has(entry.id))]
+  }, [activeQuery, graphNodes])
+  const selectedIds = useMemo(() => new Set(selection.map((entry) => entry.id)), [selection])
   const visiblePathogens = useMemo(() => {
     const normalizedFilter = filterText.trim().toLowerCase()
-    return normalizedFilter === ''
-      ? pathogens
-      : pathogens.filter((pathogen) => pathogen.name.toLowerCase().includes(normalizedFilter))
-  }, [pathogens, filterText])
+    return pathogens.filter(
+      (pathogen) =>
+        (!showSelectedOnly || selectedIds.has(pathogen.id)) &&
+        (normalizedFilter === '' || pathogen.name.toLowerCase().includes(normalizedFilter)),
+    )
+  }, [filterText, pathogens, selectedIds, showSelectedOnly])
 
-  const selection = useMemo(
-    () =>
-      activeQuery?.type === 'pathogens'
-        ? activeQuery.pathogenIds.map((id, index) => ({
-            id,
-            name: activeQuery.pathogenNames[index] ?? id,
-          }))
-        : [],
-    [activeQuery],
-  )
-  const selectedIds = useMemo(() => new Set(selection.map((entry) => entry.id)), [selection])
-
-  const emit = (next: { id: string; name: string }[]) => {
+  const emit = (next: SelectionEntry[]) => {
     const query: PathogensQuery = {
       type: 'pathogens',
       pathogenIds: next.map((entry) => entry.id),
@@ -74,7 +101,7 @@ export function PathogenExplorerPanel({
     onQueryChange(query)
   }
 
-  const toggleCompare = (pathogen: { id: string; name: string }) => {
+  const toggleCompare = (pathogen: SelectionEntry) => {
     if (selectedIds.has(pathogen.id)) {
       if (selection.length > 1) {
         emit(selection.filter((entry) => entry.id !== pathogen.id))
@@ -88,41 +115,11 @@ export function PathogenExplorerPanel({
     <div className="entity-browser pathogen-explorer-panel">
       {selection.length > 0 && (
         <div className="pathogen-compare-tray" aria-label="Selected pathogens">
-          <div className="pathogen-compare-tray-header">
-            <Typography variant="body-small" className="entity-browser-muted" aria-live="polite">
-              {selection.length === 1
-                ? 'Focused on 1 pathogen'
-                : `Comparing ${selection.length} pathogens`}
-            </Typography>
-            {selection.length > 1 && (
-              <OutlinedButton
-                size="small"
-                variant="neutral"
-                isDisabled={disabled}
-                onClick={() => emit(selection.slice(0, 1))}
-              >
-                Clear to 1
-              </OutlinedButton>
-            )}
-          </div>
-          <ul className="pathogen-compare-chips" aria-label="Pathogens in view">
-            {selection.map((entry) => (
-              <li key={entry.id} className="pathogen-compare-chip">
-                <span className="pathogen-compare-chip-name">{entry.name}</span>
-                {selection.length > 1 && (
-                  <button
-                    type="button"
-                    className="pathogen-compare-chip-remove"
-                    disabled={disabled}
-                    aria-label={`Remove ${entry.name} from comparison`}
-                    onClick={() => toggleCompare(entry)}
-                  >
-                    ×
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
+          <Typography variant="body-small" className="entity-browser-muted" aria-live="polite">
+            {selection.length === 1
+              ? 'Focused on 1 pathogen'
+              : `Comparing ${selection.length} pathogens`}
+          </Typography>
         </div>
       )}
       <TextInput
@@ -136,6 +133,16 @@ export function PathogenExplorerPanel({
         size="small"
         leadingElement={<MagnifyingGlassOutlineIcon />}
       />
+      <label className="pathogen-selected-filter">
+        <input
+          type="checkbox"
+          checked={showSelectedOnly}
+          disabled={disabled}
+          aria-label="Show selected pathogens only"
+          onChange={(event) => setShowSelectedOnly(event.target.checked)}
+        />
+        <span>Selected only</span>
+      </label>
       <Typography variant="body-small" className="entity-browser-count" aria-live="polite">
         {visiblePathogens.length} matching{' '}
         {visiblePathogens.length === 1 ? 'pathogen' : 'pathogens'}
@@ -157,7 +164,8 @@ export function PathogenExplorerPanel({
           visiblePathogens.map((pathogen) => {
             const isSelected = selectedIds.has(pathogen.id)
             const isFocused = isSelected && selection.length === 1
-            const compareDisabled = disabled || (isSelected && selection.length === 1)
+            const compareDisabled =
+              disabled || isQuerying || (isSelected && selection.length === 1)
             return (
               <li key={pathogen.id} className="pathogen-row">
                 <button
@@ -201,9 +209,13 @@ export function PathogenExplorerPanel({
       </ul>
       {!isLoading && error === null && visiblePathogens.length === 0 && (
         <div className="entity-browser-empty">
-          <Typography variant="body-small">No matching pathogens.</Typography>
+          <Typography variant="body-small">
+            {showSelectedOnly ? 'No selected pathogens.' : 'No matching pathogens.'}
+          </Typography>
           <Typography variant="body-small" className="entity-browser-muted">
-            Try another name or broaden the current filters.
+            {showSelectedOnly
+              ? 'Select a pathogen below or turn off Selected only.'
+              : 'Try another name or broaden the current filters.'}
           </Typography>
         </div>
       )}

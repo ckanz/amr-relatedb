@@ -35,6 +35,8 @@ export interface TopNavBarProps {
   onThemeChange: (theme: AppTheme) => void
   onViewModeChange: (viewMode: ViewMode) => void
   onDismissQueryError: () => void
+  /** Set false to keep the Atlas implementation available without exposing its tab. */
+  showViewSwitcher?: boolean
 }
 
 export function TopNavBar({
@@ -49,6 +51,7 @@ export function TopNavBar({
   onThemeChange,
   onViewModeChange,
   onDismissQueryError,
+  showViewSwitcher = true,
 }: TopNavBarProps) {
   const [searchInput, setSearchInput] = useState('')
   const lastRequestedSearchRef = useRef<string | null>(null)
@@ -110,21 +113,23 @@ export function TopNavBar({
               </Typography>
             </Flex>
           </Flex>
-          <Tabs<ViewMode>
-            value={viewMode}
-            onChange={onViewModeChange}
-            size="small"
-            onBackground="default"
-            className="top-nav-view-switcher"
-            htmlAttributes={{ 'aria-label': 'Explorer view' }}
-          >
-            <Tabs.Tab id="canvas" isDisabled={disabled}>
-              Canvas
-            </Tabs.Tab>
-            <Tabs.Tab id="atlas" isDisabled={disabled}>
-              Atlas
-            </Tabs.Tab>
-          </Tabs>
+          {showViewSwitcher && (
+            <Tabs<ViewMode>
+              value={viewMode}
+              onChange={onViewModeChange}
+              size="small"
+              onBackground="default"
+              className="top-nav-view-switcher"
+              htmlAttributes={{ 'aria-label': 'Explorer view' }}
+            >
+              <Tabs.Tab id="canvas" isDisabled={disabled}>
+                Canvas
+              </Tabs.Tab>
+              <Tabs.Tab id="atlas" isDisabled={disabled}>
+                Atlas
+              </Tabs.Tab>
+            </Tabs>
+          )}
           <div className="top-nav-search">
             <TextInput
               placeholder="Search pathogens, resistance genes, or drug classes…"

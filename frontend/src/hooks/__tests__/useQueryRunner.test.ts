@@ -3,7 +3,6 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AtlasHubSummary } from '../../db/atlasQueries'
-import type { PathwayQueryResult } from '../../db/browseQueries'
 import { getDefaultLandingPathogen } from '../../db/pathogenQueries'
 import { DEFAULT_ACTIVE_QUERY, executeActiveQuery, type ActiveQuery } from '../../queryPresets'
 import { deferred, makeDefaultFilters, makeGraphState } from '../../test/componentTestUtils'
@@ -28,14 +27,6 @@ const LANDING: ActiveQuery = {
   pathogenIds: ['path_klebsiella_pneumoniae'],
   pathogenNames: ['Klebsiella pneumoniae'],
 }
-const PATHWAY: ActiveQuery = {
-  type: 'pathway',
-  pathogenId: 'pathogen-1',
-  drugClassId: 'drug-1',
-  pathogenName: 'Pathogen One',
-  drugClassName: 'Drug One',
-}
-
 function makeNode(id: string, label: GraphNode['label']): GraphNode {
   return { id, label, properties: { name: id } }
 }
@@ -81,7 +72,6 @@ describe('useQueryRunner', () => {
       isQuerying: false,
       error: null,
       noResults: false,
-      pathwayFound: null,
     })
 
     act(() => result.current.recordQueryElapsed(4.25))
@@ -157,43 +147,6 @@ describe('useQueryRunner', () => {
 
     act(() => result.current.dismissQueryError())
     expect(result.current.queryUi.error).toBeNull()
-  })
-
-  it('tracks pathway results and summaries across filter-driven reruns', async () => {
-    const nodes = [
-      makeNode('gene-1', 'ResistanceGene'),
-      makeNode('gene-2', 'ResistanceGene'),
-      makeNode('mechanism-1', 'Mechanism'),
-    ]
-    const foundResult: PathwayQueryResult = {
-      data: { nodes, rels: [] },
-      truncated: false,
-      elapsedMs: 8,
-      pathwayFound: true,
-    }
-    vi.mocked(executeActiveQuery)
-      .mockResolvedValueOnce(foundResult)
-      .mockResolvedValueOnce({ ...foundResult, pathwayFound: false })
-    const graphState = makeGraphState(nodes)
-    const { result, rerender } = renderHook(
-      ({ isReady, filters }) => useQueryRunner({ isReady, filters, graphState }),
-      { initialProps: { isReady: false, filters: FILTERS } },
-    )
-
-    expect(executeActiveQuery).not.toHaveBeenCalled()
-    act(() => result.current.handleQueryChange(PATHWAY))
-    expect(result.current.layoutMode).toBe('hierarchical')
-
-    rerender({ isReady: true, filters: FILTERS })
-    await waitFor(() => expect(result.current.queryUi.pathwayFound).toBe(true))
-    expect(result.current.pathwaySummary).toEqual({ resistanceGenes: 2, mechanisms: 1 })
-
-    const nextFilters = { ...FILTERS, priorityOnly: false }
-    rerender({ isReady: true, filters: nextFilters })
-    await waitFor(() => expect(result.current.queryUi.pathwayFound).toBe(false))
-    expect(result.current.pathwaySummary).toBeNull()
-    expect(executeActiveQuery).toHaveBeenCalledTimes(2)
-    expect(vi.mocked(executeActiveQuery).mock.calls.at(-1)).toEqual([PATHWAY, nextFilters])
   })
 
   it('selects an Atlas hub, returns to canvas, and selects the hub node in results', async () => {
@@ -275,7 +228,5 @@ describe('useQueryRunner', () => {
     act(() => result.current.handleQueryChange({ ...browseHub, nodeId: 'hub-2' }))
     expect(result.current.layoutMode).toBe('forceDirected')
 
-    act(() => result.current.handleQueryChange(PATHWAY))
-    expect(result.current.layoutMode).toBe('hierarchical')
   })
 })

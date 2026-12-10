@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import '../../test/setupDom'
 
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import type NVL from '@neo4j-nvl/base'
 import type { LayoutOptions, Node, NvlOptions } from '@neo4j-nvl/base'
 import type { InteractiveNvlWrapperProps } from '@neo4j-nvl/react'
@@ -54,7 +56,12 @@ vi.mock('@neo4j-nvl/react', async () => {
               getPan: nvlMocks.getPan,
               setZoom: nvlMocks.setZoom,
               restart: nvlMocks.restart,
-              setNodePositions: nvlMocks.setNodePositions,
+              setNodePositions: (nodes: Node[], updateLayout?: boolean) => {
+                // The real wrapper no-ops until its deferred minimap container is ready.
+                if (props.nvlOptions?.minimapContainer != null) {
+                  nvlMocks.setNodePositions(nodes, updateLayout)
+                }
+              },
             }) as unknown as NVL,
         )
         nvlMocks.wrapper(props)
@@ -144,6 +151,23 @@ describe('GraphCanvas layouts', () => {
     expect(Object.isFrozen(latestLayoutOptions())).toBe(true)
   })
 
+  it('passes a mounted minimap container to NVL', () => {
+    const { container } = renderCanvas()
+
+    const minimap = container.querySelector('.graph-minimap')
+    expect(minimap).not.toBeNull()
+    expect(latestNvlOptions().minimapContainer).toBe(minimap)
+  })
+
+  it('uses translucent glass backgrounds for the graph key and minimap', () => {
+    const canvasCss = readFileSync(resolve(process.cwd(), 'src/styles/canvas.css'), 'utf8')
+
+    for (const selector of ['graph-key', 'graph-minimap']) {
+      expect(canvasCss).toMatch(new RegExp(`\\.${selector}\\s*\\{[^}]*color-mix`))
+      expect(canvasCss).toMatch(new RegExp(`\\.${selector}\\s*\\{[^}]*backdrop-filter`))
+    }
+  })
+
   it('passes hierarchical direction down and bin packing', () => {
     renderCanvas({ layout: 'hierarchical' })
 
@@ -175,7 +199,7 @@ describe('GraphCanvas layouts', () => {
       ])
     })
 
-    it('applies anchors through setNodePositions and wakes the layout', () => {
+    it('applies anchors after deferred minimap initialization and wakes the layout', () => {
       renderCanvas({ graphState: makeGraphState(pathogens(2)) })
 
       expect(nvlMocks.setNodePositions).toHaveBeenCalledWith(

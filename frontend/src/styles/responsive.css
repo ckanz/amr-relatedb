@@ -120,6 +120,13 @@
     bottom: 1rem;
   }
 
+  .graph-minimap {
+    bottom: 4.5rem;
+    left: 0.5rem;
+    width: 9rem;
+    height: 7rem;
+  }
+
   .inspector-drawer {
     position: absolute !important;
     inset: 0 0 0 auto;

@@ -35,6 +35,14 @@ describe('TopNavBar view switcher', () => {
     expect(screen.getByRole('tab', { name: 'Atlas' }).getAttribute('aria-selected')).toBe('false')
   })
 
+  it('can hide the view tabs while preserving the view-mode API', () => {
+    renderTopNavBar({ showViewSwitcher: false })
+
+    expect(screen.queryByRole('tab', { name: 'Canvas' })).toBeNull()
+    expect(screen.queryByRole('tab', { name: 'Atlas' })).toBeNull()
+    expect(screen.getByRole('textbox', { name: /Search pathogens/ })).toBeDefined()
+  })
+
   it('marks Atlas active when it is the selected view', () => {
     renderTopNavBar({ viewMode: 'atlas' })
 
