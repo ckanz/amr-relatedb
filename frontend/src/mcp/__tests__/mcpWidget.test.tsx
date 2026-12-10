@@ -65,6 +65,7 @@ vi.mock('../../components/GraphCanvas', () => ({
             landmarks={landmarks}
             getViewport={() => ({ ...hostMocks.viewport })}
             getNodes={() => new Map()}
+            relationships={[]}
           />
         </div>
         <span data-testid="node-count">{props.graphState.nodes.size}</span>

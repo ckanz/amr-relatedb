@@ -25,6 +25,8 @@ import {
 } from '../pipeline'
 import {
   BACKDROP_LABEL_HEIGHT_RATIO,
+  BACKDROP_MIN_FONT_PX,
+  estimateLabelWidth,
   type BackdropLandmark,
   type BackdropViewport,
 } from '../../pathogenBackdrop'
@@ -612,6 +614,49 @@ describe('placeNames', () => {
       }
     },
   )
+
+  it('prefers an on-screen direction when the preferred one would leave the viewport', () => {
+    // A lone pathogen near the bottom edge: the radial default (below) would push the
+    // name off the canvas, so the placement must pick a direction that fits.
+    const landmark = singleLandmark(0, 250)
+    const extents = new Map([['p1', clusterExtent(landmark, [])]])
+
+    const [placed] = placeNames([landmark], extents, viewport(), measureByLength)
+
+    const box = placedNameBox(placed, measureByLength(landmark.name))
+    expect(box.bottom).toBeLessThanOrEqual(600)
+    expect(box.top).toBeGreaterThanOrEqual(0)
+    expect(box.left).toBeGreaterThanOrEqual(0)
+    expect(box.right).toBeLessThanOrEqual(800)
+  })
+
+  it('keeps names clear of floating UI panels passed as obstacles', () => {
+    // A panel covers the radial default spot below the pathogen, so the name must be
+    // placed somewhere that does not slide underneath it.
+    const landmark = singleLandmark()
+    const extents = new Map([['p1', clusterExtent(landmark, [])]])
+    const panel = { left: 300, right: 500, top: 340, bottom: 440 }
+
+    const [placed] = placeNames([landmark], extents, viewport(), measureByLength, [panel])
+
+    const box = placedNameBox(placed, measureByLength(landmark.name))
+    expect(overlaps(box, panel)).toBe(false)
+  })
+
+  it('shrinks the shared font so the widest name fits the viewport width', () => {
+    // A deep zoom on a narrow canvas: the zoom-scaled font would clip the name, so
+    // the placement must shrink it until the whole name fits.
+    const landmark = singleLandmark()
+    const extents = new Map([['p1', clusterExtent(landmark, [])]])
+    const narrow = viewport({ zoom: 4, width: 320, height: 600 })
+
+    const [placed] = placeNames([landmark], extents, narrow, estimateLabelWidth)
+
+    const width = estimateLabelWidth(landmark.name, placed.fontSize)
+    expect(width).toBeLessThanOrEqual(320)
+    expect(placed.fontSize).toBeLessThan(64 * 4)
+    expect(placed.fontSize).toBeGreaterThanOrEqual(BACKDROP_MIN_FONT_PX)
+  })
 
   it('keeps each label centre closer to its own landmark than to any other', () => {
     const scenario = ringScenario(6)

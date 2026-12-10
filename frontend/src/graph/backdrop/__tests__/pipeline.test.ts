@@ -2,6 +2,7 @@
 import '../../../test/setupDom'
 
 import { describe, expect, it } from 'vitest'
+import { createLabelSmoother } from '../labelSmoothing'
 import {
   BACKDROP_DEFAULT_BACKGROUND,
   BACKDROP_DEFAULT_GRID_INK,
@@ -22,6 +23,10 @@ function context(): BackdropPaintContext {
     background: '#ffffff',
     landmarks: [],
     nodes: new Map(),
+    relationships: [],
+    clusters: new Map(),
+    smoother: createLabelSmoother(),
+    obstacles: [],
   }
 }
 

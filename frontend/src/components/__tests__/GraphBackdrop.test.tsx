@@ -5,11 +5,19 @@ import { cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BackdropLandmark } from '../../graph/pathogenBackdrop'
 import type { BackdropNodeSnapshot } from '../../graph/backdrop/pipeline'
+import { assignClusters, type BackdropRelationship } from '../../graph/backdrop/namePlacement'
 import {
   GraphBackdrop,
   type GraphBackdropHandle,
   type NvlViewportReader,
 } from '../graph/GraphBackdrop'
+
+vi.mock('../../graph/backdrop/namePlacement', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../graph/backdrop/namePlacement')>()
+  return { ...actual, assignClusters: vi.fn(actual.assignClusters) }
+})
+
+const assignClustersSpy = vi.mocked(assignClusters)
 
 const landmarks: BackdropLandmark[] = [
   { id: 'p1', name: 'Klebsiella pneumoniae', x: -380, y: 0 },
@@ -51,6 +59,7 @@ const originalGetContext = HTMLCanvasElement.prototype.getContext
 
 beforeEach(() => {
   context = fakeContext()
+  assignClustersSpy.mockClear()
   // jsdom cannot produce a 2D context; substitute a recording fake for this suite.
   HTMLCanvasElement.prototype.getContext = ((
     contextId: unknown,
@@ -69,9 +78,11 @@ function renderBackdrop(
   {
     backdropLandmarks = landmarks,
     getNodes = () => new Map(),
+    relationships = [] as BackdropRelationship[],
   }: {
     backdropLandmarks?: BackdropLandmark[]
     getNodes?: () => ReadonlyMap<string, BackdropNodeSnapshot>
+    relationships?: BackdropRelationship[]
   } = {},
 ) {
   let handle: GraphBackdropHandle | null = null
@@ -83,6 +94,7 @@ function renderBackdrop(
       landmarks={backdropLandmarks}
       getViewport={getViewport}
       getNodes={getNodes}
+      relationships={relationships}
     />,
   )
   const canvas = container.querySelector<HTMLCanvasElement>('canvas.graph-backdrop')
@@ -162,14 +174,16 @@ describe('GraphBackdrop', () => {
       backdropLandmarks: [centeredLandmark],
       getNodes: () => centeredNodes,
     })
-    giveSize(canvas, 800, 600)
+    // A wide canvas keeps the zoomed mural font unclamped, so the name stays centred
+    // under the pathogen and the assertion isolates the viewport projection.
+    giveSize(canvas, 2000, 600)
 
     handle()?.repaint({ zoom: 2, panX: 100, panY: 50 })
 
     expect(getViewport).not.toHaveBeenCalled()
-    // The centered landmark projects to x = (0 - 100) * 2 + 400 = 200.
+    // The centered landmark projects to x = (0 - 100) * 2 + 1000 = 800.
     const [, x] = context.fillText.mock.calls[0] as [string, number, number]
-    expect(x).toBeCloseTo(200)
+    expect(x).toBeCloseTo(800)
   })
 
   it('clears the backdrop and paints nothing while NVL has no viewport', () => {
@@ -212,5 +226,105 @@ describe('GraphBackdrop', () => {
     expect(requestFrame).not.toHaveBeenCalled()
 
     vi.unstubAllGlobals()
+  })
+
+  it('computes the cluster assignment once per graph change, not per paint', () => {
+    const relationships: BackdropRelationship[] = [{ source: 'p1', target: 'g1' }]
+    const nodes = new Map<string, BackdropNodeSnapshot>([
+      ['p1', { x: -380, y: 0, radius: 38 }],
+      ['g1', { x: -380, y: 120, radius: 16 }],
+    ])
+    const { canvas, handle } = renderBackdrop(() => ({ zoom: 1, panX: 0, panY: 0 }), {
+      backdropLandmarks: [landmarks[0]],
+      getNodes: () => nodes,
+      relationships,
+    })
+    giveSize(canvas, 800, 600)
+
+    handle()?.repaint()
+    handle()?.repaint()
+
+    // Both paints saw the same graph identity (only positions can move per paint), so
+    // the O(nodes + relationships) BFS ran exactly once.
+    expect(assignClustersSpy).toHaveBeenCalledTimes(1)
+
+    // Expanding the cluster (a new node joins the graph) recomputes it once.
+    nodes.set('g2', { x: -380, y: -120, radius: 16 })
+    relationships.push({ source: 'p1', target: 'g2' })
+    handle()?.repaint()
+
+    expect(assignClustersSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps names from sliding under floating UI panels like the graph key', () => {
+    let handle: GraphBackdropHandle | null = null
+    const { container } = render(
+      <section className="graph-canvas">
+        <GraphBackdrop
+          ref={(latest) => {
+            handle = latest
+          }}
+          landmarks={[centeredLandmark]}
+          getViewport={() => ({ zoom: 1, panX: 0, panY: 0 })}
+          getNodes={() => centeredNodes}
+          relationships={[]}
+        />
+        <aside className="graph-key" />
+      </section>,
+    )
+    const canvas = container.querySelector<HTMLCanvasElement>('canvas.graph-backdrop')
+    if (canvas === null) {
+      throw new Error('The backdrop canvas was not rendered')
+    }
+    giveSize(canvas, 800, 600)
+    // The panel covers the radial default spot below the centered pathogen.
+    const panel = container.querySelector('.graph-key')
+    if (panel === null) {
+      throw new Error('The graph key panel was not rendered')
+    }
+    panel.getBoundingClientRect = () =>
+      ({ left: 300, right: 500, top: 340, bottom: 440, width: 200, height: 100 }) as DOMRect
+
+    handle?.repaint()
+
+    const [, x, y] = context.fillText.mock.calls[0] as [string, number, number]
+    const fontSize = Number(/ (\d+(?:\.\d+)?)px/.exec(context.font)?.[1])
+    const width = 21 * fontSize * 0.55
+    const halfHeight = (fontSize * 1.15) / 2 + 4
+    const box = {
+      left: x - width / 2 - 4,
+      right: x + width / 2 + 4,
+      top: y - halfHeight - 4,
+      bottom: y + halfHeight + 4,
+    }
+    const overlapsPanel =
+      box.left < 500 && box.right > 300 && box.top < 440 && box.bottom > 340
+    expect(overlapsPanel).toBe(false)
+  })
+
+  it('places the name clear of a cluster member parked on the radial label spot', () => {
+    // The gene sits directly below the pathogen — exactly where the radial fallback
+    // would paint the name — so the cluster-aware placement must move it.
+    const nodes = new Map<string, BackdropNodeSnapshot>([
+      ['p1', { x: 0, y: 0, radius: 38 }],
+      ['g1', { x: 0, y: 89, radius: 16 }],
+    ])
+    const { canvas, handle } = renderBackdrop(() => ({ zoom: 1, panX: 0, panY: 0 }), {
+      backdropLandmarks: [landmarks[0]],
+      getNodes: () => nodes,
+      relationships: [{ source: 'p1', target: 'g1' }],
+    })
+    giveSize(canvas, 800, 600)
+
+    handle()?.repaint()
+
+    const [name, x, y] = context.fillText.mock.calls[0] as [string, number, number]
+    expect(name).toBe('Klebsiella pneumoniae')
+    // The gene projects to screen (400, 389); the padded label box must not cover it.
+    const width = 21 * 64 * 0.55
+    const halfHeight = (64 * 1.15) / 2 + 4
+    const insideBox =
+      x - width / 2 - 4 < 400 && 400 < x + width / 2 + 4 && y - halfHeight - 4 < 389 && 389 < y + halfHeight + 4
+    expect(insideBox).toBe(false)
   })
 })

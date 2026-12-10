@@ -1003,4 +1003,109 @@ describe('GraphCanvas backdrop wiring', () => {
     expect(context.clearRect).not.toHaveBeenCalled()
     expect(pendingFrames()).toBe(0)
   })
+
+  it('places names from live node positions so cluster neighbours never cover them', () => {
+    // A pathogen with a gene one hop away, parked exactly where the radial fallback
+    // would paint the name (directly below the pathogen node).
+    const graphState = makeGraphState([makeNode('p1'), makeNode('g1', 'ResistanceGene')], {
+      relationships: new Map([['harbors-1', makeRel('harbors-1', 'HARBORS', 'p1', 'g1')]]),
+    })
+    nvlMocks.getNodePositions.mockReturnValue([
+      { id: 'p1', x: 0, y: 0, size: 38 },
+      { id: 'g1', x: 0, y: 89, size: 16 },
+    ])
+    renderCanvas({ graphState })
+    giveCanvasSize(800, 600)
+    context.fillText.mockClear()
+
+    viewportTransitionDone()
+    flushFrame()
+
+    const [name, x, y] = context.fillText.mock.calls[0] as [string, number, number]
+    expect(name).toBe('p1')
+    // The gene projects to screen (400, 389); the padded label box must not cover it.
+    const width = 2 * 64 * 0.55
+    const halfHeight = (64 * 1.15) / 2 + 4
+    const insideBox =
+      x - width / 2 - 4 < 400 &&
+      400 < x + width / 2 + 4 &&
+      y - halfHeight - 4 < 389 &&
+      389 < y + halfHeight + 4
+    expect(insideBox).toBe(false)
+  })
+
+  it('falls back to radial placement around the pinned node without node positions', () => {
+    // NVL not initialized (no positions yet): the name is still painted, radially
+    // around the pinned landmark.
+    nvlMocks.getNodePositions.mockReturnValue([])
+    renderCanvas({ graphState: singlePinnedGraph() })
+    giveCanvasSize(800, 600)
+    context.fillText.mockClear()
+
+    viewportTransitionDone()
+    flushFrame()
+
+    const [name, x, y] = context.fillText.mock.calls[0] as [string, number, number]
+    expect(name).toBe('p1')
+    // The pathogen is pinned at the origin and projects to screen (400, 300); a single
+    // landmark's radial placement puts the name just below its own node.
+    expect(x).toBeCloseTo(400, 0)
+    expect(y).toBeGreaterThan(300 + 38)
+  })
+
+  it('re-places names once the layout moves after expanding a node', () => {
+    const graphState = makeGraphState([makeNode('p1'), makeNode('g1', 'ResistanceGene')], {
+      relationships: new Map([['harbors-1', makeRel('harbors-1', 'HARBORS', 'p1', 'g1')]]),
+    })
+    const props = makeProps({ graphState })
+    nvlMocks.getNodePositions.mockReturnValue([
+      { id: 'p1', x: 0, y: 0, size: 38 },
+      { id: 'g1', x: 0, y: 89, size: 16 },
+    ])
+    const { rerender } = render(<GraphCanvas {...props} />)
+    giveCanvasSize(800, 600)
+
+    viewportTransitionDone()
+    flushFrame()
+    const [, beforeX, beforeY] = context.fillText.mock.calls.find(
+      ([text]) => text === 'p1',
+    ) as [string, number, number]
+
+    // Expansion: a second gene joins the visible graph and the layout parks it
+    // exactly on the painted label.
+    const geneX = (beforeX as number) - 400
+    const geneY = (beforeY as number) - 300
+    const expandedState = makeGraphState(
+      [makeNode('p1'), makeNode('g1', 'ResistanceGene'), makeNode('g2', 'ResistanceGene')],
+      {
+        relationships: new Map([
+          ['harbors-1', makeRel('harbors-1', 'HARBORS', 'p1', 'g1')],
+          ['harbors-2', makeRel('harbors-2', 'HARBORS', 'p1', 'g2')],
+        ]),
+      },
+    )
+    nvlMocks.getNodePositions.mockReturnValue([
+      { id: 'p1', x: 0, y: 0, size: 38 },
+      { id: 'g1', x: 0, y: 89, size: 16 },
+      { id: 'g2', x: geneX, y: geneY, size: 16 },
+    ])
+    rerender(<GraphCanvas {...props} graphState={expandedState} />)
+    layoutStep()
+    flushFrame()
+    const [, afterX, afterY] = context.fillText.mock.calls.filter(
+      ([text]) => text === 'p1',
+    ).at(-1) as [string, number, number]
+
+    // The label moved clear of the new occupant of its old spot (new nodes join the
+    // cluster assignment, so the first paint after the change snaps to the new target).
+    expect(Math.hypot(afterX - beforeX, afterY - beforeY)).toBeGreaterThan(20)
+    const width = 2 * 64 * 0.55
+    const halfHeight = (64 * 1.15) / 2 + 4
+    const insideBox =
+      afterX - width / 2 - 4 < beforeX &&
+      beforeX < afterX + width / 2 + 4 &&
+      afterY - halfHeight - 4 < beforeY &&
+      beforeY < afterY + halfHeight + 4
+    expect(insideBox).toBe(false)
+  })
 })

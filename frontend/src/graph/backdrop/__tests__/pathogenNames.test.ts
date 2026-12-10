@@ -4,8 +4,9 @@ import {
   BACKDROP_MIN_FONT_PX,
   BACKDROP_WORLD_FONT_SIZE,
   type BackdropLandmark,
+  type BackdropViewport,
 } from '../../pathogenBackdrop'
-import { BACKDROP_FADED_LABEL_ALPHA } from '../namePlacement'
+import { createLabelSmoother } from '../labelSmoothing'
 import { BACKDROP_DEFAULT_NODE_WORLD_RADIUS, type BackdropNodeSnapshot } from '../pipeline'
 import { BACKDROP_HALO_WIDTH_RATIO, pathogenNamesLayer } from '../pathogenNames'
 import type { BackdropPaintContext } from '../pipeline'
@@ -15,6 +16,15 @@ const landmark: BackdropLandmark = {
   name: 'Klebsiella pneumoniae',
   x: 0,
   y: 0,
+}
+
+const viewport: BackdropViewport = {
+  zoom: 1,
+  panX: 0,
+  panY: 0,
+  width: 800,
+  height: 600,
+  devicePixelRatio: 1,
 }
 
 function fakeContext() {
@@ -43,7 +53,7 @@ function paintContext(
 ): BackdropPaintContext {
   return {
     ctx: ctx as unknown as CanvasRenderingContext2D,
-    viewport: { zoom: 1, panX: 0, panY: 0, width: 800, height: 600, devicePixelRatio: 1 },
+    viewport,
     ink: '#123456',
     gridInk: '#e2e3e5',
     background: '#ffffff',
@@ -51,8 +61,26 @@ function paintContext(
     nodes: new Map<string, BackdropNodeSnapshot>([
       ['p1', { x: 0, y: 0, radius: BACKDROP_DEFAULT_NODE_WORLD_RADIUS }],
     ]),
+    relationships: [],
+    clusters: new Map<string, string>(),
+    smoother: createLabelSmoother(),
+    obstacles: [],
     ...overrides,
   }
+}
+
+/** Painted label centre for one name, parsed from the fill calls. */
+function paintedAt(
+  context: ReturnType<typeof fakeContext>['context'],
+  name: string,
+): { x: number; y: number } {
+  const calls = context.fillText.mock.calls as unknown as Array<[string, number, number]>
+  const call = calls.find(([text]) => text === name)
+  if (call === undefined) {
+    throw new Error(`The name "${name}" was not painted`)
+  }
+
+  return { x: call[1], y: call[2] }
 }
 
 describe('pathogenNamesLayer', () => {
@@ -87,25 +115,11 @@ describe('pathogenNamesLayer', () => {
     expect(context.globalAlpha).toBe(1)
   })
 
-  it('fades a label that is still covered by a node', () => {
-    const { context, alphas } = fakeContext()
-    const nodes = new Map<string, BackdropNodeSnapshot>([
-      ['p1', { x: 0, y: 0, radius: BACKDROP_DEFAULT_NODE_WORLD_RADIUS }],
-      ['blocker', { x: 0, y: 0, radius: 600 }],
-    ])
-
-    pathogenNamesLayer.paint(paintContext(context, { nodes }))
-
-    expect(alphas[0]).toBeCloseTo(BACKDROP_INK_OPACITY * BACKDROP_FADED_LABEL_ALPHA)
-  })
-
   it('scales the halo width with the font size', () => {
     const { context } = fakeContext()
 
     pathogenNamesLayer.paint(
-      paintContext(context, {
-        viewport: { zoom: 2, panX: 0, panY: 0, width: 800, height: 600, devicePixelRatio: 1 },
-      }),
+      paintContext(context, { viewport: { ...viewport, zoom: 2, width: 2000 } }),
     )
 
     expect(context.lineWidth).toBeCloseTo(
@@ -126,16 +140,81 @@ describe('pathogenNamesLayer', () => {
     const { context } = fakeContext()
 
     pathogenNamesLayer.paint(
-      paintContext(context, {
-        viewport: { zoom: 0.01, panX: 0, panY: 0, width: 800, height: 600, devicePixelRatio: 1 },
-      }),
+      paintContext(context, { viewport: { ...viewport, zoom: 0.01 } }),
     )
 
     expect(context.strokeText).not.toHaveBeenCalled()
     expect(context.fillText).not.toHaveBeenCalled()
   })
 
-  it('never shrinks the fitted font below the readable minimum', () => {
+  it('falls back to the radial placement around the pinned node without live positions', () => {
+    const { context } = fakeContext()
+
+    // No NVL instance yet: the node map is empty and the clusters are unassigned.
+    pathogenNamesLayer.paint(paintContext(context, { nodes: new Map() }))
+
+    const { x, y } = paintedAt(context, landmark.name)
+    // The name is centred below the pinned pathogen, clear of its own node.
+    expect(x).toBeCloseTo(400, 0)
+    expect(y).toBeGreaterThan(300 + BACKDROP_DEFAULT_NODE_WORLD_RADIUS)
+  })
+
+  it('moves the name clear of a neighbour parked where the radial label would go', () => {
+    const { context } = fakeContext()
+    // A gene one hop from the pathogen sits directly below it, exactly where the
+    // radial (empty-cluster) placement would paint the name: world (0, 89) projects
+    // to screen (400, 389) at this viewport.
+    const nodes = new Map<string, BackdropNodeSnapshot>([
+      ['p1', { x: 0, y: 0, radius: BACKDROP_DEFAULT_NODE_WORLD_RADIUS }],
+      ['gene', { x: 0, y: 89, radius: 16 }],
+    ])
+
+    pathogenNamesLayer.paint(
+      paintContext(context, {
+        nodes,
+        relationships: [{ source: 'p1', target: 'gene' }],
+        clusters: new Map([['gene', 'p1']]),
+      }),
+    )
+
+    const { x, y } = paintedAt(context, landmark.name)
+    // The padded label box must not contain the gene's screen centre. The old radial
+    // placement put the label centre exactly on it.
+    const width = landmark.name.length * BACKDROP_WORLD_FONT_SIZE * 0.55
+    const halfWidth = width / 2 + 4
+    const halfHeight = (BACKDROP_WORLD_FONT_SIZE * 1.15) / 2 + 4
+    const insideBox =
+      x - halfWidth < 400 && 400 < x + halfWidth && y - halfHeight < 389 && 389 < y + halfHeight
+    expect(insideBox).toBe(false)
+  })
+
+  it('eases label movement across paints instead of teleporting with the layout', () => {
+    const { context } = fakeContext()
+    const smoother = createLabelSmoother()
+    const settledNodes = new Map<string, BackdropNodeSnapshot>([
+      ['p1', { x: 0, y: 0, radius: BACKDROP_DEFAULT_NODE_WORLD_RADIUS }],
+    ])
+
+    smoother.beginFrame(viewport, 0)
+    pathogenNamesLayer.paint(paintContext(context, { smoother, nodes: settledNodes }))
+    const first = paintedAt(context, landmark.name)
+
+    // The layout drags the cluster 2000 world units down between frames while the
+    // viewport stays put: the label eases toward the new target instead of jumping
+    // the full distance at once.
+    const movedNodes = new Map<string, BackdropNodeSnapshot>([
+      ['p1', { x: 0, y: 2000, radius: BACKDROP_DEFAULT_NODE_WORLD_RADIUS }],
+    ])
+    smoother.beginFrame(viewport, 16)
+    context.fillText.mockClear()
+    pathogenNamesLayer.paint(paintContext(context, { smoother, nodes: movedNodes }))
+    const second = paintedAt(context, landmark.name)
+
+    expect(second.y).toBeGreaterThan(first.y)
+    expect(second.y).toBeLessThan(first.y + 2000)
+  })
+
+  it('paints every pinned name at a readable font size', () => {
     const { context } = fakeContext()
     const names = [
       'Citrobacter freundii',

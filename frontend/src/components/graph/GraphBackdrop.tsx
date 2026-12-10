@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, type Ref } from 'react'
 import type { BackdropLandmark } from '../../graph/pathogenBackdrop'
 import { BACKDROP_DEFAULT_INK } from '../../graph/pathogenBackdrop'
+import { createClusterAssigner } from '../../graph/backdrop/clusterAssignments'
+import { createLabelSmoother } from '../../graph/backdrop/labelSmoothing'
+import type { BackdropRelationship } from '../../graph/backdrop/namePlacement'
 import {
   createBackdropLayers,
   paintBackdropLayers,
   resolveBackdropBackground,
   resolveBackdropGridInk,
   type BackdropNodeReader,
+  type BackdropObstacle,
 } from '../../graph/backdrop/pipeline'
 
 /** Live NVL viewport snapshot used while painting the backdrop. */
@@ -49,6 +53,8 @@ export interface GraphBackdropProps {
   getViewport: NvlViewportReader
   /** Reads live NVL node positions and radii for cluster-aware label placement. */
   getNodes: BackdropNodeReader
+  /** Visible relationships between the visible nodes (cluster membership input). */
+  relationships: ReadonlyArray<BackdropRelationship>
   /** Imperative handle for repaints on pan, zoom, and layout events. */
   ref?: Ref<GraphBackdropHandle>
 }
@@ -68,6 +74,37 @@ function resolveInk(canvas: HTMLCanvasElement): string {
 }
 
 /**
+ * Collects the floating UI panels above the backdrop (graph key, minimap, toolbar) as
+ * canvas-relative rectangles, so name placement never slides a label underneath them.
+ * jsdom reports zero-sized rects, which are skipped (no obstacles in tests).
+ */
+function overlayObstacles(canvas: HTMLCanvasElement): BackdropObstacle[] {
+  const host = canvas.closest('.graph-canvas')
+  if (host === null) {
+    return []
+  }
+
+  const canvasRect = canvas.getBoundingClientRect()
+  const obstacles: BackdropObstacle[] = []
+  for (const element of Array.from(
+    host.querySelectorAll('.graph-key, .graph-minimap, .graph-controls'),
+  )) {
+    const rect = element.getBoundingClientRect()
+    if (rect.width === 0 || rect.height === 0) {
+      continue
+    }
+    obstacles.push({
+      left: rect.left - canvasRect.left,
+      right: rect.right - canvasRect.left,
+      top: rect.top - canvasRect.top,
+      bottom: rect.bottom - canvasRect.top,
+    })
+  }
+
+  return obstacles
+}
+
+/**
  * Zoomable-map backdrop behind the NVL canvas, built from ordered layers (a world-space
  * dot grid and cluster-aware pathogen names). Everything on the canvas moves and scales
  * exactly with pan and zoom.
@@ -77,12 +114,17 @@ function resolveInk(canvas: HTMLCanvasElement): string {
  * scheduling (coalescing to one paint per animation frame and following viewport
  * animations) lives in the repaint scheduler owned by `GraphCanvas.tsx`.
  */
-export function GraphBackdrop({ landmarks, getViewport, getNodes, ref }: GraphBackdropProps) {
+export function GraphBackdrop({ landmarks, getViewport, getNodes, relationships, ref }: GraphBackdropProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   // Ordered layer pipeline, created once; layers themselves are stateless.
   const layers = useMemo(() => createBackdropLayers(), [])
+  // Cached cluster-assignment reader: recomputes `assignClusters` only when the visible
+  // graph or pin identity changes, never per paint while positions move.
+  const clusterSceneRef = useRef<ReturnType<typeof createClusterAssigner>>(createClusterAssigner())
+  // Per-frame label smoothing state (dead zone, easing, snapping), kept across paints.
+  const smootherRef = useRef(createLabelSmoother())
   // Latest props for imperative repaints, which run outside the render cycle.
-  const latestRef = useRef({ landmarks, getViewport, getNodes })
+  const latestRef = useRef({ landmarks, getViewport, getNodes, relationships })
 
   const paint = useCallback((viewportOverride?: NvlViewportSnapshot) => {
     const canvas = canvasRef.current
@@ -122,14 +164,37 @@ export function GraphBackdrop({ landmarks, getViewport, getNodes, ref }: GraphBa
       return
     }
 
+    const fullViewport = { ...viewport, width, height, devicePixelRatio }
+    const nodes = latestRef.current.getNodes()
+    const scene = clusterSceneRef.current(
+      latestRef.current.landmarks,
+      nodes,
+      latestRef.current.relationships,
+    )
+    // The first paint after a graph change snaps the labels to their new targets
+    // instead of easing there from stale positions.
+    if (scene.changed) {
+      smootherRef.current.reset()
+    }
+    smootherRef.current.beginFrame(
+      fullViewport,
+      typeof performance !== 'undefined' && typeof performance.now === 'function'
+        ? performance.now()
+        : 0,
+    )
+
     paintBackdropLayers(layers, {
       ctx: context,
-      viewport: { ...viewport, width, height, devicePixelRatio },
+      viewport: fullViewport,
       ink: resolveInk(canvas),
       gridInk: resolveBackdropGridInk(canvas),
       background: resolveBackdropBackground(canvas),
       landmarks: latestRef.current.landmarks,
-      nodes: latestRef.current.getNodes(),
+      nodes,
+      relationships: latestRef.current.relationships,
+      clusters: scene.assignments,
+      smoother: smootherRef.current,
+      obstacles: overlayObstacles(canvas),
     })
   }, [layers])
 
@@ -144,11 +209,12 @@ export function GraphBackdrop({ landmarks, getViewport, getNodes, ref }: GraphBa
 
   useImperativeHandle(ref, () => ({ repaint }), [repaint])
 
-  // Repaint when the landmark set changes (new comparison, filters, or layout mode).
+  // Repaint when the landmark set or the visible relationships change (new comparison,
+  // filters, expansion, or layout mode).
   useEffect(() => {
-    latestRef.current = { landmarks, getViewport, getNodes }
+    latestRef.current = { landmarks, getViewport, getNodes, relationships }
     repaint()
-  }, [repaint, landmarks, getViewport, getNodes])
+  }, [repaint, landmarks, getViewport, getNodes, relationships])
 
   // Container resizes change both the canvas resolution and the projection.
   useEffect(() => {

@@ -14,6 +14,7 @@ import {
   BACKDROP_DEFAULT_NODE_WORLD_RADIUS,
   type BackdropNodeSnapshot,
 } from '../graph/backdrop/pipeline'
+import type { BackdropRelationship } from '../graph/backdrop/namePlacement'
 import {
   createRepaintScheduler,
   type RepaintScheduler,
@@ -134,6 +135,15 @@ export function GraphCanvas({
   const backdropLandmarks = useMemo(
     () => collectBackdropLandmarks(visibleNodes, pinMap),
     [visibleNodes, pinMap],
+  )
+  // The backdrop's cluster assignment runs over the visible relationships.
+  const clusterRelationships = useMemo<BackdropRelationship[]>(
+    () =>
+      Array.from(visibleRelationships.values(), (relationship) => ({
+        source: relationship.from,
+        target: relationship.to,
+      })),
+    [visibleRelationships],
   )
   const keyCounts = useMemo<GraphKeyCounts>(() => {
     const counts: GraphKeyCounts = {
@@ -501,6 +511,7 @@ export function GraphCanvas({
           landmarks={backdropLandmarks}
           getViewport={getBackdropViewport}
           getNodes={getBackdropNodes}
+          relationships={clusterRelationships}
         />
         {/* Unmounting on an empty graph clears the WebGL framebuffer, so a cleared
             graph cannot stay visible underneath the empty state. */}

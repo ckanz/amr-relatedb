@@ -1,4 +1,6 @@
 import type { BackdropLandmark, BackdropViewport } from '../pathogenBackdrop'
+import type { BackdropLabelSmoother } from './labelSmoothing'
+import type { BackdropRelationship } from './namePlacement'
 import { dotGridLayer } from './dotGrid'
 import { pathogenNamesLayer } from './pathogenNames'
 
@@ -23,6 +25,17 @@ export interface BackdropNodeSnapshot {
  */
 export type BackdropNodeReader = () => ReadonlyMap<string, BackdropNodeSnapshot>
 
+/**
+ * A screen-space rectangle in backdrop CSS pixels that labels must not cover: the
+ * floating UI panels (graph key, minimap, toolbar) painted above the canvas.
+ */
+export interface BackdropObstacle {
+  left: number
+  right: number
+  top: number
+  bottom: number
+}
+
 /** Everything an ordered backdrop layer needs to paint one frame. */
 export interface BackdropPaintContext {
   /** 2D context of the backdrop canvas, already scaled by the device pixel ratio. */
@@ -42,6 +55,17 @@ export interface BackdropPaintContext {
   landmarks: ReadonlyArray<BackdropLandmark>
   /** Live positions and radii of every visible NVL node. */
   nodes: ReadonlyMap<string, BackdropNodeSnapshot>
+  /** Visible relationships between the visible nodes (cluster membership input). */
+  relationships: ReadonlyArray<BackdropRelationship>
+  /**
+   * Cluster assignment (member node id → landmark pathogen id), cached by the scene
+   * reader and recomputed only when the visible graph or pin map changes.
+   */
+  clusters: ReadonlyMap<string, string>
+  /** Per-frame label smoothing shared by painters (dead zone, easing, snapping). */
+  smoother: BackdropLabelSmoother
+  /** Floating UI panels (graph key, minimap, toolbar) labels must not slide under. */
+  obstacles: ReadonlyArray<BackdropObstacle>
 }
 
 /**

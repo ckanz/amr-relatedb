@@ -1,11 +1,14 @@
 import {
   BACKDROP_INK_OPACITY,
-  BACKDROP_MIN_FONT_PX,
-  backdropFontSizePx,
   backdropInkAlpha,
   estimateLabelWidth,
 } from '../pathogenBackdrop'
-import { fitBackdropLabels } from './namePlacement'
+import {
+  clusterExtent,
+  placeNames,
+  type ClusterExtent,
+  type ClusterNodePosition,
+} from './namePlacement'
 import type { BackdropLayer, BackdropPaintContext } from './pipeline'
 
 /** Halo stroke width as a fraction of the font size. */
@@ -14,12 +17,47 @@ export const BACKDROP_HALO_WIDTH_RATIO = 0.28
 export const BACKDROP_MIN_HALO_WIDTH_PX = 2
 
 /**
- * Paints the pathogen-name layer: each pinned pathogen's name is drawn at its
- * cluster-aware position with a background-coloured halo (so text stays readable over
- * the dot grid and relationship lines) and fades when a node still overlaps it.
+ * Builds each pinned pathogen's cluster extent for this paint from the cached cluster
+ * assignment and the live node positions (which move every layout step). A landmark
+ * without live positions yet — NVL not initialized — falls back to its pinned position
+ * with an empty cluster, which `placeNames` places radially around the node.
+ */
+function clusterExtents(
+  context: Pick<BackdropPaintContext, 'landmarks' | 'nodes' | 'clusters'>,
+): Map<string, ClusterExtent> {
+  const members = new Map<string, ClusterNodePosition[]>()
+  for (const [nodeId, landmarkId] of context.clusters) {
+    const node = context.nodes.get(nodeId)
+    if (node === undefined) {
+      continue
+    }
+    const list = members.get(landmarkId)
+    if (list === undefined) {
+      members.set(landmarkId, [{ x: node.x, y: node.y, radius: node.radius }])
+    } else {
+      list.push({ x: node.x, y: node.y, radius: node.radius })
+    }
+  }
+
+  const extents = new Map<string, ClusterExtent>()
+  for (const landmark of context.landmarks) {
+    const live = context.nodes.get(landmark.id)
+    const centre = live === undefined ? { x: landmark.x, y: landmark.y } : { x: live.x, y: live.y }
+    extents.set(landmark.id, clusterExtent(centre, members.get(landmark.id) ?? []))
+  }
+
+  return extents
+}
+
+/**
+ * Paints the pathogen-name layer: each pinned pathogen's name is drawn just outside
+ * its own cluster (so genes, drug classes, and mechanisms never cover it) with a
+ * background-coloured halo keeping the text readable over the dot grid and
+ * relationship lines. Label positions are smoothed per frame so a settling layout
+ * glides instead of jittering; the first paint after a graph change snaps.
  */
 function paintPathogenNames(context: BackdropPaintContext): void {
-  const { ctx, viewport, ink, background, landmarks, nodes } = context
+  const { ctx, viewport, ink, background, landmarks, smoother } = context
   const alpha = backdropInkAlpha(viewport)
   if (landmarks.length === 0 || alpha <= 0) {
     return
@@ -38,23 +76,34 @@ function paintPathogenNames(context: BackdropPaintContext): void {
     return estimateLabelWidth(name, size)
   }
 
-  const viewportFontSize = backdropFontSizePx(viewport)
-  const { fontSize, labels } = fitBackdropLabels(
-    { landmarks, viewport, nodes, fontSize: viewportFontSize, measureWidth },
-    BACKDROP_MIN_FONT_PX,
+  const names = placeNames(
+    landmarks,
+    clusterExtents(context),
+    viewport,
+    measureWidth,
+    context.obstacles,
   )
+  const nameById = new Map(landmarks.map((landmark) => [landmark.id, landmark.name]))
 
-  ctx.font = `600 ${fontSize}px sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.lineJoin = 'round'
-  ctx.strokeStyle = background
-  ctx.lineWidth = Math.max(BACKDROP_MIN_HALO_WIDTH_PX, fontSize * BACKDROP_HALO_WIDTH_RATIO)
-  for (const label of labels) {
-    ctx.globalAlpha = alpha * BACKDROP_INK_OPACITY * label.alpha
-    ctx.strokeText(label.name, label.centerX, label.centerY)
+  for (const placed of names) {
+    const text = nameById.get(placed.id)
+    if (text === undefined) {
+      continue
+    }
+    const { x, y } = smoother.place(placed.id, placed.x, placed.y)
+    ctx.font = `600 ${placed.fontSize}px sans-serif`
+    ctx.strokeStyle = background
+    ctx.lineWidth = Math.max(
+      BACKDROP_MIN_HALO_WIDTH_PX,
+      placed.fontSize * BACKDROP_HALO_WIDTH_RATIO,
+    )
+    ctx.globalAlpha = alpha * BACKDROP_INK_OPACITY
+    ctx.strokeText(text, x, y)
     ctx.fillStyle = ink
-    ctx.fillText(label.name, label.centerX, label.centerY)
+    ctx.fillText(text, x, y)
   }
   ctx.globalAlpha = 1
 }

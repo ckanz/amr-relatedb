@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { BackdropViewport } from '../../pathogenBackdrop'
+import { createLabelSmoother } from '../labelSmoothing'
 import { BACKDROP_DEFAULT_GRID_INK, type BackdropPaintContext } from '../pipeline'
 import {
   BACKDROP_GRID_BASE_SPACING,
@@ -51,6 +52,10 @@ function paintContext(
     background: '#ffffff',
     landmarks: [],
     nodes: new Map(),
+    relationships: [],
+    clusters: new Map(),
+    smoother: createLabelSmoother(),
+    obstacles: [],
     ...overrides,
   }
 }
