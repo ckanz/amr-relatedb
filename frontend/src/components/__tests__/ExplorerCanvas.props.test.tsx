@@ -188,7 +188,8 @@ describe('App Canvas tab GraphWorkspace props', () => {
     expect(latestProps().isReady).toBe(true)
     expect(latestProps().layout).toBe('forceDirected')
     expect(latestProps().displayOptions).toEqual(DEFAULT_GRAPH_DISPLAY_OPTIONS)
-    expect(latestProps().protectedNodeIds).toEqual([])
+    // The compared pathogens are protected, matching the widget's server hint.
+    expect(latestProps().protectedNodeIds).toEqual(['path-a', 'path-b'])
     expect(latestProps().loaders).toBe(relateInspectorLoaders)
   })
 

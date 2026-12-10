@@ -5,8 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { App, UseAppOptions } from '@modelcontextprotocol/ext-apps/react'
 import type { GraphCanvasProps } from '../../components/GraphCanvas'
 import type { InspectorLoaders, NodeDetails, PrevalenceBreakdown } from '../../types/inspector'
-import { DEFAULT_GRAPH_DISPLAY_OPTIONS, type GraphData, type GraphNode } from '../../types/amr'
+import {
+  DEFAULT_GRAPH_DISPLAY_OPTIONS,
+  EXPLORER_QUERY_FILTERS,
+  type GraphData,
+  type GraphNode,
+} from '../../types/amr'
 import { makeDefaultFilters } from '../../test/componentTestUtils'
+import { installMatchMedia, type MatchMediaMock } from '../../test/matchMediaMock'
 import { GraphKey } from '../../components/graph/GraphKey'
 import { GraphBackdrop } from '../../components/graph/GraphBackdrop'
 import { computePathogenPinMap } from '../../graph/pathogenAnchors'
@@ -37,7 +43,6 @@ vi.mock('@modelcontextprotocol/ext-apps/react', () => ({
     return { app: hostMocks.app as unknown as App, isConnected: true, error: null }
   },
   useHostStyles: hostMocks.hostStyles,
-  useDocumentTheme: () => 'dark',
 }))
 
 vi.mock('../../components/GraphCanvas', () => ({
@@ -152,10 +157,10 @@ const expansionGraph: GraphData = {
   ],
 }
 const toolFilters = {
-  priorityOnly: false,
-  minPrevalence: 1,
-  includeStrictVariants: true,
-  maxNodes: 1000,
+  priorityOnly: true,
+  minPrevalence: 0.25,
+  includeStrictVariants: false,
+  maxNodes: 100,
 }
 const defaultFilters = makeDefaultFilters()
 
@@ -193,6 +198,27 @@ function latestInspectorLoaders(): InspectorLoaders {
     throw new Error('InspectorDrawer was not rendered')
   }
   return props.loaders
+}
+
+function widgetTheme(): string | null {
+  const shell = document.querySelector<HTMLElement>('.mcp-widget')
+  return shell?.className.match(/ndl-theme-(dark|light)/)?.[1] ?? null
+}
+
+/** Normalizes the canvas's protected-node IDs for assertions. */
+function protectedNodeIds(): string[] {
+  return Array.from(latestCanvasProps().protectedNodeIds ?? [])
+}
+
+/** Simulates the host applying its theme through the ext-apps SDK. */
+function applyHostTheme(theme: 'light' | 'dark' | null): void {
+  act(() => {
+    if (theme === null) {
+      document.documentElement.removeAttribute('data-theme')
+    } else {
+      document.documentElement.setAttribute('data-theme', theme)
+    }
+  })
 }
 
 const fakeMuralContext = () => ({
@@ -254,6 +280,7 @@ function muralToolResult(names: readonly string[]) {
         })),
       } satisfies GraphData,
       filters: toolFilters,
+      protectedNodeIds: pathogens.map((pathogen) => pathogen.id),
       nodeDetails: {},
       prevalence: {},
       truncated: false,
@@ -273,6 +300,7 @@ beforeEach(() => {
   hostMocks.hostStyles.mockClear()
   hostMocks.viewport = { zoom: 1, panX: 0, panY: 0 }
   hostMocks.backdropHandle = null
+  document.documentElement.removeAttribute('data-theme')
   muralContext = fakeMuralContext()
   HTMLCanvasElement.prototype.getContext = ((
     contextId: unknown,
@@ -284,11 +312,12 @@ beforeEach(() => {
 
 afterEach(() => {
   HTMLCanvasElement.prototype.getContext = originalGetContext
+  document.documentElement.removeAttribute('data-theme')
   cleanup()
 })
 
 describe('MCP widget', () => {
-  it('registers before connection and hydrates graph, filters, layout and display props', () => {
+  it('registers before connection and hydrates the graph through the shared explorer shell', () => {
     render(<McpWidget />)
 
     expect(hostMocks.options).toMatchObject({
@@ -307,15 +336,12 @@ describe('MCP widget', () => {
 
     expect(screen.getByTestId('node-count').textContent).toBe('2')
     expect(screen.getByTestId('rel-count').textContent).toBe('1')
-    expect(latestCanvasProps().filters).toEqual({
-      priorityOnly: false,
-      minPrevalence: 1,
-      includeStrictVariants: true,
-      maxNodes: 100,
-    })
+    // The widget uses the app's "show everything" filters; server filter
+    // payloads are informational and never override the explorer filters.
+    expect(latestCanvasProps().filters).toBe(EXPLORER_QUERY_FILTERS)
     expect(latestCanvasProps().layout).toBe('forceDirected')
     expect(latestCanvasProps().displayOptions).toEqual(DEFAULT_GRAPH_DISPLAY_OPTIONS)
-    expect(document.querySelector('.mcp-widget')?.classList.contains('ndl-theme-dark')).toBe(true)
+    expect(protectedNodeIds()).toEqual([])
   })
 
   it('announces the minimum height to the host on connect', () => {
@@ -324,7 +350,7 @@ describe('MCP widget', () => {
     expect(hostMocks.app.sendSizeChanged).toHaveBeenCalledWith({ height: 560 })
   })
 
-  it('hydrates layout and displayOptions from valid server hints', () => {
+  it('hydrates layout, display options, and protected nodes from valid server hints', () => {
     render(<McpWidget />)
     const result = initialToolResult()
 
@@ -338,6 +364,7 @@ describe('MCP widget', () => {
           showMechanisms: false,
           plasmidOnly: true,
         },
+        protectedNodeIds: [pathogen.id, gene.id],
       },
     })
 
@@ -346,12 +373,13 @@ describe('MCP widget', () => {
       ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
       plasmidOnly: true,
     })
+    expect(protectedNodeIds()).toEqual([pathogen.id, gene.id])
     expect(
       screen.getByRole('button', { name: /Spreadable only/ }).getAttribute('aria-pressed'),
     ).toBe('true')
   })
 
-  it('merges partial hints over defaults and ignores malformed ones', () => {
+  it('merges partial hints over the current options and ignores malformed ones', () => {
     render(<McpWidget />)
     const result = initialToolResult()
 
@@ -361,6 +389,7 @@ describe('MCP widget', () => {
         ...result.structuredContent,
         layout: 'spiral',
         displayOptions: { showMechanisms: true, plasmidOnly: 'yes' },
+        protectedNodeIds: [pathogen.id, 42],
       },
     })
 
@@ -369,9 +398,10 @@ describe('MCP widget', () => {
       ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
       showMechanisms: true,
     })
+    expect(protectedNodeIds()).toEqual([pathogen.id])
   })
 
-  it('lets the user toggle layer pills and layouts after hints, until a new result arrives', () => {
+  it('keeps user layout picks and layer toggles across new results', () => {
     render(<McpWidget />)
     emitToolResult(initialToolResult())
 
@@ -386,13 +416,64 @@ describe('MCP widget', () => {
     expect(latestCanvasProps().displayOptions.showMechanisms).toBe(true)
     expect(latestCanvasProps().layout).toBe('circular')
 
+    // A new result suggests a layout and layers; the user's picks must stick.
     const result = initialToolResult()
     emitToolResult({
       ...result,
-      structuredContent: { ...result.structuredContent, layout: 'hierarchical' },
+      structuredContent: {
+        ...result.structuredContent,
+        layout: 'hierarchical',
+        displayOptions: { plasmidOnly: true },
+      },
     })
-    expect(latestCanvasProps().displayOptions).toEqual(DEFAULT_GRAPH_DISPLAY_OPTIONS)
-    expect(latestCanvasProps().layout).toBe('hierarchical')
+    expect(latestCanvasProps().layout).toBe('circular')
+    expect(latestCanvasProps().displayOptions).toEqual({
+      ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
+      showMechanisms: true,
+      plasmidOnly: true,
+    })
+
+    // Without an explicit hint, options keep persisting untouched.
+    emitToolResult(initialToolResult())
+    expect(latestCanvasProps().displayOptions).toEqual({
+      ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
+      showMechanisms: true,
+      plasmidOnly: true,
+    })
+  })
+
+  it('resets protected nodes on a new result and keeps them across expansions', async () => {
+    hostMocks.app.callServerTool.mockResolvedValue({
+      content: [{ type: 'text', text: 'neighbors' }],
+      structuredContent: {
+        graph: expansionGraph,
+        filters: toolFilters,
+        nodeDetails: {},
+        prevalence: {},
+        truncated: false,
+        elapsedMs: 7,
+      },
+    })
+    render(<McpWidget />)
+
+    const result = initialToolResult()
+    emitToolResult({
+      ...result,
+      structuredContent: {
+        ...result.structuredContent,
+        protectedNodeIds: [pathogen.id],
+      },
+    })
+    expect(protectedNodeIds()).toEqual([pathogen.id])
+
+    // Expansions merge into the current view: protection must survive them.
+    fireEvent.doubleClick(screen.getByRole('button', { name: 'Expand pathogen' }))
+    await waitFor(() => expect(screen.getByTestId('node-count').textContent).toBe('3'))
+    expect(protectedNodeIds()).toEqual([pathogen.id])
+
+    // A new tool result replaces the view, so its own hint applies instead.
+    emitToolResult(initialToolResult())
+    expect(protectedNodeIds()).toEqual([])
   })
 
   it('opens the inspector and sends the selected node label, name and id to the model', async () => {
@@ -424,7 +505,7 @@ describe('MCP widget', () => {
     ).resolves.toEqual(pathogenPrevalence)
   })
 
-  it('expands through expand_node with the injected limit and filters, then merges neighbors', async () => {
+  it('expands uncapped through expand_node with the explorer filters, then merges neighbors', async () => {
     hostMocks.app.callServerTool.mockResolvedValue({
       content: [{ type: 'text', text: 'neighbors' }],
       structuredContent: {
@@ -432,7 +513,7 @@ describe('MCP widget', () => {
         filters: toolFilters,
         nodeDetails: {},
         prevalence: {},
-        truncated: true,
+        truncated: false,
         elapsedMs: 7,
       },
     })
@@ -443,23 +524,25 @@ describe('MCP widget', () => {
 
     fireEvent.doubleClick(screen.getByRole('button', { name: 'Expand pathogen' }))
 
+    // No limit argument: expansions are uncapped like the app's Max tier, and
+    // the "show everything" explorer filters are forwarded to the server.
     await waitFor(() =>
       expect(hostMocks.app.callServerTool).toHaveBeenCalledWith({
         name: 'expand_node',
         arguments: {
           nodeId: pathogen.id,
-          limit: 50,
           priorityOnly: false,
-          minPrevalence: 1,
+          minPrevalence: 0,
           includeStrictVariants: true,
         },
       }),
     )
     await waitFor(() => expect(screen.getByTestId('node-count').textContent).toBe('3'))
     expect(screen.getByTestId('rel-count').textContent).toBe('2')
+    // Expansions never touch layout, layers, or protection.
     expect(latestCanvasProps().layout).toBe('circular')
     expect(latestCanvasProps().displayOptions.plasmidOnly).toBe(true)
-    expect(latestCanvasProps().expansion.truncationNotice).toContain('first 50 relationships')
+    expect(latestCanvasProps().expansion.truncationNotice).toBeNull()
   })
 
   it('ignores results without structuredContent and preserves the empty state', () => {
@@ -469,7 +552,7 @@ describe('MCP widget', () => {
 
     expect(screen.getByTestId('node-count').textContent).toBe('0')
     expect(screen.getByTestId('rel-count').textContent).toBe('0')
-    expect(latestCanvasProps().filters.maxNodes).toBe(100)
+    expect(latestCanvasProps().filters).toBe(EXPLORER_QUERY_FILTERS)
     expect(hostMocks.app.callServerTool).not.toHaveBeenCalled()
   })
 
@@ -490,6 +573,10 @@ describe('MCP widget', () => {
     expect(document.querySelector('canvas.graph-backdrop')).not.toBeNull()
 
     emitToolResult(muralToolResult(names))
+
+    // Comparison results render force-directed like the app's compare view,
+    // so every pathogen is pinned on the mural ring.
+    expect(latestCanvasProps().layout).toBe('forceDirected')
 
     const canvas = muralCanvas()
     expect(canvas.getAttribute('aria-hidden')).toBe('true')
@@ -515,6 +602,22 @@ describe('MCP widget', () => {
     ])
   })
 
+  it('pins pathway results force-directed without a layout hint, like the app', () => {
+    const names = ['Citrobacter freundii', 'Escherichia coli', 'Klebsiella pneumoniae']
+
+    render(<McpWidget />)
+    emitToolResult(muralToolResult(names))
+
+    // The pathway tool sends no layout hint; the shared default keeps the
+    // pathogens pinned on the force-directed ring.
+    expect(latestCanvasProps().layout).toBe('forceDirected')
+
+    const canvas = muralCanvas()
+    giveMuralSize(canvas, 640, 480)
+    hostMocks.backdropHandle?.repaint()
+    expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(names)
+  })
+
   it('repaints the backdrop with the updated viewport when the graph is panned and zoomed', () => {
     const names = ['Citrobacter freundii', 'Escherichia coli', 'Klebsiella pneumoniae']
 
@@ -534,5 +637,43 @@ describe('MCP widget', () => {
     // painted again, so the widget's map canvas moves exactly with the graph.
     expect(muralContext.clearRect).toHaveBeenCalledWith(0, 0, 640, 480)
     expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(names)
+  })
+})
+
+describe('MCP widget theme resolution', () => {
+  let media: MatchMediaMock | null = null
+
+  afterEach(() => {
+    media?.restore()
+    media = null
+  })
+
+  it('follows the host theme over the system theme', async () => {
+    media = installMatchMedia(true)
+    applyHostTheme('light')
+    render(<McpWidget />)
+
+    expect(widgetTheme()).toBe('light')
+
+    // Live host updates win immediately, even against the system scheme.
+    applyHostTheme('dark')
+    await waitFor(() => expect(widgetTheme()).toBe('dark'))
+  })
+
+  it('follows the system theme while the host has none', () => {
+    media = installMatchMedia(true)
+    render(<McpWidget />)
+
+    expect(widgetTheme()).toBe('dark')
+    act(() => media?.setMatches(false))
+    expect(widgetTheme()).toBe('light')
+  })
+
+  it('falls back to dark when neither host nor system theme can be determined', () => {
+    // jsdom without a matchMedia stub: the system scheme is unavailable.
+    expect(typeof window.matchMedia).toBe('undefined')
+    render(<McpWidget />)
+
+    expect(widgetTheme()).toBe('dark')
   })
 })

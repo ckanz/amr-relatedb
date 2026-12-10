@@ -35,6 +35,7 @@ from tool_docs import (
 PathwayLimit = Annotated[int, Field(ge=0, le=100)]
 GenesPerPathogenLimit = Annotated[int, Field(ge=1, le=50)]
 PathogenSelectors = Annotated[list[str], Field(min_length=1)]
+ExpandLimit = Annotated[int | None, Field(ge=0, le=100)]
 
 
 def _display_options(plasmid_only: bool) -> dict[str, bool]:
@@ -80,6 +81,7 @@ def _graph_result(
     *,
     layout: str | None = None,
     display_options: dict[str, bool] | None = None,
+    protected_node_ids: list[str] | None = None,
 ) -> CallToolResult:
     node_details, prevalence = snapshots.inspector_snapshots(
         connection, result.graph, filters
@@ -98,9 +100,20 @@ def _graph_result(
         structured["layout"] = layout
     if display_options is not None:
         structured["displayOptions"] = display_options
+    if protected_node_ids is not None:
+        structured["protectedNodeIds"] = protected_node_ids
     return _text_result(
         formatting.with_gene_citations(result.markdown, result.graph), structured
     )
+
+
+def _compared_pathogen_ids(result: queries.QueryResult) -> list[str]:
+    """IDs of the pathogens a comparison is about; they are always protected."""
+    return [
+        node["id"]
+        for node in result.graph["nodes"]
+        if node["label"] == "Pathogen"
+    ]
 
 
 def create_server(
@@ -168,13 +181,16 @@ def create_server(
                     "Supply at least one of pathogen, gene, or drugClass. "
                     "Use search_amr_graph to discover valid names and IDs."
                 )
+            resolved: dict[str, dict[str, Any]] = {}
             for label, value, argument in (
                 ("Pathogen", pathogen, "pathogen"),
                 ("ResistanceGene", gene, "gene"),
                 ("DrugClass", drugClass, "drugClass"),
             ):
                 if value is not None:
-                    snapshots.require_entity(connection, label, value, argument)
+                    resolved[label] = snapshots.require_entity(
+                        connection, label, value, argument
+                    )
             result = queries.get_resistance_pathway(
                 connection,
                 pathogen=pathogen,
@@ -186,6 +202,14 @@ def create_server(
                 minPrevalence=minPrevalence,
                 includeStrictVariants=includeStrictVariants,
             )
+            # Pathway results render exactly like the app's explorer views:
+            # force-directed with pinned pathogens, so no layout hint is sent
+            # and the query's pathogen and drug-class subjects stay protected.
+            protected_node_ids = [
+                resolved[label]["id"]
+                for label in ("Pathogen", "DrugClass")
+                if label in resolved
+            ]
             return _graph_result(
                 connection,
                 result,
@@ -196,12 +220,8 @@ def create_server(
                     "plasmidOnly": plasmidOnly,
                     "limit": limit,
                 },
-                layout=(
-                    "hierarchical"
-                    if pathogen is not None and drugClass is not None
-                    else "forceDirected"
-                ),
                 display_options=_display_options(plasmidOnly),
+                protected_node_ids=protected_node_ids,
             )
         except ToolError:
             raise
@@ -251,6 +271,7 @@ def create_server(
                 },
                 layout="forceDirected",
                 display_options=_display_options(plasmidOnly),
+                protected_node_ids=_compared_pathogen_ids(result),
             )
         except ToolError:
             raise
@@ -322,7 +343,7 @@ def create_server(
     )
     async def expand_node(
         nodeId: str,
-        limit: PathwayLimit = 25,
+        limit: ExpandLimit = None,
         priorityOnly: bool = True,
         minPrevalence: float = 0.25,
         includeStrictVariants: bool = False,
@@ -345,16 +366,16 @@ def create_server(
             # neighborhood relationship is filtered out.
             if not any(item["id"] == nodeId for item in result.graph["nodes"]):
                 result.graph["nodes"].insert(0, node)
-            return _graph_result(
-                connection,
-                result,
-                {
-                    "priorityOnly": priorityOnly,
-                    "minPrevalence": minPrevalence,
-                    "includeStrictVariants": includeStrictVariants,
-                    "limit": limit,
-                },
-            )
+            filters = {
+                "priorityOnly": priorityOnly,
+                "minPrevalence": minPrevalence,
+                "includeStrictVariants": includeStrictVariants,
+            }
+            # An omitted limit means the uncapped neighborhood; only explicit
+            # row caps are reported back to the widget.
+            if limit is not None:
+                filters["limit"] = limit
+            return _graph_result(connection, result, filters)
         except ToolError:
             raise
         except Exception as exc:

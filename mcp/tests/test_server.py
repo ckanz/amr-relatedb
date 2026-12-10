@@ -141,10 +141,14 @@ async def test_visualize_pathway_returns_citations_and_widget_graph(db_path):
             "plasmidOnly": False,
             "limit": 40,
         }
-        assert structured["layout"] == "forceDirected"
         assert structured["displayOptions"] == DISPLAY_OPTIONS
+        # Pathway results render like the app's explorer: no layout hint is
+        # sent, and only the query's pathogen and drug-class subjects are
+        # protected (a gene-only query protects nothing).
+        assert "layout" not in structured
+        assert structured["protectedNodeIds"] == []
 
-        hierarchical = await session.call_tool(
+        subject = await session.call_tool(
             "visualize_resistance_pathway",
             {
                 "pathogen": "klebsiella",
@@ -152,8 +156,12 @@ async def test_visualize_pathway_returns_citations_and_widget_graph(db_path):
                 "plasmidOnly": True,
             },
         )
-        assert hierarchical.structured_content["layout"] == "hierarchical"
-        assert hierarchical.structured_content["displayOptions"] == {
+        assert "layout" not in subject.structured_content
+        assert subject.structured_content["protectedNodeIds"] == [
+            "path_klebsiella_pneumoniae",
+            "drug_carbapenem",
+        ]
+        assert subject.structured_content["displayOptions"] == {
             **DISPLAY_OPTIONS,
             "plasmidOnly": True,
         }
@@ -186,6 +194,11 @@ async def test_compare_pathogens_returns_widget_graph_and_layout_hints(db_path):
         assert structured["layout"] == "forceDirected"
         assert structured["displayOptions"] == DISPLAY_OPTIONS
         assert structured["filters"]["includeStrictVariants"] is True
+        # The compared pathogens are always protected, like the app's compare view.
+        assert structured["protectedNodeIds"] == [
+            "path_klebsiella_pneumoniae",
+            "path_escherichia_coli",
+        ]
         assert_graph_contract(structured["graph"])
         rel_ids = {rel["id"] for rel in structured["graph"]["rels"]}
         assert f"path_klebsiella_pneumoniae|HARBORS|{KPC}" in rel_ids
@@ -197,6 +210,9 @@ async def test_compare_pathogens_returns_widget_graph_and_layout_hints(db_path):
         )
         assert single.structured_content["displayOptions"]["plasmidOnly"] is True
         assert single.structured_content["layout"] == "forceDirected"
+        assert single.structured_content["protectedNodeIds"] == [
+            "path_klebsiella_pneumoniae"
+        ]
 
 
 @pytest.mark.anyio
@@ -246,6 +262,28 @@ async def test_compare_pathogens_accepts_any_number_of_selectors(db_path):
             "path_escherichia_coli",
             "path_klebsiella_pneumoniae",
         ]
+
+
+@pytest.mark.anyio
+async def test_expand_node_defaults_to_the_uncapped_neighborhood(db_path):
+    async with connected_session(db_path) as session:
+        result = await session.call_tool("expand_node", {"nodeId": KPC})
+        assert result.is_error is False
+        structured = result.structured_content
+        assert_graph_contract(structured["graph"])
+        # No default row cap and no "limit" filter: the widget asks for the
+        # uncapped neighborhood, exactly like the app's Max-tier expansions.
+        assert "limit" not in structured["filters"]
+        assert structured["truncated"] is False
+        assert {node["id"] for node in structured["graph"]["nodes"]} == {
+            KPC,
+            "path_klebsiella_pneumoniae",
+            "drug_carbapenem",
+            "drug_cephalosporin",
+            "drug_monobactam",
+            "mech_antibiotic_inactivation",
+        }
+        assert len(structured["graph"]["rels"]) == 5
 
 
 @pytest.mark.anyio

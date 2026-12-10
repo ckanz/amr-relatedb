@@ -8,7 +8,9 @@ The Cypher in this module is a deliberate hand-mirror of:
 - ``frontend/src/db/queryLimits.ts`` (browser budget concepts only)
 
 MCP tool limits are independent of the browser's ``maxNodes`` tiers. In
-particular, neighborhood expansion defaults to 25 rather than a browser tier.
+particular, the app-only ``expand_node`` tool defaults to the uncapped
+neighborhood (``limit=None``), matching the app explorer's Max tier, while
+this module's query default remains a 25-row cap for direct callers.
 
 Read-only lexing/execution lives in :mod:`cypher_guard`, graph normalization in
 :mod:`wire`, Markdown/citation formatting in :mod:`formatting`, Cypher fragments
@@ -338,26 +340,37 @@ def expand_node_neighbors(
     node_id: str,
     label: str,
     filters: Mapping[str, Any] | None = None,
-    limit: int = 25,
+    limit: int | None = 25,
     *,
     priorityOnly: bool | None = None,
     minPrevalence: float | None = None,
     includeStrictVariants: bool | None = None,
 ) -> QueryResult:
-    """Mirror the app's direct vs. gene-hub ranked one-hop neighborhood split."""
+    """Mirror the app's direct vs. gene-hub ranked one-hop neighborhood split.
+
+    ``limit=None`` requests the uncapped neighborhood (no ``LIMIT`` clause),
+    matching the app explorer's Max tier; an integer limit keeps the row cap.
+    """
     if label not in NODE_LABELS:
         raise ValueError(f"Unsupported node label: {label}")
     params = _filters(filters, priorityOnly, minPrevalence, includeStrictVariants)
-    limit = _limit(limit)
-    params.update({"id": node_id, "limit": limit})
+    params.update({"id": node_id})
+    if limit is None:
+        unlimited = True
+    else:
+        limit = _limit(limit)
+        params["limit"] = limit
+        unlimited = False
     cypher = (
-        _direct_neighborhood_query(label)
+        _direct_neighborhood_query(label, unlimited=unlimited)
         if label in ("Pathogen", "ResistanceGene")
-        else _gene_hub_neighborhood_query(label)
+        else _gene_hub_neighborhood_query(label, unlimited=unlimited)
     )
     execution = _execute_readonly(connection, cypher, params)
     graph = to_graph_data(execution.rows)
-    truncated = execution.truncated or (limit > 0 and len(execution.rows) == limit)
+    truncated = execution.truncated or (
+        not unlimited and limit > 0 and len(execution.rows) == limit
+    )
     return QueryResult(
         markdown=_neighborhood_markdown(graph, node_id, label, params, truncated),
         graph=graph,

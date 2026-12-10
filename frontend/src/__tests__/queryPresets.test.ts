@@ -200,7 +200,7 @@ describe('active explorer queries', () => {
 })
 
 describe('getProtectedNodeIds', () => {
-  it('protects hub subjects and the efflux mechanism only', () => {
+  it('protects query subjects: hubs, the efflux mechanism, and compared pathogens', () => {
     expect(getProtectedNodeIds(null)).toEqual([])
     expect(
       getProtectedNodeIds({ type: 'hub', hubId: 'drug_x', hubName: 'X', dimension: 'DrugClass' }),
@@ -213,6 +213,13 @@ describe('getProtectedNodeIds', () => {
         name: 'A',
       }),
     ).toEqual(['gene_a'])
+    expect(
+      getProtectedNodeIds({
+        type: 'pathogens',
+        pathogenIds: ['path_a', 'path_b'],
+        pathogenNames: ['A', 'B'],
+      }),
+    ).toEqual(['path_a', 'path_b'])
     expect(getProtectedNodeIds({ type: 'preset', presetId: 'efflux-pumps' })).toEqual([
       'mech_antibiotic_efflux',
     ])

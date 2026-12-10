@@ -229,23 +229,34 @@ describe('App hydration and query composition', () => {
       label: 'Pathogen',
       properties: { name: LANDING_PATHOGEN.name },
     }
+    const otherPathogen: GraphNode = {
+      id: 'path_other',
+      label: 'Pathogen',
+      properties: { name: 'Other pathogen' },
+    }
     vi.mocked(executeActiveQuery).mockResolvedValue({
       ...EMPTY_QUERY_RESULT,
-      data: { nodes: [pathogen], rels: [] },
+      data: { nodes: [pathogen, otherPathogen], rels: [] },
     })
     const user = userEvent.setup()
     render(<App />)
 
     const sidebar = screen.getByTestId('explorer-sidebar')
     await waitFor(() =>
-      expect(sidebar.getAttribute('data-graph-node-ids')).toBe(LANDING_PATHOGEN.id),
+      expect(sidebar.getAttribute('data-graph-node-ids')).toBe(
+        `${LANDING_PATHOGEN.id},path_other`,
+      ),
     )
 
-    await user.click(screen.getByRole('button', { name: 'Toggle pathogens' }))
-    expect(sidebar.getAttribute('data-graph-node-ids')).toBe('')
-
+    // Hiding the pathogen layer keeps the focused (protected) pathogen visible,
+    // so only the unprotected pathogen drops out of the sidebar.
     await user.click(screen.getByRole('button', { name: 'Toggle pathogens' }))
     expect(sidebar.getAttribute('data-graph-node-ids')).toBe(LANDING_PATHOGEN.id)
+
+    await user.click(screen.getByRole('button', { name: 'Toggle pathogens' }))
+    expect(sidebar.getAttribute('data-graph-node-ids')).toBe(
+      `${LANDING_PATHOGEN.id},path_other`,
+    )
   })
 
   it('surfaces and dismisses query failures after hydration', async () => {

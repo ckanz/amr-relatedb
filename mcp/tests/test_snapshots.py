@@ -63,20 +63,22 @@ def test_inspector_snapshots_covers_every_node_and_limits_queries(monkeypatch):
     )
 
 
-def test_require_entity_accepts_matching_nodes(monkeypatch):
+def test_require_entity_returns_the_matching_node(monkeypatch):
     captured = {}
+    expected = node("gene_aro3002312", "ResistanceGene")
 
     def fake_run(connection, cypher, params):
         captured["cypher"] = cypher
         captured["params"] = params
         return queries.QueryResult(
             markdown="",
-            graph=graph_with([node("gene_aro3002312", "ResistanceGene")]),
+            graph=graph_with([expected]),
         )
 
     monkeypatch.setattr(queries, "run_readonly_cypher", fake_run)
-    # Should not raise.
-    snapshots.require_entity(object(), "ResistanceGene", "KPC", "gene")
+    assert (
+        snapshots.require_entity(object(), "ResistanceGene", "KPC", "gene") == expected
+    )
     assert captured["params"] == {"value": "KPC"}
     assert "ResistanceGene" in captured["cypher"]
 

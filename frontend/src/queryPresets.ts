@@ -89,8 +89,10 @@ export async function executeActiveQuery(
 }
 
 /**
- * IDs of the nodes a query is "about" (an Atlas or Browse hub, or the efflux preset's
- * mechanism) so display-layer toggles never hide the subject of the current view.
+ * IDs of the nodes a query is "about" (an Atlas or Browse hub, the efflux
+ * preset's mechanism, or the focused/compared pathogens) so display-layer
+ * toggles never hide the subject of the current view. The MCP server sends the
+ * same IDs as its `protectedNodeIds` hint, keeping both entry points identical.
  */
 export function getProtectedNodeIds(query: ActiveQuery | null): string[] {
   if (query === null) {
@@ -101,6 +103,9 @@ export function getProtectedNodeIds(query: ActiveQuery | null): string[] {
   }
   if (query.type === 'browseHub') {
     return [query.nodeId]
+  }
+  if (query.type === 'pathogens') {
+    return query.pathogenIds
   }
   if (query.type === 'preset' && query.presetId === 'efflux-pumps') {
     return ['mech_antibiotic_efflux']

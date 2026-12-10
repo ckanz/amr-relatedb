@@ -189,6 +189,27 @@ def test_expand_direct_and_gene_hub_neighborhoods(readonly_connection):
     }
 
 
+def test_expand_uncapped_neighborhood_omits_the_row_cap(readonly_connection):
+    everything = {
+        "priorityOnly": False,
+        "minPrevalence": 0,
+        "includeStrictVariants": True,
+    }
+    capped = queries.expand_node_neighbors(
+        readonly_connection, KPC, "ResistanceGene", limit=2, **everything
+    )
+    uncapped = queries.expand_node_neighbors(
+        readonly_connection, KPC, "ResistanceGene", limit=None, **everything
+    )
+    assert capped.truncated is True
+    assert len(capped.graph["rels"]) == 2
+    # limit=None mirrors the app explorer's Max tier: no LIMIT clause, so the
+    # full ranked neighborhood comes back and nothing is reported truncated.
+    assert uncapped.truncated is False
+    assert len(uncapped.graph["rels"]) == 6
+    assert set(rel_ids(capped)) < set(rel_ids(uncapped))
+
+
 def test_expand_default_limit_is_independent_of_browser_tiers(readonly_connection):
     assert "maxNodes" not in queries.DEFAULT_QUERY_FILTERS
     assert queries.expand_node_neighbors.__defaults__[1] == 25

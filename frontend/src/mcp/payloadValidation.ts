@@ -27,14 +27,16 @@ const DISPLAY_OPTION_KEYS = [
 ] as const satisfies ReadonlyArray<keyof GraphDisplayOptions>
 
 /**
- * Validated `structuredContent` of an MCP graph tool result. `layout` and
- * `displayOptions` are optional server hints; absent or malformed values are omitted.
+ * Validated `structuredContent` of an MCP graph tool result. `layout`,
+ * `displayOptions`, and `protectedNodeIds` are optional server hints; absent
+ * or malformed values are omitted.
  */
 export interface WidgetStructuredContent {
   graph: GraphData
   filters: Partial<QueryFilters>
   layout?: LayoutMode
   displayOptions?: Partial<GraphDisplayOptions>
+  protectedNodeIds?: string[]
   nodeDetails: Record<string, unknown>
   prevalence: Record<string, unknown>
   truncated: boolean
@@ -120,6 +122,20 @@ export function parseDisplayOptions(value: unknown): Partial<GraphDisplayOptions
 }
 
 /**
+ * Returns the validated protected-node ID list, or `undefined` when the hint
+ * is absent or malformed. Non-string entries are dropped so a bad value can
+ * never smuggle an arbitrary object into the protected set.
+ */
+export function parseProtectedNodeIds(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined
+  }
+
+  const ids = value.filter((id): id is string => typeof id === 'string')
+  return ids.length > 0 ? ids : []
+}
+
+/**
  * Validates untrusted host data at the iframe boundary. A malformed graph invalidates
  * the whole result; optional filters and inspector snapshots are isolated so bad fields
  * cannot coerce graph values or introduce wrongly typed settings. Missing optional data
@@ -139,11 +155,13 @@ export function parseToolResult(result: unknown): WidgetStructuredContent | null
   const elapsedMs = structuredContent.elapsedMs ?? structuredContent.elapsed_ms
   const layout = parseLayout(structuredContent.layout)
   const displayOptions = parseDisplayOptions(structuredContent.displayOptions)
+  const protectedNodeIds = parseProtectedNodeIds(structuredContent.protectedNodeIds)
   return {
     graph,
     filters: parseFilters(structuredContent.filters),
     ...(layout !== undefined ? { layout } : {}),
     ...(Object.keys(displayOptions).length > 0 ? { displayOptions } : {}),
+    ...(protectedNodeIds !== undefined ? { protectedNodeIds } : {}),
     nodeDetails: isRecord(structuredContent.nodeDetails) ? structuredContent.nodeDetails : {},
     prevalence: isRecord(structuredContent.prevalence) ? structuredContent.prevalence : {},
     truncated: structuredContent.truncated === true,
