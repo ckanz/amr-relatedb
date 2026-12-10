@@ -86,8 +86,9 @@ function App() {
         <ExplorerSidebar
           filters={filters}
           disabled={!isReady}
+          isQuerying={queryUi.isQuerying}
           activeQuery={activeQuery}
-          graphNodes={graphState.nodes}
+          graphNodes={visibleGraph.nodes}
           onQueryChange={handleQueryChange}
         />
         <main className="app-main">

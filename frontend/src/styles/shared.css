@@ -40,7 +40,6 @@
   color: var(--theme-color-primary-text);
 }
 
-.sidebar-mode-tabs [role='tab'][aria-disabled='true'],
 .layout-controls button:disabled,
 .entity-browser-item:disabled,
 .atlas-dimension-tabs [role='tab'][aria-disabled='true'],
@@ -49,7 +48,6 @@
   cursor: not-allowed;
 }
 
-.sidebar-mode-tabs [role='tab'][aria-disabled='true'],
 .layout-controls button:disabled,
 .atlas-dimension-tabs [role='tab'][aria-disabled='true'] {
   opacity: 0.5;

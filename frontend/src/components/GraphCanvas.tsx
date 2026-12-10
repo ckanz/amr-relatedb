@@ -263,11 +263,12 @@ export function GraphCanvas({
   )
   // The wrapper's `positions` prop would not wake a settled force layout, so apply the anchors
   // here with `updateLayout`. Child effects run first, so the nodes are already in NVL.
+  // The minimap dependency reapplies anchors after its callback ref allows deferred NVL creation.
   useEffect(() => {
     if (pinnedPositions.length > 0) {
       nvlRef.current?.setNodePositions(pinnedPositions, true)
     }
-  }, [pinnedPositions])
+  }, [pinnedPositions, minimapContainer])
   const nvlRelationships = useMemo(
     () => Array.from(visibleRelationships.values(), (rel) => toNvlRelationship(rel, filters)),
     [filters, visibleRelationships],

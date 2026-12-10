@@ -34,6 +34,7 @@ function makeProps(overrides: Partial<ExplorerSidebarProps> = {}): ExplorerSideb
   return {
     filters: makeDefaultFilters(),
     disabled: false,
+    isQuerying: false,
     activeQuery: DEFAULT_ACTIVE_QUERY,
     graphNodes: new Map(),
     onQueryChange: vi.fn(),

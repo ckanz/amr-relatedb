@@ -92,6 +92,7 @@ function makeProps(
   return {
     filters: makeDefaultFilters(),
     disabled: false,
+    isQuerying: false,
     activeQuery,
     graphNodes: sceneFromQuery(activeQuery),
     onQueryChange: vi.fn(),
@@ -212,6 +213,53 @@ describe('PathogenExplorerPanel', () => {
     await user.click(await screen.findByRole('checkbox', { name: 'Compare Escherichia coli' }))
 
     expect(props.onQueryChange).toHaveBeenCalledExactlyOnceWith(focusQuery(KLEBSIELLA, ECOLI))
+  })
+
+  it('locks compare toggles until a pending comparison settles', async () => {
+    const user = userEvent.setup()
+    const { props, rerender } = renderPanel({ activeQuery: focusQuery(KLEBSIELLA) })
+    await screen.findByText('Klebsiella pneumoniae')
+
+    await user.click(screen.getByRole('checkbox', { name: 'Compare Escherichia coli' }))
+    expect(props.onQueryChange).toHaveBeenCalledExactlyOnceWith(focusQuery(KLEBSIELLA, ECOLI))
+
+    rerender(
+      <PathogenExplorerPanel
+        {...props}
+        activeQuery={focusQuery(KLEBSIELLA, ECOLI)}
+        isQuerying
+      />,
+    )
+
+    const pendingAddition = screen.getByRole('checkbox', {
+      name: 'Compare Escherichia coli',
+    }) as HTMLInputElement
+    const otherToggle = screen.getByRole('checkbox', {
+      name: 'Compare Pseudomonas aeruginosa',
+    }) as HTMLInputElement
+    expect(pendingAddition.checked).toBe(false)
+    expect(pendingAddition.disabled).toBe(true)
+    expect(otherToggle.disabled).toBe(true)
+    await user.click(otherToggle)
+    expect(props.onQueryChange).toHaveBeenCalledOnce()
+
+    rerender(
+      <PathogenExplorerPanel
+        {...props}
+        activeQuery={focusQuery(KLEBSIELLA, ECOLI)}
+        graphNodes={sceneFromPathogens(KLEBSIELLA, ECOLI)}
+        isQuerying={false}
+      />,
+    )
+
+    expect(
+      (screen.getByRole('checkbox', { name: 'Compare Escherichia coli' }) as HTMLInputElement)
+        .checked,
+    ).toBe(true)
+    expect(
+      (screen.getByRole('checkbox', { name: 'Compare Pseudomonas aeruginosa' }) as HTMLInputElement)
+        .disabled,
+    ).toBe(false)
   })
 
   it('starts a comparison from a non-pathogen view', async () => {

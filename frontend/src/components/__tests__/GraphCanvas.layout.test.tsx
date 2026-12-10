@@ -56,7 +56,12 @@ vi.mock('@neo4j-nvl/react', async () => {
               getPan: nvlMocks.getPan,
               setZoom: nvlMocks.setZoom,
               restart: nvlMocks.restart,
-              setNodePositions: nvlMocks.setNodePositions,
+              setNodePositions: (nodes: Node[], updateLayout?: boolean) => {
+                // The real wrapper no-ops until its deferred minimap container is ready.
+                if (props.nvlOptions?.minimapContainer != null) {
+                  nvlMocks.setNodePositions(nodes, updateLayout)
+                }
+              },
             }) as unknown as NVL,
         )
         nvlMocks.wrapper(props)
@@ -194,7 +199,7 @@ describe('GraphCanvas layouts', () => {
       ])
     })
 
-    it('applies anchors through setNodePositions and wakes the layout', () => {
+    it('applies anchors after deferred minimap initialization and wakes the layout', () => {
       renderCanvas({ graphState: makeGraphState(pathogens(2)) })
 
       expect(nvlMocks.setNodePositions).toHaveBeenCalledWith(

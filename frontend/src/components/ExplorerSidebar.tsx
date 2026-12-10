@@ -8,8 +8,9 @@ import PresetList from './sidebar/PresetList'
 export interface ExplorerSidebarProps {
   filters: QueryFilters
   disabled: boolean
+  isQuerying: boolean
   activeQuery: ActiveQuery | null
-  /** Nodes currently loaded in the scene; pathogen selection is derived from these. */
+  /** Nodes currently visible in the scene; pathogen selection is derived from these. */
   graphNodes: ReadonlyMap<string, GraphNode>
   onQueryChange: (query: ActiveQuery) => void
 }
@@ -18,6 +19,7 @@ export interface ExplorerSidebarProps {
 export function ExplorerSidebar({
   filters,
   disabled,
+  isQuerying,
   activeQuery,
   graphNodes,
   onQueryChange,
@@ -49,6 +51,7 @@ export function ExplorerSidebar({
             <PathogenExplorerPanel
               filters={filters}
               disabled={disabled}
+              isQuerying={isQuerying}
               activeQuery={activeQuery}
               graphNodes={graphNodes}
               onQueryChange={onQueryChange}

@@ -17,8 +17,10 @@ interface SelectionEntry {
 export interface PathogenExplorerPanelProps {
   filters: QueryFilters
   disabled: boolean
+  /** Prevents successive toggles from overwriting a comparison query that is still pending. */
+  isQuerying: boolean
   activeQuery: ActiveQuery | null
-  /** Nodes currently loaded in the scene, used to keep compare ticks in sync with the canvas. */
+  /** Nodes currently visible in the scene, used to keep compare ticks in sync with the canvas. */
   graphNodes: ReadonlyMap<string, GraphNode>
   onQueryChange: (query: ActiveQuery) => void
 }
@@ -47,6 +49,7 @@ function sceneName(node: GraphNode): string {
 export function PathogenExplorerPanel({
   filters,
   disabled,
+  isQuerying,
   activeQuery,
   graphNodes,
   onQueryChange,
@@ -161,7 +164,8 @@ export function PathogenExplorerPanel({
           visiblePathogens.map((pathogen) => {
             const isSelected = selectedIds.has(pathogen.id)
             const isFocused = isSelected && selection.length === 1
-            const compareDisabled = disabled || (isSelected && selection.length === 1)
+            const compareDisabled =
+              disabled || isQuerying || (isSelected && selection.length === 1)
             return (
               <li key={pathogen.id} className="pathogen-row">
                 <button
