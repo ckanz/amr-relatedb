@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GraphNode } from '../../types/amr'
-import { computePathogenPinMap } from '../pathogenAnchors'
+import { computePathogenPinMap, pathogenRingRadius } from '../pathogenAnchors'
 
 const pathogen = (id: string, name: string): GraphNode => ({
   id,
@@ -62,7 +62,7 @@ describe('computePathogenPinMap', () => {
   it.each([3, 4, 5, 6, 7, 12])('spaces %i pathogens evenly on a ring starting at the top', (count) => {
     const nodes = pathogens(count)
     const pinMap = computePathogenPinMap(nodes, true)
-    const radius = 380
+    const radius = pathogenRingRadius(count, count)
 
     expect(pinMap.size).toBe(count)
     const first = pinMap.get('p0')!
@@ -74,6 +74,19 @@ describe('computePathogenPinMap', () => {
       expect(position.x).toBeCloseTo(radius * Math.cos(angle))
       expect(position.y).toBeCloseTo(radius * Math.sin(angle))
     })
+  })
+
+  it('grows the ring radius with the number of pathogens on a fixed-size graph', () => {
+    const nodes = pathogens(12)
+    const six = computePathogenPinMap(nodes.slice(0, 6), true)
+    const twelve = computePathogenPinMap(nodes, true)
+
+    expect(Math.abs(six.get('p0')!.y)).toBeCloseTo(pathogenRingRadius(6, 6))
+    expect(Math.abs(twelve.get('p0')!.y)).toBeCloseTo(pathogenRingRadius(12, 12))
+    expect(Math.abs(twelve.get('p0')!.y)).toBeGreaterThan(Math.abs(six.get('p0')!.y))
+    // The per-pathogen spacing term only widens the ring when it is the larger term.
+    expect(pathogenRingRadius(6, 3)).toBe(380)
+    expect(pathogenRingRadius(6, 12)).toBeGreaterThan(pathogenRingRadius(6, 6))
   })
 
   it('grows the ring radius with the square root of the node count', () => {

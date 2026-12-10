@@ -47,6 +47,16 @@ export const BACKDROP_DEFAULT_INK = '#78828c'
 export const BACKDROP_FADE_START_ZOOM = 0.12
 /** CSS zoom at which names are fully faded out. */
 export const BACKDROP_FADE_END_ZOOM = 0.05
+/** Estimated average glyph width as a fraction of the font size for the sans-serif mural. */
+export const BACKDROP_GLYPH_WIDTH_RATIO = 0.55
+/** Label box height as a multiple of the font size. */
+export const BACKDROP_LABEL_HEIGHT_RATIO = 1.15
+/** Minimum empty space between two label boxes, in CSS pixels. */
+export const BACKDROP_LABEL_PADDING_PX = 8
+/** Radial step used to separate overlapping labels, as a fraction of the font size. */
+export const BACKDROP_LABEL_PUSH_RATIO = 0.9
+/** Maximum number of outward pushes before a label is accepted as-is. */
+export const BACKDROP_LABEL_MAX_PUSHES = 32
 
 /**
  * Collects mural landmarks for every pinned pathogen: the node must be visible and
@@ -105,6 +115,84 @@ export function backdropFontSizePx(viewport: BackdropViewport): number {
   )
 }
 
+/** Estimated label width in CSS pixels, used for collision boxes and font fitting. */
+export function estimateLabelWidth(name: string, fontSize: number): number {
+  return name.length * fontSize * BACKDROP_GLYPH_WIDTH_RATIO
+}
+
+interface LabelBox {
+  left: number
+  right: number
+  top: number
+  bottom: number
+}
+
+function makeLabelBox(
+  centerX: number,
+  centerY: number,
+  width: number,
+  height: number,
+): LabelBox {
+  const halfWidth = width / 2 + BACKDROP_LABEL_PADDING_PX / 2
+  const halfHeight = height / 2 + BACKDROP_LABEL_PADDING_PX / 2
+
+  return {
+    left: centerX - halfWidth,
+    right: centerX + halfWidth,
+    top: centerY - halfHeight,
+    bottom: centerY + halfHeight,
+  }
+}
+
+function boxesOverlap(a: LabelBox, b: LabelBox): boolean {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+}
+
+/** Measured label width when the canvas supports it, with a stable estimate otherwise. */
+function measureLabelWidth(
+  ctx: CanvasRenderingContext2D,
+  name: string,
+  fontSize: number,
+): number {
+  if (typeof ctx.measureText === 'function') {
+    const measured = ctx.measureText(name).width
+    if (Number.isFinite(measured) && measured > 0) {
+      return measured
+    }
+  }
+
+  return estimateLabelWidth(name, fontSize)
+}
+
+/**
+ * Mural font size that leaves room for the widest name in the angular sector between
+ * adjacent landmarks. For a single landmark the viewport size is used unchanged, so a
+ * lone pinned pathogen still gets the large map type. Names still use their zoom-scaled
+ * size when there is plenty of room.
+ */
+export function backdropFitFontSizePx(
+  landmarks: ReadonlyArray<BackdropLandmark>,
+  viewport: BackdropViewport,
+): number {
+  const viewportSize = backdropFontSizePx(viewport)
+  if (landmarks.length < 2) {
+    return viewportSize
+  }
+
+  const cssZoom = viewport.zoom / viewport.devicePixelRatio
+  const maxNameLength = Math.max(...landmarks.map((landmark) => landmark.name.length), 1)
+  const minRadius = Math.min(...landmarks.map((landmark) => Math.hypot(landmark.x, landmark.y)))
+  const separation =
+    landmarks.length === 2
+      ? 2 * minRadius * cssZoom
+      : 2 * minRadius * cssZoom * Math.sin(Math.PI / landmarks.length)
+  const fitted =
+    (separation - BACKDROP_LABEL_PADDING_PX) /
+    (maxNameLength * BACKDROP_GLYPH_WIDTH_RATIO)
+
+  return Math.min(viewportSize, Math.max(BACKDROP_MIN_FONT_PX, fitted))
+}
+
 /**
  * Mural ink opacity for the current viewport: names fade out between
  * `BACKDROP_FADE_START_ZOOM` and `BACKDROP_FADE_END_ZOOM` CSS zoom so a far-out
@@ -146,7 +234,7 @@ export function paintPathogenBackdrop(
     return
   }
 
-  const fontSize = backdropFontSizePx(viewport)
+  const fontSize = backdropFitFontSizePx(landmarks, viewport)
   const cssZoom = viewport.zoom / viewport.devicePixelRatio
   ctx.font = `600 ${fontSize}px sans-serif`
   ctx.textAlign = 'center'
@@ -155,6 +243,7 @@ export function paintPathogenBackdrop(
   ctx.globalAlpha = alpha * BACKDROP_INK_OPACITY
 
   const offset = BACKDROP_LABEL_GAP_PX + BACKDROP_NODE_WORLD_RADIUS * cssZoom + fontSize / 2
+  const placed: LabelBox[] = []
   for (const landmark of landmarks) {
     const position = layoutToClientPosition(landmark.x, landmark.y, viewport)
     const distance = Math.hypot(landmark.x, landmark.y)
@@ -162,8 +251,28 @@ export function paintPathogenBackdrop(
     // direction, so its name is placed below the node instead.
     const dirX = distance === 0 ? 0 : landmark.x / distance
     const dirY = distance === 0 ? 1 : landmark.y / distance
+    const width = measureLabelWidth(ctx, landmark.name, fontSize)
+    const height = fontSize * BACKDROP_LABEL_HEIGHT_RATIO
+    let centerX = position.x + dirX * offset
+    let centerY = position.y + dirY * offset
+    let box = makeLabelBox(centerX, centerY, width, height)
 
-    ctx.fillText(landmark.name, position.x + dirX * offset, position.y + dirY * offset)
+    // Push overlapping names radially outward instead of letting them stack. The ring
+    // grows with the pathogen count and the font fits the angular sector, so this is a
+    // safety net for unusually long names or narrow viewports.
+    for (
+      let pushes = 0;
+      pushes < BACKDROP_LABEL_MAX_PUSHES && placed.some((other) => boxesOverlap(box, other));
+      pushes += 1
+    ) {
+      const push = fontSize * BACKDROP_LABEL_PUSH_RATIO
+      centerX += dirX * push
+      centerY += dirY * push
+      box = makeLabelBox(centerX, centerY, width, height)
+    }
+
+    placed.push(box)
+    ctx.fillText(landmark.name, centerX, centerY)
   }
 
   ctx.globalAlpha = 1

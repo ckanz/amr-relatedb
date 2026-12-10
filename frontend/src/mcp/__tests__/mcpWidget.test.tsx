@@ -10,7 +10,10 @@ import { makeDefaultFilters } from '../../test/componentTestUtils'
 import { GraphKey } from '../../components/graph/GraphKey'
 import { GraphBackdrop } from '../../components/graph/GraphBackdrop'
 import { computePathogenPinMap } from '../../graph/pathogenAnchors'
-import { collectBackdropLandmarks } from '../../graph/pathogenBackdrop'
+import {
+  backdropFitFontSizePx,
+  collectBackdropLandmarks,
+} from '../../graph/pathogenBackdrop'
 import { McpWidget } from '../../mcp-widget'
 
 const hostMocks = vi.hoisted(() => ({
@@ -516,27 +519,47 @@ describe('MCP widget', () => {
     giveMuralSize(canvas, 640, 480)
     hostMocks.backdropHandle?.repaint()
 
-    // Three pathogens sit on a 380-unit ring starting at the top; at zoom 1 the
-    // first landmark (0, -380) is centered horizontally and offset 62px outward
-    // (gap 10 + node radius 20 + half of the 64px world font).
+    // Three pathogens sit on a 380-unit ring starting at the top. The mural font fits
+    // the angular sector between neighbours, so names shrink below the 64px world font.
+    const ring = names.map((name, index) => {
+      const angle = -Math.PI / 2 + (2 * Math.PI * index) / names.length
+      return {
+        id: `ring-${index}`,
+        name,
+        x: 380 * Math.cos(angle),
+        y: 380 * Math.sin(angle),
+      }
+    })
+    const fontAtZoom = (zoom: number) =>
+      backdropFitFontSizePx(ring, {
+        zoom,
+        panX: 0,
+        panY: 0,
+        width: 640,
+        height: 480,
+        devicePixelRatio: 1,
+      })
+
+    // At zoom 1 the first landmark (0, -380) is centered horizontally and offset
+    // outward by the gap, the node radius, and half the fitted font.
     const initial = muralContext.fillText.mock.calls.find(
       ([text]) => text === 'Citrobacter freundii',
     ) as [string, number, number]
     expect(initial[1]).toBeCloseTo(320)
-    expect(initial[2]).toBeCloseTo(-202)
+    expect(initial[2]).toBeCloseTo(-380 + 240 - (30 + fontAtZoom(1) / 2))
     muralContext.fillText.mockClear()
 
     fireEvent.click(screen.getByRole('button', { name: 'Pan and zoom graph' }))
 
     expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(names)
     // After the transform (zoom 1.5, pan (100, 60)) the same landmark lands at
-    // x = (0 - 100) * 1.5 + 320 = 170 and y = (-380 - 60) * 1.5 + 240 - 88 = -508,
-    // the offset growing with the 96px clamped font at the new zoom. The ring's
-    // trigonometry introduces sub-pixel noise, so compare with tolerance.
+    // x = (0 - 100) * 1.5 + 320 = 170 and y = (-380 - 60) * 1.5 + 240 - offset, the
+    // offset growing with the fitted font at the new zoom. The ring's trigonometry
+    // introduces sub-pixel noise, so compare with tolerance.
     const citrobacter = muralContext.fillText.mock.calls.find(
       ([text]) => text === 'Citrobacter freundii',
     ) as [string, number, number]
     expect(citrobacter[1]).toBeCloseTo(170)
-    expect(citrobacter[2]).toBeCloseTo(-508)
+    expect(citrobacter[2]).toBeCloseTo((-380 - 60) * 1.5 + 240 - (40 + fontAtZoom(1.5) / 2))
   })
 })
