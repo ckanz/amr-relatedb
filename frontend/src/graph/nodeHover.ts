@@ -6,8 +6,8 @@ import type { GraphNode, GraphRel, NodeLabel, QueryFilters } from '../types/amr'
 export const NODE_HOVER_DEBOUNCE_MS = 250
 
 const TOOLTIP_WIDTH = 288
-/** Fallback estimate used until the rendered tooltip has been measured. */
-const TOOLTIP_HEIGHT = 232
+/** Fallback estimate for the text-only tooltip until its rendered size has been measured. */
+const TOOLTIP_HEIGHT = 128
 const POINTER_OFFSET = 16
 const VIEWPORT_MARGIN = 8
 
@@ -48,6 +48,53 @@ export function computeTooltipPlacement(
     left: clamp(pointerX + offset, margin, Math.max(margin, viewportWidth - width - margin)),
     top: clamp(pointerY + offset, margin, Math.max(margin, viewportHeight - height - margin)),
   }
+}
+
+/**
+ * Returns the hovered node and the different-label nodes reachable within two visible-graph
+ * hops. The hovered node is always included; same-label neighbors are still traversed so a
+ * different-label node two hops away is not hidden by an intermediate same-label node.
+ */
+export function getHoverHighlightNodeIds(
+  node: GraphNode,
+  nodes: ReadonlyMap<string, GraphNode>,
+  relationships: ReadonlyMap<string, GraphRel>,
+): Set<string> {
+  const adjacency = new Map<string, Set<string>>()
+  for (const rel of relationships.values()) {
+    if (!nodes.has(rel.from) || !nodes.has(rel.to)) {
+      continue
+    }
+    const fromNeighbors = adjacency.get(rel.from) ?? new Set<string>()
+    fromNeighbors.add(rel.to)
+    adjacency.set(rel.from, fromNeighbors)
+    const toNeighbors = adjacency.get(rel.to) ?? new Set<string>()
+    toNeighbors.add(rel.from)
+    adjacency.set(rel.to, toNeighbors)
+  }
+
+  const highlighted = new Set<string>([node.id])
+  const visited = new Set<string>([node.id])
+  let frontier = new Set<string>([node.id])
+  for (let depth = 0; depth < 2 && frontier.size > 0; depth += 1) {
+    const nextFrontier = new Set<string>()
+    for (const id of frontier) {
+      for (const neighborId of adjacency.get(id) ?? []) {
+        if (visited.has(neighborId)) {
+          continue
+        }
+        visited.add(neighborId)
+        nextFrontier.add(neighborId)
+        const neighbor = nodes.get(neighborId)
+        if (neighbor !== undefined && neighbor.label !== node.label) {
+          highlighted.add(neighborId)
+        }
+      }
+    }
+    frontier = nextFrontier
+  }
+
+  return highlighted
 }
 
 /** The hovered node's visible 1-hop neighborhood plus its connection summary. */

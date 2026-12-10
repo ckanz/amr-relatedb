@@ -186,6 +186,14 @@ describe('toNvlNode', () => {
     expect(toNvlNode(unnamed).caption).toBe('gene_1')
   })
 
+  it('dims a node with alpha while preserving its role color', () => {
+    expect(toNvlNode(priorityPathogen, { dimmed: true }).color).toBe('rgba(229, 57, 53, 0.5)')
+    expect(toNvlNode(nonPriorityPathogen, { dimmed: true }).color).toBe(
+      'rgba(239, 154, 154, 0.5)',
+    )
+    expect(toNvlNode(resistanceGene, { dimmed: true }).color).toBe('rgba(251, 140, 0, 0.5)')
+  })
+
   it('marks only the selected node as selected', () => {
     expect(toNvlNode(priorityPathogen).selected).toBe(false)
     expect(toNvlNode(priorityPathogen, { selectedNodeId: priorityPathogen.id }).selected).toBe(true)

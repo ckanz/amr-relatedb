@@ -3,21 +3,16 @@ import '../../test/setupDom'
 
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { StaticPictureWrapper } from '@neo4j-nvl/react'
 import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PLASMID_HARBORS_COLOR } from '../../graph/nvlStyling'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   computeTooltipPlacement,
+  getHoverHighlightNodeIds,
   getOneHopContext,
 } from '../../graph/nodeHover'
 import { makeDefaultFilters } from '../../test/componentTestUtils'
 import { LABEL_COLORS, type GraphNode, type GraphRel, type NodeLabel } from '../../types/amr'
 import { NodeHoverTooltip, type NodeHoverTooltipProps } from '../graph/NodeHoverTooltip'
-
-vi.mock('@neo4j-nvl/react', () => ({
-  StaticPictureWrapper: vi.fn(() => null),
-}))
 
 function makeNode(id: string, label: NodeLabel, name: string): GraphNode {
   return { id, label, properties: { name } }
@@ -67,19 +62,7 @@ function makeProps(overrides: Partial<NodeHoverTooltipProps> = {}): NodeHoverToo
   }
 }
 
-function previewProps(index = 0) {
-  const props = vi.mocked(StaticPictureWrapper).mock.calls[index]?.[0]
-  if (props === undefined) {
-    throw new Error(`StaticPictureWrapper call ${index} was not made`)
-  }
-  return props
-}
-
 afterEach(cleanup)
-
-beforeEach(() => {
-  vi.mocked(StaticPictureWrapper).mockClear()
-})
 
 describe('getOneHopContext', () => {
   it('collects only the hovered node, its visible 1-hop neighbors, and connecting rels', () => {
@@ -134,17 +117,64 @@ describe('getOneHopContext', () => {
   })
 })
 
+describe('getHoverHighlightNodeIds', () => {
+  it('keeps different-label nodes within two hops and excludes same-label or farther nodes', () => {
+    const nodes = new Map<string, GraphNode>([
+      ['gene-1', makeNode('gene-1', 'ResistanceGene', 'KPC')],
+      ['pathogen-1', makeNode('pathogen-1', 'Pathogen', 'Klebsiella')],
+      ['pathogen-2', makeNode('pathogen-2', 'Pathogen', 'E. coli')],
+      ['drug-1', makeNode('drug-1', 'DrugClass', 'Carbapenem')],
+      ['mechanism-1', makeNode('mechanism-1', 'Mechanism', 'Efflux')],
+      ['gene-2', makeNode('gene-2', 'ResistanceGene', 'OXA')],
+      ['drug-2', makeNode('drug-2', 'DrugClass', 'Penicillin')],
+    ])
+    const relationships = new Map<string, GraphRel>([
+      ['harbors-1', makeRel('harbors-1', 'HARBORS', 'pathogen-1', 'gene-1')],
+      ['harbors-2', makeRel('harbors-2', 'HARBORS', 'pathogen-2', 'gene-1')],
+      ['confers-1', makeRel('confers-1', 'CONFERS_RESISTANCE_TO', 'gene-1', 'drug-1')],
+      // A different-label node two hops away remains fully visible.
+      ['uses-1', makeRel('uses-1', 'USES_MECHANISM', 'drug-1', 'mechanism-1')],
+      // Same-label node two hops away is de-emphasized, but still traversed.
+      ['harbors-3', makeRel('harbors-3', 'HARBORS', 'pathogen-1', 'gene-2')],
+      // Three hops away is outside the hover neighborhood.
+      ['confers-2', makeRel('confers-2', 'CONFERS_RESISTANCE_TO', 'gene-2', 'drug-2')],
+    ])
+
+    const highlighted = getHoverHighlightNodeIds(
+      nodes.get('gene-1') as GraphNode,
+      nodes,
+      relationships,
+    )
+
+    expect([...highlighted].sort()).toEqual([
+      'drug-1',
+      'gene-1',
+      'mechanism-1',
+      'pathogen-1',
+      'pathogen-2',
+    ])
+  })
+
+  it('always includes an isolated hovered node', () => {
+    const node = makeNode('lonely', 'Mechanism', 'Efflux')
+
+    expect([...getHoverHighlightNodeIds(node, new Map([[node.id, node]]), new Map())]).toEqual([
+      'lonely',
+    ])
+  })
+})
+
 describe('computeTooltipPlacement', () => {
   it('anchors the tooltip below and right of the pointer', () => {
     expect(computeTooltipPlacement(10, 10, 1024, 768)).toEqual({ left: 26, top: 26 })
   })
 
   it('clamps the tooltip inside the viewport near the bottom-right corner', () => {
-    expect(computeTooltipPlacement(1020, 764, 1024, 768)).toEqual({ left: 728, top: 528 })
+    expect(computeTooltipPlacement(1020, 764, 1024, 768)).toEqual({ left: 728, top: 632 })
   })
 
   it('clamps tall content near the bottom-right corner using the measured footprint', () => {
-    // Wrapping summary + prevalence line + preview exceed the 232px estimate.
+    // Wrapping summary + prevalence line can exceed the 128px text-only estimate.
     expect(computeTooltipPlacement(1020, 764, 1024, 768, { width: 288, height: 344 })).toEqual({
       left: 728,
       top: 416,
@@ -152,7 +182,7 @@ describe('computeTooltipPlacement', () => {
   })
 
   it('keeps short and tall content on screen in every corner', () => {
-    for (const height of [232, 344]) {
+    for (const height of [128, 344]) {
       expect(computeTooltipPlacement(4, 4, 1024, 768, { width: 288, height })).toEqual({
         left: 20,
         top: 20,
@@ -173,7 +203,7 @@ describe('computeTooltipPlacement', () => {
   })
 
   it('keeps the tooltip at the viewport margin when it cannot fit', () => {
-    expect(computeTooltipPlacement(500, 500, 200, 200)).toEqual({ left: 8, top: 8 })
+    expect(computeTooltipPlacement(500, 500, 200, 200, { height: 232 })).toEqual({ left: 8, top: 8 })
   })
 })
 
@@ -214,39 +244,20 @@ describe('NodeHoverTooltip', () => {
     expect(screen.queryByText(/Prevalence/)).toBeNull()
   })
 
-  it('renders only the 1-hop neighborhood with the hovered node highlighted', () => {
-    render(<NodeHoverTooltip {...makeProps()} />)
+  it('renders text only, without a graph image or preview container', () => {
+    const { container } = render(<NodeHoverTooltip {...makeProps()} />)
 
-    const props = previewProps()
-    expect(props.nodes.map((node) => node.id)).toEqual(['gene-1', 'pathogen-1', 'pathogen-2', 'drug-1'])
-    expect(props.rels.map((rel) => rel.id)).toEqual(['harbors-1', 'harbors-2', 'confers-1'])
-    expect(props.rels[0]?.color).toBe(PLASMID_HARBORS_COLOR)
-    expect(props.nodes.every((node) => !('caption' in node))).toBe(true)
-
-    const hovered = props.nodes[0]
-    expect(hovered?.selected).toBe(true)
-    expect(hovered?.size).toBeGreaterThan(props.nodes[1]?.size ?? 0)
-    expect(props.nodes.slice(1).every((node) => node.selected !== true)).toBe(true)
-
-    expect(props).toMatchObject({
-      width: 264,
-      height: 132,
-      format: 'png',
-      nvlOptions: {
-        layout: 'forceDirected',
-        renderer: 'webgl',
-        disableWebWorkers: true,
-        disableTelemetry: true,
-      },
-    })
+    expect(container.querySelector('.node-hover-tooltip-preview')).toBeNull()
+    expect(screen.queryByLabelText('One-hop neighborhood preview')).toBeNull()
   })
 
-  it('renders the preview even for an isolated node', () => {
-    render(<NodeHoverTooltip {...makeProps({ node: makeNode('lonely', 'Mechanism', 'Efflux') })} />)
+  it('renders the text summary for an isolated node without a preview', () => {
+    const { container } = render(
+      <NodeHoverTooltip {...makeProps({ node: makeNode('lonely', 'Mechanism', 'Efflux') })} />,
+    )
 
     expect(screen.getByText('No direct connections in the current view')).toBeDefined()
-    expect(previewProps().nodes).toHaveLength(1)
-    expect(previewProps().rels).toHaveLength(0)
+    expect(container.querySelector('.node-hover-tooltip-preview')).toBeNull()
   })
 
   it('positions itself at the clamped pointer position', () => {
@@ -261,11 +272,11 @@ describe('NodeHoverTooltip', () => {
 
     const clamped = screen.getByRole('tooltip')
     expect(clamped.style.left).toBe('728px')
-    expect(clamped.style.top).toBe('528px')
+    expect(clamped.style.top).toBe('632px')
   })
 
   it('clamps tall content near the bottom-right corner using the measured size', () => {
-    // Wrapping summary + prevalence line: the rendered tooltip is 344px tall, not the 232px estimate.
+    // Wrapping summary + prevalence line: the rendered tooltip is 344px tall, not the estimate.
     const measuredRect: DOMRect = {
       width: 288,
       height: 344,
@@ -290,17 +301,17 @@ describe('NodeHoverTooltip', () => {
 
       const tooltip = screen.getByRole('tooltip')
       expect(tooltip.style.left).toBe('728px') // 1024 - 288 - 8
-      expect(tooltip.style.top).toBe('416px') // 768 - 344 - 8, not the 528px the estimate would clamp to
+      expect(tooltip.style.top).toBe('416px') // 768 - 344 - 8, not the estimate's clamp
     } finally {
       spy.mockRestore()
     }
   })
 
-  it('is styled as a non-interactive fixed overlay in canvas.css', () => {
+  it('is styled as a non-interactive fixed overlay without preview CSS', () => {
     const canvasCss = readFileSync(resolve(process.cwd(), 'src/styles/canvas.css'), 'utf8')
 
     expect(canvasCss).toMatch(/\.node-hover-tooltip\s*\{[^}]*position:\s*fixed;/)
     expect(canvasCss).toMatch(/\.node-hover-tooltip\s*\{[^}]*pointer-events:\s*none;/)
-    expect(canvasCss).toMatch(/\.node-hover-tooltip-preview\s*\{[^}]*overflow:\s*hidden;/)
+    expect(canvasCss).not.toMatch(/node-hover-tooltip-preview/)
   })
 })

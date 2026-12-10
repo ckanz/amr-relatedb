@@ -3,8 +3,7 @@ import '../../test/setupDom'
 
 import type NVL from '@neo4j-nvl/base'
 import type { HitTargets, Node, Relationship } from '@neo4j-nvl/base'
-import type { InteractiveNvlWrapperProps, StaticPictureWrapperProps } from '@neo4j-nvl/react'
-import { StaticPictureWrapper } from '@neo4j-nvl/react'
+import type { InteractiveNvlWrapperProps } from '@neo4j-nvl/react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useMemo, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -21,7 +20,6 @@ vi.mock('@neo4j-nvl/react', async () => {
   const { forwardRef, useImperativeHandle } = await import('react')
 
   return {
-    StaticPictureWrapper: vi.fn(() => <div data-testid="node-hover-preview" />),
     InteractiveNvlWrapper: forwardRef<NVL, InteractiveNvlWrapperProps>(
       function MockInteractiveNvlWrapper(props, ref) {
         useImperativeHandle(
@@ -112,12 +110,16 @@ function fireCallback(name: 'onCanvasClick' | 'onPan' | 'onDrag' | 'onZoomAndPan
   })
 }
 
-function latestPreviewProps(): StaticPictureWrapperProps {
-  const props = vi.mocked(StaticPictureWrapper).mock.calls.at(-1)?.[0]
+function latestWrapperProps(): InteractiveNvlWrapperProps {
+  const props = nvlMocks.wrapper.mock.calls.at(-1)?.[0] as InteractiveNvlWrapperProps | undefined
   if (props === undefined) {
-    throw new Error('StaticPictureWrapper was not mounted')
+    throw new Error('InteractiveNvlWrapper was not rendered')
   }
   return props
+}
+
+function latestNodesById(): Map<string, Node> {
+  return new Map(latestWrapperProps().nodes.map((node) => [node.id, node]))
 }
 
 function advance(ms: number) {
@@ -133,7 +135,6 @@ function nodeElement(id: string): Node {
 beforeEach(() => {
   vi.useFakeTimers()
   nvlMocks.wrapper.mockClear()
-  vi.mocked(StaticPictureWrapper).mockClear()
 })
 
 afterEach(() => {
@@ -142,25 +143,23 @@ afterEach(() => {
 })
 
 describe('GraphCanvas node hover tooltip debounce', () => {
-  it('mounts zero NVL previews while the pointer dwells on a node under 250ms', () => {
+  it('does not mount a tooltip while the pointer dwells on a node under 250ms', () => {
     render(<GraphCanvas {...makeProps()} />)
 
     hover(nodeElement('gene-1'), 50, 60)
     advance(249)
 
-    expect(vi.mocked(StaticPictureWrapper)).not.toHaveBeenCalled()
     expect(screen.queryByRole('tooltip')).toBeNull()
 
-    // Leaving the node cancels the timer; the sweep can never mount NVL.
+    // Leaving the node cancels the timer; the sweep can never mount a tooltip.
     hover(undefined, 80, 90)
     advance(250)
 
-    expect(vi.mocked(StaticPictureWrapper)).not.toHaveBeenCalled()
     expect(screen.queryByRole('tooltip')).toBeNull()
   })
 
-  it('renders the 1-hop neighborhood and connection counts after 250ms', () => {
-    render(<GraphCanvas {...makeProps()} />)
+  it('renders a text-only connection summary after 250ms', () => {
+    const { container } = render(<GraphCanvas {...makeProps()} />)
 
     hover(nodeElement('gene-1'), 50, 60)
     advance(250)
@@ -175,17 +174,7 @@ describe('GraphCanvas node hover tooltip debounce', () => {
     expect(
       screen.getByText('Prevalence (perfect-match): 40.0% avg · 1 plasmid-borne'),
     ).toBeDefined()
-
-    expect(vi.mocked(StaticPictureWrapper)).toHaveBeenCalledTimes(1)
-    const preview = latestPreviewProps()
-    expect(preview.nodes.map((node) => node.id)).toEqual(['gene-1', 'pathogen-1', 'drug-1'])
-    expect(preview.rels.map((rel) => rel.id)).toEqual(['harbors-1', 'confers-1'])
-    expect(preview.nvlOptions).toMatchObject({
-      layout: 'forceDirected',
-      renderer: 'webgl',
-      disableWebWorkers: true,
-      disableTelemetry: true,
-    })
+    expect(container.querySelector('.node-hover-tooltip-preview')).toBeNull()
   })
 
   it('hides the tooltip immediately when the pointer leaves the node', () => {
@@ -198,8 +187,6 @@ describe('GraphCanvas node hover tooltip debounce', () => {
     hover(undefined)
 
     expect(screen.queryByRole('tooltip')).toBeNull()
-    expect(screen.queryByTestId('node-hover-preview')).toBeNull()
-    expect(vi.mocked(StaticPictureWrapper)).toHaveBeenCalledTimes(1)
   })
 
   it('treats hovering a relationship like leaving the node', () => {
@@ -234,14 +221,12 @@ describe('GraphCanvas node hover tooltip debounce', () => {
     for (const name of ['onPan', 'onDrag', 'onZoomAndPan', 'onCanvasClick'] as const) {
       cleanup()
       nvlMocks.wrapper.mockClear()
-      vi.mocked(StaticPictureWrapper).mockClear()
       render(<GraphCanvas {...makeProps()} />)
 
       hover(nodeElement('gene-1'))
       fireCallback(name, new MouseEvent(name === 'onZoomAndPan' ? 'wheel' : 'mousedown'))
       advance(250)
 
-      expect(vi.mocked(StaticPictureWrapper)).not.toHaveBeenCalled()
       expect(screen.queryByRole('tooltip')).toBeNull()
     }
   })
@@ -250,7 +235,6 @@ describe('GraphCanvas node hover tooltip debounce', () => {
     for (const name of ['onPan', 'onDrag', 'onZoomAndPan', 'onCanvasClick'] as const) {
       cleanup()
       nvlMocks.wrapper.mockClear()
-      vi.mocked(StaticPictureWrapper).mockClear()
       render(<GraphCanvas {...makeProps()} />)
 
       hover(nodeElement('gene-1'))
@@ -287,7 +271,6 @@ describe('GraphCanvas node hover tooltip debounce', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear canvas' }))
 
     expect(screen.queryByRole('tooltip')).toBeNull()
-    expect(vi.mocked(StaticPictureWrapper)).toHaveBeenCalledTimes(1)
   })
 
   it('drops the tooltip when the hovered node leaves the visible graph', () => {
@@ -306,6 +289,77 @@ describe('GraphCanvas node hover tooltip debounce', () => {
     )
 
     expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+})
+
+describe('GraphCanvas hover neighborhood highlighting', () => {
+  it('dims unrelated nodes immediately and restores their colors when hover ends', () => {
+    const nodes = [
+      makeNode('pathogen-1'),
+      makeNode('gene-1', 'ResistanceGene'),
+      makeNode('drug-1', 'DrugClass'),
+      makeNode('mechanism-1', 'Mechanism'),
+      makeNode('gene-2', 'ResistanceGene'),
+      makeNode('drug-2', 'DrugClass'),
+    ]
+    const relationships = new Map<string, GraphRel>([
+      ['harbors-1', makeRel('harbors-1', 'HARBORS', 'pathogen-1', 'gene-1')],
+      ['confers-1', makeRel('confers-1', 'CONFERS_RESISTANCE_TO', 'gene-1', 'drug-1')],
+      // Different label, two hops away: remains fully visible.
+      ['uses-1', makeRel('uses-1', 'USES_MECHANISM', 'drug-1', 'mechanism-1')],
+      // Same label as the hovered gene, two hops away: dimmed.
+      ['harbors-2', makeRel('harbors-2', 'HARBORS', 'pathogen-1', 'gene-2')],
+      // Three hops away: dimmed.
+      ['confers-2', makeRel('confers-2', 'CONFERS_RESISTANCE_TO', 'gene-2', 'drug-2')],
+    ])
+    const graphState = makeGraphState(nodes, { relationships })
+    render(
+      <GraphCanvas
+        {...makeProps({
+          graphState,
+          displayOptions: {
+            ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
+            showMechanisms: true,
+            showUsesMechanism: true,
+          },
+        })}
+      />,
+    )
+
+    hover(nodeElement('gene-1'))
+
+    const highlighted = latestNodesById()
+    expect(highlighted.get('gene-1')?.color).toBe('#FB8C00')
+    expect(highlighted.get('pathogen-1')?.color).toBe('#E53935')
+    expect(highlighted.get('drug-1')?.color).toBe('#1E88E5')
+    expect(highlighted.get('mechanism-1')?.color).toBe('#00897B')
+    expect(highlighted.get('gene-2')?.color).toBe('rgba(251, 140, 0, 0.5)')
+    expect(highlighted.get('drug-2')?.color).toBe('rgba(30, 136, 229, 0.5)')
+
+    hover(undefined)
+
+    const restored = latestNodesById()
+    expect(restored.get('gene-2')?.color).toBe('#FB8C00')
+    expect(restored.get('drug-2')?.color).toBe('#1E88E5')
+  })
+
+  it('clears highlighting when the hovered node is hidden by a layer toggle', () => {
+    const props = makeProps()
+    const { rerender } = render(<GraphCanvas {...props} />)
+
+    hover(nodeElement('gene-1'))
+    expect(latestNodesById().get('pathogen-1')?.color).toBe('#E53935')
+
+    rerender(
+      <GraphCanvas
+        {...props}
+        displayOptions={{ ...DEFAULT_GRAPH_DISPLAY_OPTIONS, showResistanceGenes: false }}
+      />,
+    )
+
+    // The hovered gene is gone, so no stale hover state may dim the remaining graph.
+    expect(latestNodesById().get('pathogen-1')?.color).toBe('#E53935')
+    expect(latestNodesById().get('drug-1')?.color).toBe('#1E88E5')
   })
 })
 
