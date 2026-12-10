@@ -89,10 +89,28 @@
   padding: 0.75rem 1rem 0.875rem;
   border: 1px solid var(--theme-color-neutral-border-weak);
   border-radius: var(--border-radius-xl);
-  background: var(--theme-color-neutral-bg-default);
+  background: color-mix(in srgb, var(--theme-color-neutral-bg-default) 72%, transparent);
+  backdrop-filter: blur(14px) saturate(1.15);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
   box-shadow: var(--theme-shadow-raised);
   /* The panel is auto-sized, so only its own bounds capture pointer events. */
   pointer-events: auto;
+}
+
+.graph-minimap {
+  position: absolute;
+  bottom: 1rem;
+  left: 1rem;
+  z-index: 2;
+  width: 12rem;
+  height: 9rem;
+  overflow: hidden;
+  border: 1px solid var(--theme-color-neutral-border-weak);
+  border-radius: var(--border-radius-lg);
+  background: color-mix(in srgb, var(--theme-color-neutral-bg-default) 68%, transparent);
+  backdrop-filter: blur(14px) saturate(1.15);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  box-shadow: var(--theme-shadow-raised);
 }
 
 .graph-key-toggles {

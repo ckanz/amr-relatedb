@@ -75,6 +75,8 @@ export function GraphCanvas({
   const { expand, invalidate } = expansion
   const [initializationError, setInitializationError] = useState<Error | null>(null)
   const nvlRef = useRef<NVL>(null)
+  // NVL requires the minimap element to exist before it creates the graph instance.
+  const [minimapContainer, setMinimapContainer] = useState<HTMLDivElement | null>(null)
   // Backdrop mural handle: pan/zoom events repaint it imperatively, without re-rendering.
   const backdropRef = useRef<GraphBackdropHandle>(null)
   // Signature of the node ids last auto-fitted, so drag-induced layout reheats don't refit.
@@ -93,7 +95,7 @@ export function GraphCanvas({
     protectedNodeIds,
   )
   const { nodes: visibleNodes, relationships: visibleRelationships } = visibleGraph
-  const { nvlOptions } = useGraphLayout(layout)
+  const { nvlOptions } = useGraphLayout(layout, minimapContainer)
   // Pinning is always active in the force-directed layout, with no cap on how many
   // pathogens can be pinned.
   const pinMap = useMemo(
@@ -351,6 +353,10 @@ export function GraphCanvas({
           />
         )}
       </div>
+
+      {hasRenderableGraph && (
+        <div ref={setMinimapContainer} className="graph-minimap" aria-label="Graph minimap" />
+      )}
 
       {nodeHover !== null && hoveredVisibleNode !== undefined && (
         <NodeHoverTooltip
