@@ -29,6 +29,7 @@ vi.mock('@neo4j-nvl/react', async () => {
           () =>
             ({
               setNodePositions: nvlMocks.setNodePositions,
+              getNodePositions: () => [],
               getScale: () => 1,
               getPan: () => ({ x: 0, y: 0 }),
             }) as unknown as NVL,

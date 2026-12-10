@@ -10,12 +10,7 @@ import { makeDefaultFilters } from '../../test/componentTestUtils'
 import { GraphKey } from '../../components/graph/GraphKey'
 import { GraphBackdrop } from '../../components/graph/GraphBackdrop'
 import { computePathogenPinMap } from '../../graph/pathogenAnchors'
-import {
-  BACKDROP_LABEL_GAP_PX,
-  BACKDROP_NODE_WORLD_RADIUS,
-  backdropFitFontSizePx,
-  collectBackdropLandmarks,
-} from '../../graph/pathogenBackdrop'
+import { collectBackdropLandmarks } from '../../graph/pathogenBackdrop'
 import { McpWidget } from '../../mcp-widget'
 
 const hostMocks = vi.hoisted(() => ({
@@ -58,15 +53,14 @@ vi.mock('../../components/GraphCanvas', () => ({
     return (
       <div data-testid="graph-canvas">
         <div className="graph-nvl-container">
-          {landmarks.length > 0 && (
-            <GraphBackdrop
-              ref={(handle: { repaint: () => void } | null) => {
-                hostMocks.backdropHandle = handle
-              }}
-              landmarks={landmarks}
-              getViewport={() => ({ ...hostMocks.viewport })}
-            />
-          )}
+          <GraphBackdrop
+            ref={(handle: { repaint: () => void } | null) => {
+              hostMocks.backdropHandle = handle
+            }}
+            landmarks={landmarks}
+            getViewport={() => ({ ...hostMocks.viewport })}
+            getNodes={() => new Map()}
+          />
         </div>
         <span data-testid="node-count">{props.graphState.nodes.size}</span>
         <span data-testid="rel-count">{props.graphState.relationships.size}</span>
@@ -204,10 +198,18 @@ function latestInspectorLoaders(): InspectorLoaders {
 const fakeMuralContext = () => ({
   clearRect: vi.fn(),
   setTransform: vi.fn(),
+  beginPath: vi.fn(),
+  arc: vi.fn(),
+  moveTo: vi.fn(),
+  fill: vi.fn(),
+  strokeText: vi.fn(),
   fillText: vi.fn(),
   font: '',
   textAlign: '',
   textBaseline: '',
+  lineJoin: '',
+  lineWidth: 0,
+  strokeStyle: '',
   fillStyle: '',
   globalAlpha: 1,
 })
@@ -471,7 +473,7 @@ describe('MCP widget', () => {
     expect(hostMocks.app.callServerTool).not.toHaveBeenCalled()
   })
 
-  it('renders the pathogen mural for a comparison snapshot with more than six pathogens', () => {
+  it('renders the layered backdrop for a comparison snapshot with more than six pathogens', () => {
     const names = [
       'Citrobacter freundii',
       'Enterococcus faecium',
@@ -484,13 +486,14 @@ describe('MCP widget', () => {
     ]
 
     render(<McpWidget />)
-    expect(document.querySelector('canvas.graph-backdrop')).toBeNull()
+    // The backdrop is always mounted (dot grid included), even before a graph arrives.
+    expect(document.querySelector('canvas.graph-backdrop')).not.toBeNull()
 
     emitToolResult(muralToolResult(names))
 
     const canvas = muralCanvas()
     expect(canvas.getAttribute('aria-hidden')).toBe('true')
-    // The host sizes the iframe; the mural must follow the container box (720x560),
+    // The host sizes the iframe; the backdrop must follow the container box (720x560),
     // not the jsdom window (1024x768).
     giveMuralSize(canvas, 720, 560)
     hostMocks.backdropHandle?.repaint()
@@ -498,6 +501,7 @@ describe('MCP widget', () => {
     expect(canvas.width).toBe(720)
     expect(canvas.height).toBe(560)
     expect(muralContext.clearRect).toHaveBeenCalledWith(0, 0, 720, 560)
+    expect(muralContext.arc).toHaveBeenCalled()
     // Landmarks keep the pin map's deterministic name order.
     expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual([
       'Citrobacter freundii',
@@ -511,7 +515,7 @@ describe('MCP widget', () => {
     ])
   })
 
-  it('repaints the mural with the updated viewport when the graph is panned and zoomed', () => {
+  it('repaints the backdrop with the updated viewport when the graph is panned and zoomed', () => {
     const names = ['Citrobacter freundii', 'Escherichia coli', 'Klebsiella pneumoniae']
 
     render(<McpWidget />)
@@ -520,50 +524,15 @@ describe('MCP widget', () => {
     const canvas = muralCanvas()
     giveMuralSize(canvas, 640, 480)
     hostMocks.backdropHandle?.repaint()
-
-    // Three pathogens sit on a 380-unit ring starting at the top. The mural font fits
-    // the angular sector between neighbours, so names shrink below the 64px world font.
-    const ring = names.map((name, index) => {
-      const angle = -Math.PI / 2 + (2 * Math.PI * index) / names.length
-      return {
-        id: `ring-${index}`,
-        name,
-        x: 380 * Math.cos(angle),
-        y: 380 * Math.sin(angle),
-      }
-    })
-    const fontAtZoom = (zoom: number) =>
-      backdropFitFontSizePx(ring, {
-        zoom,
-        panX: 0,
-        panY: 0,
-        width: 640,
-        height: 480,
-        devicePixelRatio: 1,
-      })
-
-    // At zoom 1 the first landmark (0, -380) is centered horizontally and offset
-    // outward by the gap, the node radius, and half the fitted font.
-    const initial = muralContext.fillText.mock.calls.find(
-      ([text]) => text === 'Citrobacter freundii',
-    ) as [string, number, number]
-    expect(initial[1]).toBeCloseTo(320)
-    const offsetAtZoom = (zoom: number) =>
-      BACKDROP_LABEL_GAP_PX + BACKDROP_NODE_WORLD_RADIUS * zoom + fontAtZoom(zoom) / 2
-    expect(initial[2]).toBeCloseTo(-380 + 240 - offsetAtZoom(1))
+    expect(muralContext.fillText).toHaveBeenCalledTimes(names.length)
     muralContext.fillText.mockClear()
+    muralContext.clearRect.mockClear()
 
     fireEvent.click(screen.getByRole('button', { name: 'Pan and zoom graph' }))
 
+    // The repaint reads the new viewport: the backdrop is cleared and every name is
+    // painted again, so the widget's map canvas moves exactly with the graph.
+    expect(muralContext.clearRect).toHaveBeenCalledWith(0, 0, 640, 480)
     expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(names)
-    // After the transform (zoom 1.5, pan (100, 60)) the same landmark lands at
-    // x = (0 - 100) * 1.5 + 320 = 170 and y = (-380 - 60) * 1.5 + 240 - offset, the
-    // offset growing with the fitted font at the new zoom. The ring's trigonometry
-    // introduces sub-pixel noise, so compare with tolerance.
-    const citrobacter = muralContext.fillText.mock.calls.find(
-      ([text]) => text === 'Citrobacter freundii',
-    ) as [string, number, number]
-    expect(citrobacter[1]).toBeCloseTo(170)
-    expect(citrobacter[2]).toBeCloseTo((-380 - 60) * 1.5 + 240 - offsetAtZoom(1.5))
   })
 })

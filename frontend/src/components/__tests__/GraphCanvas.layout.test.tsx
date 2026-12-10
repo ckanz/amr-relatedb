@@ -21,16 +21,12 @@ import {
   makeExpansion,
   makeGraphState,
 } from '../../test/componentTestUtils'
-import {
-  BACKDROP_LABEL_GAP_PX,
-  BACKDROP_NODE_WORLD_RADIUS,
-  BACKDROP_WORLD_FONT_SIZE,
-} from '../../graph/pathogenBackdrop'
 import { GraphCanvas, type GraphCanvasProps } from '../GraphCanvas'
 
 const nvlMocks = vi.hoisted(() => ({
   fit: vi.fn(),
   getNodes: vi.fn(),
+  getNodePositions: vi.fn(),
   getScale: vi.fn(),
   getPan: vi.fn(),
   setZoom: vi.fn(),
@@ -51,6 +47,7 @@ vi.mock('@neo4j-nvl/react', async () => {
           () =>
             ({
               getNodes: nvlMocks.getNodes,
+              getNodePositions: nvlMocks.getNodePositions,
               fit: nvlMocks.fit,
               getScale: nvlMocks.getScale,
               getPan: nvlMocks.getPan,
@@ -134,6 +131,7 @@ afterEach(cleanup)
 beforeEach(() => {
   nvlMocks.fit.mockReset()
   nvlMocks.getNodes.mockReset().mockReturnValue([])
+  nvlMocks.getNodePositions.mockReset().mockReturnValue([])
   nvlMocks.getScale.mockReset().mockReturnValue(1)
   nvlMocks.getPan.mockReset().mockReturnValue({ x: 0, y: 0 })
   nvlMocks.setZoom.mockReset()
@@ -264,17 +262,17 @@ describe('GraphCanvas layouts', () => {
     const backdrop = (): HTMLCanvasElement | null =>
       document.querySelector('canvas.graph-backdrop')
 
-    it('mounts the pathogen-name mural behind the canvas for pinned pathogens', () => {
+    it('mounts the layered backdrop behind the canvas for pinned pathogens', () => {
       const { container } = renderCanvas({ graphState: makeGraphState(pathogens(3)) })
 
       const mural = backdrop()
       expect(mural).not.toBeNull()
       expect(mural?.getAttribute('aria-hidden')).toBe('true')
-      // The mural sits behind the NVL canvas, inside the shared container.
+      // The backdrop sits behind the NVL canvas, inside the shared container.
       expect(container.querySelector('.graph-nvl-container')?.contains(mural)).toBe(true)
     })
 
-    it('omits the mural when no pathogens are pinned or the layout is not force-directed', () => {
+    it('keeps the backdrop mounted without pinned pathogens or in other layouts', () => {
       const { rerender } = render(
         <GraphCanvas {...makeProps({ graphState: makeGraphState(pathogens(3)) })} />,
       )
@@ -285,14 +283,14 @@ describe('GraphCanvas layouts', () => {
           {...makeProps({ layout: 'hierarchical', graphState: makeGraphState(pathogens(3)) })}
         />,
       )
-      expect(backdrop()).toBeNull()
+      expect(backdrop()).not.toBeNull()
 
       rerender(
         <GraphCanvas
           {...makeProps({ graphState: makeGraphState([makeNode('gene-1', 'ResistanceGene')]) })}
         />,
       )
-      expect(backdrop()).toBeNull()
+      expect(backdrop()).not.toBeNull()
     })
   })
 
@@ -507,10 +505,11 @@ describe('GraphCanvas layouts', () => {
 
   it('zooms relative to the current NVL scale', async () => {
     const user = userEvent.setup()
-    nvlMocks.getScale.mockReturnValueOnce(2).mockReturnValueOnce(4)
+    nvlMocks.getScale.mockReturnValue(2)
     renderCanvas()
 
     await user.click(screen.getByRole('button', { name: 'Zoom in' }))
+    nvlMocks.getScale.mockReturnValue(4)
     await user.click(screen.getByRole('button', { name: 'Zoom out' }))
 
     expect(nvlMocks.setZoom).toHaveBeenNthCalledWith(1, 2.4)
@@ -673,10 +672,18 @@ describe('GraphCanvas backdrop wiring', () => {
   const context = {
     clearRect: vi.fn(),
     setTransform: vi.fn(),
+    beginPath: vi.fn(),
+    arc: vi.fn(),
+    moveTo: vi.fn(),
+    fill: vi.fn(),
+    strokeText: vi.fn(),
     fillText: vi.fn(),
     font: '',
     textAlign: '',
     textBaseline: '',
+    lineJoin: '',
+    lineWidth: 0,
+    strokeStyle: '',
     fillStyle: '',
     globalAlpha: 1,
   }
@@ -684,6 +691,9 @@ describe('GraphCanvas backdrop wiring', () => {
   beforeEach(() => {
     context.clearRect.mockClear()
     context.setTransform.mockClear()
+    context.arc.mockClear()
+    context.fill.mockClear()
+    context.strokeText.mockClear()
     context.fillText.mockClear()
     // jsdom cannot produce a 2D context; substitute a recording fake for this suite.
     HTMLCanvasElement.prototype.getContext = ((
@@ -720,6 +730,8 @@ describe('GraphCanvas backdrop wiring', () => {
       makeNode('g1', 'ResistanceGene'),
     ])
 
+  const singlePinnedGraph = () => makeGraphState([makeNode('p1')])
+
   /** Invokes one NVL mouse callback as the wrapper would on a real interaction. */
   function interact(name: 'onPan' | 'onDrag' | 'onZoomAndPan', ...args: unknown[]): void {
     const callbacks = latestWrapperProps().mouseEventCallbacks as
@@ -743,7 +755,7 @@ describe('GraphCanvas backdrop wiring', () => {
     act(() => callback())
   }
 
-  it('repaints the mural through the NVL pan, zoom, and drag callbacks', () => {
+  it('repaints the backdrop through the NVL pan, zoom, and drag callbacks', () => {
     renderCanvas({ graphState: pinnedGraph() })
     giveCanvasSize(800, 600)
     context.fillText.mockClear()
@@ -753,8 +765,8 @@ describe('GraphCanvas backdrop wiring', () => {
 
     context.fillText.mockClear()
     interact('onDrag')
-    // Dragging nodes does not move the pinned pins, so the mural is left untouched.
-    expect(context.fillText).not.toHaveBeenCalled()
+    // Dragging moves live nodes; the follow loop repaints the backdrop around them.
+    expect(context.fillText).toHaveBeenCalledTimes(2)
 
     context.fillText.mockClear()
     interact('onZoomAndPan', 1, 0, 0)
@@ -762,7 +774,7 @@ describe('GraphCanvas backdrop wiring', () => {
   })
 
   it('paints the viewport reported by the callback instead of NVL pending state', () => {
-    renderCanvas({ graphState: pinnedGraph() })
+    renderCanvas({ graphState: singlePinnedGraph() })
     giveCanvasSize(800, 600)
     // NVL applies setZoomAndPan on its next animation frame, so getScale/getPan still
     // return the previous viewport inside the callback.
@@ -772,18 +784,14 @@ describe('GraphCanvas backdrop wiring', () => {
 
     interact('onZoomAndPan', 2, 100, 50)
 
-    const offset =
-      BACKDROP_LABEL_GAP_PX +
-      BACKDROP_NODE_WORLD_RADIUS * 2 +
-      (BACKDROP_WORLD_FONT_SIZE * 2) / 2
-    // The first pinned pathogen sits at x = -380, so at 2x zoom with panX = 100 it
-    // projects to (-380 - 100) * 2 + 400, shifted left by the outward label offset.
+    // The pathogen sits at the origin, so at 2x zoom with panX = 100 it projects to
+    // x = (0 - 100) * 2 + 400 = 200.
     const [, leftX] = context.fillText.mock.calls[0] as [string, number, number]
-    expect(leftX).toBeCloseTo((-380 - 100) * 2 + 400 - offset)
+    expect(leftX).toBeCloseTo(200)
   })
 
   it('uses the callback pan together with the current NVL scale', () => {
-    renderCanvas({ graphState: pinnedGraph() })
+    renderCanvas({ graphState: singlePinnedGraph() })
     giveCanvasSize(800, 600)
     nvlMocks.getScale.mockReturnValue(2)
     nvlMocks.getPan.mockReturnValue({ x: 0, y: 0 })
@@ -791,12 +799,8 @@ describe('GraphCanvas backdrop wiring', () => {
 
     interact('onPan', { x: 100, y: 50 })
 
-    const offset =
-      BACKDROP_LABEL_GAP_PX +
-      BACKDROP_NODE_WORLD_RADIUS * 2 +
-      (BACKDROP_WORLD_FONT_SIZE * 2) / 2
     const [, leftX] = context.fillText.mock.calls[0] as [string, number, number]
-    expect(leftX).toBeCloseTo((-380 - 100) * 2 + 400 - offset)
+    expect(leftX).toBeCloseTo(200)
   })
 
   it('skips painting until NVL exposes a pan and zoom', () => {
