@@ -10,6 +10,10 @@ import { Box, Typography } from '@neo4j-ndl/react'
 import { FunnelIconOutline, ShareOutlineIcon } from '@neo4j-ndl/react/icons'
 import { computePathogenPinMap } from '../graph/pathogenAnchors'
 import { collectBackdropLandmarks } from '../graph/pathogenBackdrop'
+import {
+  BACKDROP_DEFAULT_NODE_WORLD_RADIUS,
+  type BackdropNodeSnapshot,
+} from '../graph/backdrop/pipeline'
 import { NODE_HOVER_DEBOUNCE_MS } from '../graph/nodeHover'
 import { toNvlNode, toNvlRelationship } from '../graph/nvlStyling'
 import { useGraphLayout } from '../hooks/useGraphLayout'
@@ -39,6 +43,9 @@ export interface GraphCanvasProps {
 
 const DEFAULT_EMPTY_STATE_DESCRIPTION =
   'Choose a curated view or search the graph to start tracing relationships between pathogens, genes, and drug classes.'
+
+/** Empty node snapshot map returned before NVL is initialized (the dot grid still paints). */
+const NO_BACKDROP_NODES: ReadonlyMap<string, BackdropNodeSnapshot> = new Map()
 
 /** Hover target tracked while the debounce timer runs: node id plus pointer coordinates. */
 interface NodeHoverTarget {
@@ -181,7 +188,7 @@ export function GraphCanvas({
     }
 
     // NVL exposes the ref before its controller has a viewport, so `getPan()` returns
-    // null (despite its type) until the first layout/fit. Leave the mural untouched
+    // null (despite its type) until the first layout/fit. Leave the backdrop untouched
     // until both pan and zoom are real numbers.
     const pan = nvl.getPan() as { x: number; y: number } | null | undefined
     const zoom = nvl.getScale()
@@ -190,6 +197,28 @@ export function GraphCanvas({
     }
 
     return { zoom, panX: pan.x, panY: pan.y }
+  }, [])
+
+  // Live node positions and radii for the backdrop's cluster-aware name placement and
+  // follow loop: labels must dodge nodes where the layout actually put them.
+  const getBackdropNodes = useCallback((): ReadonlyMap<string, BackdropNodeSnapshot> => {
+    const nvl = nvlRef.current
+    if (nvl === null) {
+      return NO_BACKDROP_NODES
+    }
+
+    const nodes = new Map<string, BackdropNodeSnapshot>()
+    for (const node of nvl.getNodePositions()) {
+      if (typeof node.x === 'number' && typeof node.y === 'number') {
+        nodes.set(node.id, {
+          x: node.x,
+          y: node.y,
+          radius: node.size ?? BACKDROP_DEFAULT_NODE_WORLD_RADIUS,
+        })
+      }
+    }
+
+    return nodes
   }, [])
 
   const mouseEventCallbacks = useMemo<MouseEventCallbacks>(
@@ -213,6 +242,8 @@ export function GraphCanvas({
       },
       onDrag: () => {
         hideNodeHover()
+        // Dragging moves live nodes; the follow loop keeps labels clear of them.
+        repaintBackdrop()
       },
       onZoomAndPan: (zoom, panX, panY) => {
         hideNodeHover()
@@ -267,14 +298,23 @@ export function GraphCanvas({
   useEffect(() => {
     if (pinnedPositions.length > 0) {
       nvlRef.current?.setNodePositions(pinnedPositions, true)
+      // Re-pinning restarts the force layout; the backdrop follow loop must track it.
+      repaintBackdrop()
     }
-  }, [pinnedPositions, minimapContainer])
+  }, [pinnedPositions, minimapContainer, repaintBackdrop])
   const nvlRelationships = useMemo(
     () => Array.from(visibleRelationships.values(), (rel) => toNvlRelationship(rel, filters)),
     [filters, visibleRelationships],
   )
   const nvlCallbacks = useMemo<ExternalCallbacks>(
     () => ({
+      onLayoutComputing: (isComputing) => {
+        // Asynchronous layouts (e.g. after a fit) move nodes without user events; the
+        // follow loop keeps the backdrop in lockstep while the layout computes.
+        if (isComputing) {
+          repaintBackdrop()
+        }
+      },
       onLayoutDone: () => {
         const nvl = nvlRef.current
         if (nvl === null) {
@@ -296,11 +336,13 @@ export function GraphCanvas({
 
         fittedNodeSignatureRef.current = signature
         nvl.fit(nodeIds)
-        // The fit changes the viewport, so the mural must follow the new pan and zoom.
+        // The fit changes the viewport, so the backdrop must follow the new pan and
+        // zoom; the follow loop tracks the animated transition frame by frame.
         repaintBackdrop()
       },
       onZoomTransitionDone: () => {
-        // Toolbar zoom and fit animate the viewport; repaint once the transition ends.
+        // Toolbar zoom and fit animate the viewport; the follow loop repaints during
+        // the transition and this repaint confirms the settled viewport.
         repaintBackdrop()
       },
       onError: (renderError) => {
@@ -333,10 +375,15 @@ export function GraphCanvas({
   return (
     <section className="graph-canvas" aria-label="AMR graph canvas">
       <div className="graph-nvl-container">
-        {/* Pathogen-name mural behind the graph; painted imperatively on pan and zoom. */}
-        {backdropLandmarks.length > 0 && (
-          <GraphBackdrop ref={backdropRef} landmarks={backdropLandmarks} getViewport={getBackdropViewport} />
-        )}
+        {/* Layered map backdrop (dot grid + pathogen names) behind the graph; always
+            mounted, painted imperatively, and followed frame by frame during
+            viewport animations and layout steps. */}
+        <GraphBackdrop
+          ref={backdropRef}
+          landmarks={backdropLandmarks}
+          getViewport={getBackdropViewport}
+          getNodes={getBackdropNodes}
+        />
         {/* Unmounting on an empty graph clears the WebGL framebuffer, so a cleared
             graph cannot stay visible underneath the empty state. */}
         {hasRenderableGraph && (
