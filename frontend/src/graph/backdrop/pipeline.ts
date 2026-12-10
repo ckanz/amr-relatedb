@@ -31,6 +31,11 @@ export interface BackdropPaintContext {
   viewport: BackdropViewport
   /** Theme-aware mural ink color. */
   ink: string
+  /**
+   * Theme-aware dot grid ink, resolved from `--theme-color-neutral-border-weak` (the
+   * token the old CSS dot pattern used) so the painted grid matches the theme borders.
+   */
+  gridInk: string
   /** Theme-aware canvas background color, used for label halos. */
   background: string
   /** Pinned pathogen landmarks whose names the names layer paints. */
@@ -85,6 +90,29 @@ export const BACKDROP_DEFAULT_NODE_WORLD_RADIUS = 38
 
 /** Fallback canvas background for label halos when the theme color cannot be resolved. */
 export const BACKDROP_DEFAULT_BACKGROUND = '#ffffff'
+
+/** Fallback dot grid ink when the theme token cannot be resolved (e.g. in jsdom). */
+export const BACKDROP_DEFAULT_GRID_INK = '#e2e3e5'
+
+/**
+ * Resolves the dot grid ink from the `--theme-color-neutral-border-weak` theme token
+ * (the same token the retired CSS dot pattern used). Custom properties inherit, so
+ * reading the computed style of the backdrop canvas picks up the token wherever the
+ * theme class is applied. Falls back to {@link BACKDROP_DEFAULT_GRID_INK} when no
+ * style engine is available or nothing declares the token.
+ */
+export function resolveBackdropGridInk(canvas: HTMLCanvasElement): string {
+  if (typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') {
+    return BACKDROP_DEFAULT_GRID_INK
+  }
+
+  const declared = window
+    .getComputedStyle(canvas)
+    .getPropertyValue('--theme-color-neutral-border-weak')
+    .trim()
+
+  return declared !== '' ? declared : BACKDROP_DEFAULT_GRID_INK
+}
 
 /**
  * Resolves the canvas background color for label halos by walking up from the backdrop

@@ -198,7 +198,10 @@ export function GraphCanvas({
   const getBackdropViewport = useCallback((): NvlViewportSnapshot | null => {
     const nvl = nvlRef.current
     if (nvl === null) {
-      return null
+      // With no NVL instance (empty graph, or every node filtered out) the world-space
+      // dot grid still paints from a resting viewport, so the canvas keeps its texture
+      // behind the empty-state card instead of going blank.
+      return { zoom: window.devicePixelRatio || 1, panX: 0, panY: 0 }
     }
 
     // NVL exposes the ref before its controller has a viewport, so `getPan()` returns
