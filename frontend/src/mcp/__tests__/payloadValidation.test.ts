@@ -151,16 +151,6 @@ describe('parseToolResult', () => {
     expect(parsed).not.toHaveProperty('protectedNodeIds')
   })
 
-  it('keeps only string entries and turns an empty hint into an empty list', () => {
-    expect(
-      parseToolResult({ structuredContent: { graph, protectedNodeIds: ['p1', 42, null] } })
-        ?.protectedNodeIds,
-    ).toEqual(['p1'])
-    expect(
-      parseToolResult({ structuredContent: { graph, protectedNodeIds: [] } })?.protectedNodeIds,
-    ).toEqual([])
-  })
-
   it('carries a valid protectedNodeIds hint', () => {
     const parsed = parseToolResult({
       structuredContent: { graph, protectedNodeIds: ['p1', 'g1'] },

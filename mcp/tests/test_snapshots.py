@@ -63,7 +63,7 @@ def test_inspector_snapshots_covers_every_node_and_limits_queries(monkeypatch):
     )
 
 
-def test_require_entity_returns_the_matching_node(monkeypatch):
+def test_require_entity_returns_the_matching_node_id(monkeypatch):
     captured = {}
     expected = node("gene_aro3002312", "ResistanceGene")
 
@@ -76,8 +76,11 @@ def test_require_entity_returns_the_matching_node(monkeypatch):
         )
 
     monkeypatch.setattr(queries, "run_readonly_cypher", fake_run)
+    # The matched node id backs the protectedNodeIds hint, so it is the id
+    # (not the whole node) that require_entity reports back.
     assert (
-        snapshots.require_entity(object(), "ResistanceGene", "KPC", "gene") == expected
+        snapshots.require_entity(object(), "ResistanceGene", "KPC", "gene")
+        == expected["id"]
     )
     assert captured["params"] == {"value": "KPC"}
     assert "ResistanceGene" in captured["cypher"]

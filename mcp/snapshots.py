@@ -1,3 +1,70 @@
-{"type":"step_start","timestamp":1796938860344,"sessionID":"ses_d9e19036dffelI79M5l7DT7qPx","part":{"id":"prt_261e70738001Kywdby4bHOlono","sessionID":"ses_d9e19036dffelI79M5l7DT7qPx","messageID":"msg_261e6fcaf001DNaPfQgj1jvgvL","type":"step-start","snapshot":"e3c2a26374d96b6ce21cb74aaa7891b26fd06934"}}
-{"type":"text","timestamp":1796938862700,"sessionID":"ses_d9e19036dffelI79M5l7DT7qPx","part":{"id":"prt_261e709370026qw4pkSmgbVDgS","sessionID":"ses_d9e19036dffelI79M5l7DT7qPx","messageID":"msg_261e6fcaf001DNaPfQgj1jvgvL","type":"text","text":"\"\"\"Inspector snapshot assembly and node lookup helpers for MCP tool results.\n\nGraph-returning tools attach the same per-node Inspector payloads the frontend\nbuilds: full node details plus a prevalence breakdown for pathogens and genes.\nNode/entity lookups raise ``ToolError`` so the server can surface actionable\nmessages without duplicating query code.\n\"\"\"\n\nfrom __future__ import annotations\n\nfrom typing import Any\n\nfrom mcp.server.mcpserver.exceptions import ToolError\n\nimport node_queries\nimport queries\n\n\ndef inspector_snapshots(\n    connection: Any,\n    graph: dict[str, list[dict[str, Any]]],\n    filters: dict[str, Any],\n) -> tuple[dict[str, Any], dict[str, Any]]:\n    \"\"\"Build real Inspector payloads for every node in a widget graph.\"\"\"\n    query_filters = {key: filters[key] for key in queries.DEFAULT_QUERY_FILTERS}\n    node_details: dict[str, Any] = {}\n    prevalence: dict[str, Any] = {}\n    for node in graph[\"nodes\"]:\n        node_id = node[\"id\"]\n        label = node[\"label\"]\n        node_details[node_id] = node_queries.get_node_details(\n            connection, node_id, label, query_filters\n        )\n        if label in (\"Pathogen\", \"ResistanceGene\"):\n            prevalence[node_id] = node_queries.get_prevalence_breakdown(\n                connection, node_id, label, query_filters\n            )\n    return node_details, prevalence\n\n\ndef require_entity(connection: Any, label: str, value: str, argument: str) -> str:\n    \"\"\"Raise ``ToolError`` unless a node matches; return the matched node id.\"\"\"\n    result = queries.run_readonly_cypher(\n        connection,\n        f\"MATCH (n:{label}) \"\n        \"WHERE n.id = $value OR toLower(n.name) CONTAINS toLower($value) \"\n        \"RETURN n LIMIT 1\",\n        {\"value\": value},\n    )\n    if not result.graph[\"nodes\"]:\n        raise ToolError(\n            f\"Unknown {argument} {value!r}. Use search_amr_graph to find a valid \"\n            \"name or ID, or change the selector.\"\n        )\n    return result.graph[\"nodes\"][0][\"id\"]\n\n\ndef find_node(connection: Any, node_id: str) -> dict[str, Any]:\n    \"\"\"Return the single graph node with ``node_id``, or raise ``ToolError``.\"\"\"\n    result = queries.run_readonly_cypher(\n        connection,\n        \"MATCH (n) WHERE n.id = $nodeId RETURN n LIMIT 1\",\n        {\"nodeId\": node_id},\n    )\n    if not result.graph[\"nodes\"]:\n        raise ToolError(\n            f\"Node not found: {node_id!r}. Select a node from the current graph or \"\n            \"use search_amr_graph to find a valid ID.\"\n        )\n    return result.graph[\"nodes\"][0]","time":{"start":1796938860855,"end":1796938862700}}}
-{"type":"step_finish","timestamp":1796938862706,"sessionID":"ses_d9e19036dffelI79M5l7DT7qPx","part":{"id":"prt_261e71072001pExm6cUSoH2ft5","sessionID":"ses_d9e19036dffelI79M5l7DT7qPx","messageID":"msg_261e6fcaf001DNaPfQgj1jvgvL","type":"step-finish","reason":"stop","snapshot":"e3c2a26374d96b6ce21cb74aaa7891b26fd06934","cost":0.00093981,"tokens":{"input":2237,"output":596,"reasoning":121,"cache":{"read":8192,"write":0}}}}
+"""Inspector snapshot assembly and node lookup helpers for MCP tool results.
+
+Graph-returning tools attach the same per-node Inspector payloads the frontend
+builds: full node details plus a prevalence breakdown for pathogens and genes.
+Node/entity lookups raise ``ToolError`` so the server can surface actionable
+messages without duplicating query code.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from mcp.server.mcpserver.exceptions import ToolError
+
+import node_queries
+import queries
+
+
+def inspector_snapshots(
+    connection: Any,
+    graph: dict[str, list[dict[str, Any]]],
+    filters: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Build real Inspector payloads for every node in a widget graph."""
+    query_filters = {key: filters[key] for key in queries.DEFAULT_QUERY_FILTERS}
+    node_details: dict[str, Any] = {}
+    prevalence: dict[str, Any] = {}
+    for node in graph["nodes"]:
+        node_id = node["id"]
+        label = node["label"]
+        node_details[node_id] = node_queries.get_node_details(
+            connection, node_id, label, query_filters
+        )
+        if label in ("Pathogen", "ResistanceGene"):
+            prevalence[node_id] = node_queries.get_prevalence_breakdown(
+                connection, node_id, label, query_filters
+            )
+    return node_details, prevalence
+
+
+def require_entity(connection: Any, label: str, value: str, argument: str) -> str:
+    """Raise ``ToolError`` unless a node matches; return the matched node id."""
+    result = queries.run_readonly_cypher(
+        connection,
+        f"MATCH (n:{label}) "
+        "WHERE n.id = $value OR toLower(n.name) CONTAINS toLower($value) "
+        "RETURN n LIMIT 1",
+        {"value": value},
+    )
+    if not result.graph["nodes"]:
+        raise ToolError(
+            f"Unknown {argument} {value!r}. Use search_amr_graph to find a valid "
+            "name or ID, or change the selector."
+        )
+    return result.graph["nodes"][0]["id"]
+
+
+def find_node(connection: Any, node_id: str) -> dict[str, Any]:
+    """Return the single graph node with ``node_id``, or raise ``ToolError``."""
+    result = queries.run_readonly_cypher(
+        connection,
+        "MATCH (n) WHERE n.id = $nodeId RETURN n LIMIT 1",
+        {"nodeId": node_id},
+    )
+    if not result.graph["nodes"]:
+        raise ToolError(
+            f"Node not found: {node_id!r}. Select a node from the current graph or "
+            "use search_amr_graph to find a valid ID."
+        )
+    return result.graph["nodes"][0]
