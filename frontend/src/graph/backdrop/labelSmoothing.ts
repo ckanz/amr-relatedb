@@ -14,10 +14,10 @@ export const BACKDROP_LABEL_EASE_MS = 150
 export const BACKDROP_LABEL_JITTER_PX = 3
 
 /**
- * Per-frame label smoothing shared by the backdrop painters. Keeps a painted position
- * per label id and moves it toward freshly placed targets only when it is worth
- * painting: never during viewport motion (the whole world moves together), never
- * inside the dead zone, and eased otherwise.
+ * Per-frame label smoothing shared by the backdrop painters. Keeps a painted
+ * position and alpha per label id and moves them toward freshly placed targets
+ * only when it is worth painting: never during viewport motion (the whole world
+ * moves together), never inside the dead zone, and eased otherwise.
  */
 export interface BackdropLabelSmoother {
   /**
@@ -32,6 +32,13 @@ export interface BackdropLabelSmoother {
    * and an exponentially eased position otherwise.
    */
   place(id: string, targetX: number, targetY: number): { x: number; y: number }
+  /**
+   * Resolves the painted alpha multiplier for one label this frame: the target
+   * itself on the label's first paint or on a snapping frame, and an
+   * exponentially eased value otherwise. Overlap fades therefore glide over
+   * ~`easeMs` instead of flickering between extremes while the layout settles.
+   */
+  alpha(id: string, target: number): number
   /** Marks the next frame as snapping: every label jumps to its target (graph change). */
   reset(): void
 }
@@ -48,6 +55,14 @@ interface LabelState {
   x: number
   y: number
   /** `performance.now()` (ms) of the last frame that moved (or held) this label. */
+  time: number
+}
+
+/** Eased alpha state for one label, tracked independently of its position. */
+interface AlphaState {
+  /** Last painted alpha multiplier (0–1). */
+  value: number
+  /** `performance.now()` (ms) of the last frame that eased (or snapped) this alpha. */
   time: number
 }
 
@@ -74,6 +89,7 @@ export function createLabelSmoother(options: LabelSmootherOptions = {}): Backdro
   const jitterPx = options.jitterPx ?? BACKDROP_LABEL_JITTER_PX
 
   let states = new Map<string, LabelState>()
+  let alphaStates = new Map<string, AlphaState>()
   let snapNextFrame = true
   let frameTime = 0
   let previousViewport: ViewportKey | null = null
@@ -92,8 +108,11 @@ export function createLabelSmoother(options: LabelSmootherOptions = {}): Backdro
       previousViewport = viewportKey(viewport)
 
       if (snapNextFrame || viewportMoved) {
-        // Drop the eased positions: labels snap to their targets this frame.
+        // Drop the eased positions: labels snap to their targets this frame. The
+        // eased alphas snap with them — during pan and zoom the true coverage
+        // changes every frame and a trailing fade would read as flicker.
         states = new Map()
+        alphaStates = new Map()
       }
       snapNextFrame = false
     },
@@ -122,6 +141,22 @@ export function createLabelSmoother(options: LabelSmootherOptions = {}): Backdro
       const y = previous.y + deltaY * factor
       states.set(id, { x, y, time: frameTime })
       return { x, y }
+    },
+
+    alpha(id, target) {
+      const previous = alphaStates.get(id)
+      if (previous === undefined) {
+        alphaStates.set(id, { value: target, time: frameTime })
+        return target
+      }
+
+      // Same exponential easing as positions: a frame after `easeMs` closes ~63%
+      // of the gap to the target alpha, and a long pause between paints snaps.
+      const elapsed = Math.max(0, frameTime - previous.time)
+      const factor = 1 - Math.exp(-elapsed / easeMs)
+      const value = previous.value + (target - previous.value) * factor
+      alphaStates.set(id, { value, time: frameTime })
+      return value
     },
 
     reset() {

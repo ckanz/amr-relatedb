@@ -6,9 +6,14 @@ import {
   type BackdropLandmark,
   type BackdropViewport,
 } from '../../pathogenBackdrop'
+import { BACKDROP_LABEL_ALPHA_FLOOR, fadedAlpha } from '../labelLegibility'
 import { createLabelSmoother } from '../labelSmoothing'
 import { BACKDROP_DEFAULT_NODE_WORLD_RADIUS, type BackdropNodeSnapshot } from '../pipeline'
-import { BACKDROP_HALO_WIDTH_RATIO, pathogenNamesLayer } from '../pathogenNames'
+import {
+  BACKDROP_HALO_WIDTH_RATIO,
+  BACKDROP_MIN_HALO_WIDTH_PX,
+  pathogenNamesLayer,
+} from '../pathogenNames'
 import type { BackdropPaintContext } from '../pipeline'
 
 const landmark: BackdropLandmark = {
@@ -99,11 +104,26 @@ describe('pathogenNamesLayer', () => {
       expect.any(Number),
       expect.any(Number),
     )
+    // The halo is painted first, so the fill sits on top of it.
+    expect(context.strokeText.mock.invocationCallOrder[0]).toBeLessThan(
+      context.fillText.mock.invocationCallOrder[0],
+    )
     expect(context.strokeStyle).toBe('#ffffff')
     expect(context.fillStyle).toBe('#123456')
     expect(context.lineJoin).toBe('round')
-    expect(context.lineWidth).toBeGreaterThanOrEqual(2)
+    expect(context.lineWidth).toBeGreaterThanOrEqual(BACKDROP_MIN_HALO_WIDTH_PX)
     expect(context.font).toContain(`${BACKDROP_WORLD_FONT_SIZE}px`)
+  })
+
+  it('takes the halo colour from the theme background, light or dark', () => {
+    const light = fakeContext()
+    const dark = fakeContext()
+
+    pathogenNamesLayer.paint(paintContext(light.context))
+    pathogenNamesLayer.paint(paintContext(dark.context, { background: '#141a21' }))
+
+    expect(light.context.strokeStyle).toBe('#ffffff')
+    expect(dark.context.strokeStyle).toBe('#141a21')
   })
 
   it('applies the theme ink opacity and restores the context alpha', () => {
@@ -125,6 +145,17 @@ describe('pathogenNamesLayer', () => {
     expect(context.lineWidth).toBeCloseTo(
       BACKDROP_WORLD_FONT_SIZE * 2 * BACKDROP_HALO_WIDTH_RATIO,
     )
+  })
+
+  it('keeps a minimum halo width when the font shrinks', () => {
+    const { context } = fakeContext()
+
+    // Zoomed far out the mural font clamps at the readable minimum, whose halo
+    // would otherwise be thinner than the floor.
+    pathogenNamesLayer.paint(paintContext(context, { viewport: { ...viewport, zoom: 0.07 } }))
+
+    expect(context.lineWidth).toBe(BACKDROP_MIN_HALO_WIDTH_PX)
+    expect(context.font).toContain(`${BACKDROP_MIN_FONT_PX}px`)
   })
 
   it('paints nothing when no pathogen is pinned', () => {
@@ -242,5 +273,69 @@ describe('pathogenNamesLayer', () => {
     const size = Number(/ (\d+(?:\.\d+)?)px/.exec(context.font)?.[1])
     expect(size).toBeGreaterThanOrEqual(BACKDROP_MIN_FONT_PX)
     expect(context.fillText).toHaveBeenCalledTimes(names.length)
+  })
+
+  it('fades a name a node sits on toward the floor without ever hiding it', () => {
+    // Discover where the clear name lands, so the covering node can be parked
+    // exactly on it (world = screen - viewport centre at zoom 1, pan 0).
+    const clear = fakeContext()
+    pathogenNamesLayer.paint(paintContext(clear.context))
+    const spot = paintedAt(clear.context, landmark.name)
+    const coveredNodes = new Map<string, BackdropNodeSnapshot>([
+      ['p1', { x: 0, y: 0, radius: BACKDROP_DEFAULT_NODE_WORLD_RADIUS }],
+      [
+        'stray',
+        {
+          x: spot.x - viewport.width / 2,
+          y: spot.y - viewport.height / 2,
+          radius: 1000,
+        },
+      ],
+    ])
+
+    // The covering paint uses a fresh smoother, so the fade target applies at once.
+    const { context, alphas } = fakeContext()
+    pathogenNamesLayer.paint(paintContext(context, { nodes: coveredNodes }))
+
+    // The name is still painted, faded to the floor but never invisible.
+    expect(context.fillText).toHaveBeenCalledWith(landmark.name, expect.any(Number), expect.any(Number))
+    expect(alphas[0]).toBeCloseTo(BACKDROP_INK_OPACITY * BACKDROP_LABEL_ALPHA_FLOOR)
+    expect(alphas[0]).toBeGreaterThan(0)
+  })
+
+  it('eases a covered name back to full alpha once the layout moves the node away', () => {
+    const { context, alphas } = fakeContext()
+    const smoother = createLabelSmoother()
+    const clear = fakeContext()
+    pathogenNamesLayer.paint(paintContext(clear.context))
+    const spot = paintedAt(clear.context, landmark.name)
+    const coveredNodes = new Map<string, BackdropNodeSnapshot>([
+      ['p1', { x: 0, y: 0, radius: BACKDROP_DEFAULT_NODE_WORLD_RADIUS }],
+      ['stray', { x: spot.x - 400, y: spot.y - 300, radius: 1000 }],
+    ])
+    const clearNodes = new Map<string, BackdropNodeSnapshot>([
+      ['p1', { x: 0, y: 0, radius: BACKDROP_DEFAULT_NODE_WORLD_RADIUS }],
+    ])
+
+    // Frame 0: the node covers the name, so it starts at the fade floor.
+    smoother.beginFrame(viewport, 0)
+    pathogenNamesLayer.paint(paintContext(context, { nodes: coveredNodes, smoother }))
+    expect(alphas[0]).toBeCloseTo(BACKDROP_INK_OPACITY * fadedAlpha(1))
+
+    // One frame later the layout has moved the node away: the alpha recovers
+    // gradually instead of snapping straight back to full strength.
+    smoother.beginFrame(viewport, 16)
+    context.fillText.mockClear()
+    pathogenNamesLayer.paint(paintContext(context, { nodes: clearNodes, smoother }))
+    expect(alphas[1]).toBeGreaterThan(BACKDROP_INK_OPACITY * BACKDROP_LABEL_ALPHA_FLOOR)
+    expect(alphas[1]).toBeLessThan(BACKDROP_INK_OPACITY)
+
+    // After enough settling frames the name is back at its normal alpha.
+    for (let frame = 2; frame <= 40; frame += 1) {
+      smoother.beginFrame(viewport, frame * 16)
+      context.fillText.mockClear()
+      pathogenNamesLayer.paint(paintContext(context, { nodes: clearNodes, smoother }))
+    }
+    expect(alphas[alphas.length - 1]).toBeGreaterThan(BACKDROP_INK_OPACITY * 0.9)
   })
 })
