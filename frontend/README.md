@@ -13,6 +13,16 @@ npm run dev
 * If `public/data/amr_seed.json` is missing, it copies the synthetic fixture (`src/db/__tests__/fixtures/seed.fixture.json`) so clean clones work offline out of the box.
 * If you have built the full CARD seed via `etl/fetch_card.py` and `etl/build_amr_seed.py`, it leaves your seed untouched.
 
+## App vs. MCP widget
+
+The app's Canvas tab and the MCP widget (`dist-mcp/mcp-widget.html`) mount the same shared explorer shell (`useExplorerState` + `ExplorerCanvas` → `GraphWorkspace`), so filters, the layout rule, display-option handling, protected nodes, the canvas overlays (graph key/legend, minimap, controls, hover tooltip), and theming behave identically. Exactly three differences are allowed:
+
+1. **Data source** — the app queries the in-browser Relate WASM database (`expandNodeNeighborhood`, `relateInspectorLoaders`); the widget replays MCP tool-result snapshots and calls the host's `expand_node` tool for expansions.
+2. **Chrome** — the app adds the top navigation bar, the explorer sidebar (pathogen toggles and quick views), the workspace heading, the Atlas view, and the hydration overlays; the widget renders only the canvas. Canvas overlays are shared and appear in both.
+3. **Theme source** — the app resolves saved choice → system → dark; the widget resolves the host's theme → system → dark.
+
+Parity is guarded by `src/mcp/__tests__/explorerParity.test.tsx`, which renders both entry points with the same graph and asserts identical `GraphWorkspace` props apart from the documented data-source fields (`expansion` internals, `loaders`, `emptyStateDescription`, `as`).
+
 ## Scripts
 
 | Command | Description |
