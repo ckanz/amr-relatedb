@@ -5,6 +5,7 @@ import {
   createBackdropLayers,
   paintBackdropLayers,
   resolveBackdropBackground,
+  resolveBackdropGridInk,
   type BackdropNodeReader,
 } from '../../graph/backdrop/pipeline'
 
@@ -150,6 +151,7 @@ export function GraphBackdrop({ landmarks, getViewport, getNodes, ref }: GraphBa
       ctx: context,
       viewport: { ...viewport, width, height, devicePixelRatio },
       ink: resolveInk(canvas),
+      gridInk: resolveBackdropGridInk(canvas),
       background: resolveBackdropBackground(canvas),
       landmarks: latestRef.current.landmarks,
       nodes: latestRef.current.getNodes(),

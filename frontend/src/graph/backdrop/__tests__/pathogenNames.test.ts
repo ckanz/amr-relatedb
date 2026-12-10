@@ -45,6 +45,7 @@ function paintContext(
     ctx: ctx as unknown as CanvasRenderingContext2D,
     viewport: { zoom: 1, panX: 0, panY: 0, width: 800, height: 600, devicePixelRatio: 1 },
     ink: '#123456',
+    gridInk: '#e2e3e5',
     background: '#ffffff',
     landmarks: [landmark],
     nodes: new Map<string, BackdropNodeSnapshot>([
