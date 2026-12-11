@@ -1,8 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Node as NvlNode, NvlOptions } from '@neo4j-nvl/base'
 import { GraphLabel, Typography } from '@neo4j-ndl/react'
-import { StaticPictureWrapper } from '@neo4j-nvl/react'
-import { toNvlNode, toNvlRelationship } from '../../graph/nvlStyling'
 import {
   computeTooltipPlacement,
   getOneHopContext,
@@ -15,25 +12,12 @@ import {
   type QueryFilters,
 } from '../../types/amr'
 
-const PREVIEW_WIDTH = 264
-const PREVIEW_HEIGHT = 132
 const TOOLTIP_WIDTH = 288
-/** The hovered node is drawn larger than its compact neighbors so it reads as the hub. */
-const HOVERED_NODE_SIZE = 24
 
 /** Measured rendered size of the tooltip, used to clamp it into the viewport. */
 interface MeasuredSize {
   width: number
   height: number
-}
-
-// NVL mutates this object during construction (it adds `disableWebGL` after probing WebGL
-// support), so it must stay extensible. A frozen object makes StaticPictureWrapper throw.
-const PREVIEW_NVL_OPTIONS: NvlOptions = {
-  layout: 'forceDirected',
-  renderer: 'webgl',
-  disableWebWorkers: true,
-  disableTelemetry: true,
 }
 
 export interface NodeHoverTooltipProps {
@@ -49,9 +33,9 @@ export interface NodeHoverTooltipProps {
 }
 
 /**
- * Transient hover tooltip for one graph node: name, color-coded label, a concise connection
- * summary of its visible 1-hop neighborhood, and a `StaticPictureWrapper` preview of exactly
- * that neighborhood. It is never interactive and is clamped into the viewport.
+ * Transient text-only hover tooltip for one graph node: name, color-coded label, and a
+ * concise connection summary of its visible 1-hop neighborhood. It is never interactive
+ * and is clamped into the viewport.
  */
 export function NodeHoverTooltip({
   node,
@@ -94,22 +78,6 @@ export function NodeHoverTooltip({
         height: measuredSize?.height,
       }),
     [pointerX, pointerY, measuredSize],
-  )
-  const previewNodes = useMemo<NvlNode[]>(
-    () =>
-      context.nodes.map((graphNode) =>
-        graphNode.id === node.id
-          ? {
-              ...toNvlNode(graphNode, { compact: true, selectedNodeId: node.id }),
-              size: HOVERED_NODE_SIZE,
-            }
-          : toNvlNode(graphNode, { compact: true }),
-      ),
-    [context.nodes, node.id],
-  )
-  const previewRels = useMemo(
-    () => context.rels.map((rel) => toNvlRelationship(rel, filters, { compact: true })),
-    [context.rels, filters],
   )
 
   const name =
@@ -157,17 +125,6 @@ export function NodeHoverTooltip({
             : `Prevalence (${prevalenceMode}): ${context.avgActivePrevalence.toFixed(1)}% avg · ${context.plasmidBorneCount} plasmid-borne`}
         </p>
       )}
-
-      <div className="node-hover-tooltip-preview" aria-label="One-hop neighborhood preview">
-        <StaticPictureWrapper
-          nodes={previewNodes}
-          rels={previewRels}
-          width={PREVIEW_WIDTH}
-          height={PREVIEW_HEIGHT}
-          format="png"
-          nvlOptions={PREVIEW_NVL_OPTIONS}
-        />
-      </div>
     </div>
   )
 }

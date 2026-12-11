@@ -19,7 +19,7 @@ import {
   createRepaintScheduler,
   type RepaintScheduler,
 } from '../graph/backdrop/repaintScheduler'
-import { NODE_HOVER_DEBOUNCE_MS } from '../graph/nodeHover'
+import { getHoverHighlightNodeIds, NODE_HOVER_DEBOUNCE_MS } from '../graph/nodeHover'
 import { toNvlNode, toNvlRelationship } from '../graph/nvlStyling'
 import { useGraphLayout } from '../hooks/useGraphLayout'
 import { useVisibleGraph } from '../hooks/useVisibleGraph'
@@ -116,6 +116,8 @@ export function GraphCanvas({
   const hoveredNodeIdRef = useRef<string | null>(null)
   const hoverPointerRef = useRef({ x: 0, y: 0 })
   const [nodeHover, setNodeHover] = useState<NodeHoverTarget | null>(null)
+  // Highlighting follows the pointer immediately; the text tooltip still waits for the dwell.
+  const [hoverHighlightNodeId, setHoverHighlightNodeId] = useState<string | null>(null)
   const visibleGraph = useVisibleGraph(
     nodes,
     relationships,
@@ -145,6 +147,15 @@ export function GraphCanvas({
       })),
     [visibleRelationships],
   )
+  const hoverHighlightIds = useMemo(() => {
+    if (hoverHighlightNodeId === null) {
+      return null
+    }
+    const hoveredNode = visibleNodes.get(hoverHighlightNodeId)
+    return hoveredNode === undefined
+      ? null
+      : getHoverHighlightNodeIds(hoveredNode, visibleNodes, visibleRelationships)
+  }, [hoverHighlightNodeId, visibleNodes, visibleRelationships])
   const keyCounts = useMemo<GraphKeyCounts>(() => {
     const counts: GraphKeyCounts = {
       pathogens: 0,
@@ -172,13 +183,13 @@ export function GraphCanvas({
   const hideNodeHover = useCallback(() => {
     cancelHoverTimer()
     hoveredNodeIdRef.current = null
+    setHoverHighlightNodeId(null)
     setNodeHover(null)
   }, [cancelHoverTimer])
 
-  // A node must stay under the pointer for the full debounce before the tooltip (and its
-  // NVL preview) mounts, so fast cursor sweeps never start an NVL instance. Re-hovers of
-  // the same node keep the original timer; leaving the node (or hitting a relationship)
-  // cancels it right away.
+  // A node must stay under the pointer for the full debounce before the text tooltip mounts,
+  // so fast cursor sweeps never show stale details. Re-hovers of the same node keep the
+  // original timer; leaving the node (or hitting a relationship) cancels it right away.
   const handleNodeHover = useCallback(
     (element: Node | Relationship | undefined, _hitElements: HitTargets, event: MouseEvent) => {
       const id = hoveredNodeId(element)
@@ -189,6 +200,7 @@ export function GraphCanvas({
 
       cancelHoverTimer()
       hoveredNodeIdRef.current = id
+      setHoverHighlightNodeId(id)
       if (id === null) {
         setNodeHover(null)
         return
@@ -204,6 +216,17 @@ export function GraphCanvas({
 
   // Drop the pending timer when the component unmounts.
   useEffect(() => cancelHoverTimer, [cancelHoverTimer])
+
+  // A layer toggle or graph replacement can hide the hovered node. Clear both the highlight
+  // and tooltip after the visible graph commits, without mutating refs during render.
+  useEffect(() => {
+    const id = hoveredNodeIdRef.current
+    if (id !== null && !visibleNodes.has(id)) {
+      hoveredNodeIdRef.current = null
+      setHoverHighlightNodeId(null)
+      setNodeHover(null)
+    }
+  }, [visibleNodes])
 
   const getBackdropViewport = useCallback((): NvlViewportSnapshot | null => {
     const nvl = nvlRef.current
@@ -394,12 +417,16 @@ export function GraphCanvas({
     () =>
       Array.from(visibleNodes.values(), (node) => {
         const pinPosition = pinMap.get(node.id)
-        const nvlNode = toNvlNode(node, { selectedNodeId, pinPosition })
+        const nvlNode = toNvlNode(node, {
+          selectedNodeId,
+          pinPosition,
+          dimmed: hoverHighlightIds !== null && !hoverHighlightIds.has(node.id),
+        })
         return pinPosition === undefined && node.label === 'Pathogen'
           ? { ...nvlNode, pinned: false }
           : nvlNode
       }),
-    [visibleNodes, selectedNodeId, pinMap],
+    [visibleNodes, selectedNodeId, pinMap, hoverHighlightIds],
   )
   const pinnedPositions = useMemo<Node[]>(
     () => Array.from(pinMap, ([id, { x, y }]) => ({ id, x, y })),
