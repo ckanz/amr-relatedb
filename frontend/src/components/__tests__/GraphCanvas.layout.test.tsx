@@ -689,9 +689,9 @@ describe('GraphCanvas backdrop wiring', () => {
     clearRect: vi.fn(),
     setTransform: vi.fn(),
     beginPath: vi.fn(),
-    arc: vi.fn(),
     moveTo: vi.fn(),
-    fill: vi.fn(),
+    lineTo: vi.fn(),
+    stroke: vi.fn(),
     strokeText: vi.fn(),
     fillText: vi.fn(),
     font: '',
@@ -707,14 +707,11 @@ describe('GraphCanvas backdrop wiring', () => {
   beforeEach(() => {
     context.clearRect.mockClear()
     context.setTransform.mockClear()
-    context.arc.mockClear()
-    context.fill.mockClear()
+    context.stroke.mockClear()
     context.strokeText.mockClear()
     context.fillText.mockClear()
     // jsdom cannot produce a 2D context; substitute a recording fake for this suite.
-    HTMLCanvasElement.prototype.getContext = ((
-      contextId: unknown,
-    ) =>
+    HTMLCanvasElement.prototype.getContext = ((contextId: unknown) =>
       contextId === '2d'
         ? (context as unknown as CanvasRenderingContext2D)
         : null) as typeof originalGetContext
@@ -740,13 +737,15 @@ describe('GraphCanvas backdrop wiring', () => {
   }
 
   const pinnedGraph = () =>
-    makeGraphState([
-      makeNode('p1'),
-      makeNode('p2'),
-      makeNode('g1', 'ResistanceGene'),
-    ])
+    makeGraphState([makeNode('p1'), makeNode('p2'), makeNode('g1', 'ResistanceGene')])
+  const pinnedPositions = [
+    { id: 'p1', x: -300, y: 0, size: 38 },
+    { id: 'p2', x: 300, y: 0, size: 38 },
+    { id: 'g1', x: 0, y: -200, size: 16 },
+  ]
 
   const singlePinnedGraph = () => makeGraphState([makeNode('p1')])
+  const singlePinnedPositions = [{ id: 'p1', x: 0, y: 0, size: 38 }]
 
   /** Invokes one NVL mouse callback as the wrapper would on a real interaction. */
   function interact(name: 'onPan' | 'onZoomAndPan', ...args: unknown[]): void {
@@ -771,7 +770,7 @@ describe('GraphCanvas backdrop wiring', () => {
     act(() => callback())
   }
 
-  /** Fires the NVL layout-computing callback that starts/stops the layout follow loop. */
+  /** Fires the NVL layout-computing callback; `false` means the layout has settled. */
   function layoutComputing(isComputing: boolean): void {
     const callback = latestWrapperProps().nvlCallbacks?.onLayoutComputing
     if (typeof callback !== 'function') {
@@ -779,16 +778,6 @@ describe('GraphCanvas backdrop wiring', () => {
     }
 
     act(() => callback(isComputing))
-  }
-
-  /** Fires the NVL layout-step callback, which requests one coalesced repaint. */
-  function layoutStep(): void {
-    const callback = latestWrapperProps().nvlCallbacks?.onLayoutStep
-    if (typeof callback !== 'function') {
-      throw new Error('onLayoutStep callback was not wired')
-    }
-
-    act(() => callback([] as never))
   }
 
   /**
@@ -805,6 +794,29 @@ describe('GraphCanvas backdrop wiring', () => {
     }
   }
   const pendingFrames = (): number => rafHandles.size
+
+  /**
+   * The layout settles (placing the names) and pending frames run. The placement is
+   * dated far in the past so the names are already fully faded in.
+   */
+  function settleLayout(): void {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(-1e9)
+    layoutComputing(false)
+    now.mockRestore()
+    for (let frame = 0; frame < 5 && pendingFrames() > 0; frame += 1) {
+      flushFrame()
+    }
+  }
+
+  const paintedName = (name: string): { x: number; y: number } => {
+    const call = (context.fillText.mock.calls as unknown as Array<[string, number, number]>)
+      .filter(([text]) => text === name)
+      .at(-1)
+    if (call === undefined) {
+      throw new Error(`The name "${name}" was not painted`)
+    }
+    return { x: call[1], y: call[2] }
+  }
 
   beforeEach(() => {
     vi.stubGlobal('requestAnimationFrame', (callback: () => void) => {
@@ -823,9 +835,25 @@ describe('GraphCanvas backdrop wiring', () => {
     vi.useRealTimers()
   })
 
-  it('repaints the backdrop through the NVL pan and zoom callbacks', () => {
+  it('paints the grid on mount but places names only once the layout settles', () => {
+    nvlMocks.getNodePositions.mockReturnValue(pinnedPositions)
     renderCanvas({ graphState: pinnedGraph() })
     giveCanvasSize(800, 600)
+
+    interact('onPan', { x: 0, y: 0 })
+    flushFrame()
+    expect(context.stroke).toHaveBeenCalled()
+    expect(context.fillText).not.toHaveBeenCalled()
+
+    settleLayout()
+    expect(context.fillText.mock.calls.map(([name]) => name)).toEqual(['p1', 'p2'])
+  })
+
+  it('repaints the backdrop through the NVL pan and zoom callbacks', () => {
+    nvlMocks.getNodePositions.mockReturnValue(pinnedPositions)
+    renderCanvas({ graphState: pinnedGraph() })
+    giveCanvasSize(800, 600)
+    settleLayout()
     context.fillText.mockClear()
 
     interact('onPan', { x: 0, y: 0 })
@@ -839,8 +867,10 @@ describe('GraphCanvas backdrop wiring', () => {
   })
 
   it('coalesces several repaint triggers within one frame into a single paint', () => {
+    nvlMocks.getNodePositions.mockReturnValue(singlePinnedPositions)
     renderCanvas({ graphState: singlePinnedGraph() })
     giveCanvasSize(800, 600)
+    settleLayout()
     context.clearRect.mockClear()
 
     // A wheel notch and a drag in the same frame: the most recent explicit viewport
@@ -852,64 +882,64 @@ describe('GraphCanvas backdrop wiring', () => {
 
     expect(context.clearRect).toHaveBeenCalledTimes(1)
     // NVL still reports the previous viewport; the paint used the reported pan.
-    const [, x] = context.fillText.mock.calls[0] as [string, number, number]
-    expect(x).toBeCloseTo((0 - 5) * 1 + 400)
+    expect(paintedName('p1').x).toBeCloseTo((0 - 5) * 1 + 400)
     expect(pendingFrames()).toBe(0)
   })
 
   it('paints the viewport reported by the callback instead of NVL pending state', () => {
+    nvlMocks.getNodePositions.mockReturnValue(singlePinnedPositions)
     renderCanvas({ graphState: singlePinnedGraph() })
     giveCanvasSize(800, 600)
     // NVL applies setZoomAndPan on its next animation frame, so getScale/getPan still
     // return the previous viewport inside the callback.
     nvlMocks.getScale.mockReturnValue(1)
     nvlMocks.getPan.mockReturnValue({ x: 0, y: 0 })
-    context.fillText.mockClear()
+    settleLayout()
 
     interact('onZoomAndPan', 2, 100, 50)
     flushFrame()
 
-    // The pathogen sits at the origin, so at 2x zoom with panX = 100 it projects to
-    // x = (0 - 100) * 2 + 400 = 200.
-    const [, leftX] = context.fillText.mock.calls[0] as [string, number, number]
-    expect(leftX).toBeCloseTo(200)
+    // The name sits centred under the pathogen at the origin, so at 2x zoom with
+    // panX = 100 it projects to x = (0 - 100) * 2 + 400 = 200.
+    expect(paintedName('p1').x).toBeCloseTo(200)
   })
 
   it('uses the callback pan together with the current NVL scale', () => {
+    nvlMocks.getNodePositions.mockReturnValue(singlePinnedPositions)
     renderCanvas({ graphState: singlePinnedGraph() })
     giveCanvasSize(800, 600)
     nvlMocks.getScale.mockReturnValue(2)
     nvlMocks.getPan.mockReturnValue({ x: 0, y: 0 })
-    context.fillText.mockClear()
+    settleLayout()
 
     interact('onPan', { x: 100, y: 50 })
     flushFrame()
 
-    const [, leftX] = context.fillText.mock.calls[0] as [string, number, number]
-    expect(leftX).toBeCloseTo(200)
+    expect(paintedName('p1').x).toBeCloseTo(200)
   })
 
   it('skips painting until NVL exposes a pan and zoom', () => {
     renderCanvas({ graphState: pinnedGraph() })
     giveCanvasSize(800, 600)
     nvlMocks.getPan.mockReturnValue(null)
-    context.fillText.mockClear()
+    flushFrame()
+    context.clearRect.mockClear()
 
     // NVL hands out its ref before the controller has a pan; a repaint must not throw.
     expect(() => viewportTransitionDone()).not.toThrow()
     flushFrame()
-    expect(context.fillText).not.toHaveBeenCalled()
+    expect(context.clearRect).not.toHaveBeenCalled()
 
     nvlMocks.getScale.mockReturnValue(undefined)
     nvlMocks.getPan.mockReturnValue({ x: 0, y: 0 })
     expect(() => viewportTransitionDone()).not.toThrow()
     flushFrame()
-    expect(context.fillText).not.toHaveBeenCalled()
+    expect(context.clearRect).not.toHaveBeenCalled()
 
     nvlMocks.getScale.mockReturnValue(1)
     viewportTransitionDone()
     flushFrame()
-    expect(context.fillText).toHaveBeenCalledTimes(2)
+    expect(context.clearRect).toHaveBeenCalledTimes(1)
   })
 
   it.each(['Fit graph to view', 'Zoom in', 'Zoom out'])(
@@ -918,6 +948,7 @@ describe('GraphCanvas backdrop wiring', () => {
       const user = userEvent.setup()
       renderCanvas({ graphState: pinnedGraph() })
       giveCanvasSize(800, 600)
+      flushFrame()
       context.clearRect.mockClear()
 
       await user.click(screen.getByRole('button', { name: buttonName }))
@@ -945,6 +976,7 @@ describe('GraphCanvas backdrop wiring', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     renderCanvas({ graphState: pinnedGraph() })
     giveCanvasSize(800, 600)
+    flushFrame()
     context.clearRect.mockClear()
 
     // `onZoomTransitionDone` never fires; the fallback timer must end the loop.
@@ -961,37 +993,23 @@ describe('GraphCanvas backdrop wiring', () => {
     expect(context.clearRect).toHaveBeenCalledTimes(2)
   })
 
-  it('follows layout computation frame by frame and repaints on layout steps', () => {
+  it('does not repaint while the layout computes: the backdrop never follows nodes', () => {
     renderCanvas({ graphState: pinnedGraph() })
     giveCanvasSize(800, 600)
+    flushFrame()
     context.clearRect.mockClear()
 
     layoutComputing(true)
     flushFrame()
-    expect(context.clearRect).toHaveBeenCalledTimes(1)
-    flushFrame()
-    expect(context.clearRect).toHaveBeenCalledTimes(2)
-    expect(pendingFrames()).toBe(1)
 
-    // A layout step only requests a repaint; it must not start a loop by itself.
-    context.clearRect.mockClear()
-    layoutStep()
-    flushFrame()
-    expect(context.clearRect).toHaveBeenCalledTimes(1)
-    expect(pendingFrames()).toBe(1)
-
-    // The layout settles: one confirming repaint, then painting stops.
-    layoutComputing(false)
-    flushFrame()
-    expect(context.clearRect).toHaveBeenCalledTimes(2)
+    expect(context.clearRect).not.toHaveBeenCalled()
     expect(pendingFrames()).toBe(0)
-    flushFrame()
-    expect(context.clearRect).toHaveBeenCalledTimes(2)
   })
 
   it('cancels pending repaint frames when the canvas unmounts', () => {
     const { unmount } = renderCanvas({ graphState: pinnedGraph() })
     giveCanvasSize(800, 600)
+    flushFrame()
     context.clearRect.mockClear()
 
     interact('onPan', { x: 5, y: 5 })
@@ -1004,9 +1022,8 @@ describe('GraphCanvas backdrop wiring', () => {
     expect(pendingFrames()).toBe(0)
   })
 
-  it('places names from live node positions so cluster neighbours never cover them', () => {
-    // A pathogen with a gene one hop away, parked exactly where the radial fallback
-    // would paint the name (directly below the pathogen node).
+  it('places names from the settled node positions so cluster neighbours never cover them', () => {
+    // A pathogen with a gene one hop away, parked directly below the pathogen node.
     const graphState = makeGraphState([makeNode('p1'), makeNode('g1', 'ResistanceGene')], {
       relationships: new Map([['harbors-1', makeRel('harbors-1', 'HARBORS', 'p1', 'g1')]]),
     })
@@ -1016,65 +1033,53 @@ describe('GraphCanvas backdrop wiring', () => {
     ])
     renderCanvas({ graphState })
     giveCanvasSize(800, 600)
-    context.fillText.mockClear()
 
-    viewportTransitionDone()
-    flushFrame()
+    settleLayout()
 
-    const [name, x, y] = context.fillText.mock.calls[0] as [string, number, number]
-    expect(name).toBe('p1')
-    // The gene projects to screen (400, 389); the padded label box must not cover it.
+    const { x, y } = paintedName('p1')
+    // The gene projects to screen (400, 389); the label box must not cover it.
     const width = 2 * 64 * 0.55
-    const halfHeight = (64 * 1.15) / 2 + 4
+    const halfHeight = (64 * 1.15) / 2
     const insideBox =
-      x - width / 2 - 4 < 400 &&
-      400 < x + width / 2 + 4 &&
-      y - halfHeight - 4 < 389 &&
-      389 < y + halfHeight + 4
+      x - width / 2 < 400 + 16 && 400 - 16 < x + width / 2 && y - halfHeight < 389 + 16 && 389 - 16 < y + halfHeight
     expect(insideBox).toBe(false)
   })
 
-  it('falls back to radial placement around the pinned node without node positions', () => {
-    // NVL not initialized (no positions yet): the name is still painted, radially
-    // around the pinned landmark.
-    nvlMocks.getNodePositions.mockReturnValue([])
-    renderCanvas({ graphState: singlePinnedGraph() })
+  it('keeps names where they are when the layout reruns for the same map', () => {
+    nvlMocks.getNodePositions.mockReturnValue(pinnedPositions)
+    renderCanvas({ graphState: pinnedGraph() })
     giveCanvasSize(800, 600)
-    context.fillText.mockClear()
+    settleLayout()
+    const before = paintedName('p2')
 
-    viewportTransitionDone()
+    // A layer toggle reheats the layout and the nodes drift; the map is unchanged.
+    nvlMocks.getNodePositions.mockReturnValue([
+      { id: 'p1', x: -300, y: 0, size: 38 },
+      { id: 'p2', x: 600, y: 400, size: 38 },
+    ])
+    layoutComputing(true)
+    settleLayout()
+    interact('onPan', { x: 0, y: 0 })
     flushFrame()
 
-    const [name, x, y] = context.fillText.mock.calls[0] as [string, number, number]
-    expect(name).toBe('p1')
-    // The pathogen is pinned at the origin and projects to screen (400, 300); a single
-    // landmark's radial placement puts the name just below its own node.
-    expect(x).toBeCloseTo(400, 0)
-    expect(y).toBeGreaterThan(300 + 38)
+    expect(paintedName('p2')).toEqual(before)
   })
 
-  it('re-places names once the layout moves after expanding a node', () => {
+  it('re-places names once the layout settles after expanding a node', () => {
     const graphState = makeGraphState([makeNode('p1'), makeNode('g1', 'ResistanceGene')], {
       relationships: new Map([['harbors-1', makeRel('harbors-1', 'HARBORS', 'p1', 'g1')]]),
     })
     const props = makeProps({ graphState })
     nvlMocks.getNodePositions.mockReturnValue([
       { id: 'p1', x: 0, y: 0, size: 38 },
-      { id: 'g1', x: 0, y: 89, size: 16 },
+      { id: 'g1', x: 0, y: -89, size: 16 },
     ])
     const { rerender } = render(<GraphCanvas {...props} />)
     giveCanvasSize(800, 600)
+    settleLayout()
+    const before = paintedName('p1')
 
-    viewportTransitionDone()
-    flushFrame()
-    const [, beforeX, beforeY] = context.fillText.mock.calls.find(
-      ([text]) => text === 'p1',
-    ) as [string, number, number]
-
-    // Expansion: a second gene joins the visible graph and the layout parks it
-    // exactly on the painted label.
-    const geneX = (beforeX as number) - 400
-    const geneY = (beforeY as number) - 300
+    // Expansion: a second gene joins the graph and the layout parks it on the label.
     const expandedState = makeGraphState(
       [makeNode('p1'), makeNode('g1', 'ResistanceGene'), makeNode('g2', 'ResistanceGene')],
       {
@@ -1086,26 +1091,17 @@ describe('GraphCanvas backdrop wiring', () => {
     )
     nvlMocks.getNodePositions.mockReturnValue([
       { id: 'p1', x: 0, y: 0, size: 38 },
-      { id: 'g1', x: 0, y: 89, size: 16 },
-      { id: 'g2', x: geneX, y: geneY, size: 16 },
+      { id: 'g1', x: 0, y: -89, size: 16 },
+      { id: 'g2', x: before.x - 400, y: before.y - 300, size: 16 },
     ])
     rerender(<GraphCanvas {...props} graphState={expandedState} />)
-    layoutStep()
+    context.fillText.mockClear()
     flushFrame()
-    const [, afterX, afterY] = context.fillText.mock.calls.filter(
-      ([text]) => text === 'p1',
-    ).at(-1) as [string, number, number]
+    // A new map: its names stay hidden while the layout is still running.
+    expect(context.fillText).not.toHaveBeenCalled()
 
-    // The label moved clear of the new occupant of its old spot (new nodes join the
-    // cluster assignment, so the first paint after the change snaps to the new target).
-    expect(Math.hypot(afterX - beforeX, afterY - beforeY)).toBeGreaterThan(20)
-    const width = 2 * 64 * 0.55
-    const halfHeight = (64 * 1.15) / 2 + 4
-    const insideBox =
-      afterX - width / 2 - 4 < beforeX &&
-      beforeX < afterX + width / 2 + 4 &&
-      afterY - halfHeight - 4 < beforeY &&
-      beforeY < afterY + halfHeight + 4
-    expect(insideBox).toBe(false)
+    settleLayout()
+    const after = paintedName('p1')
+    expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeGreaterThan(20)
   })
 })

@@ -1,55 +1,36 @@
 import {
   BACKDROP_LABEL_HEIGHT_RATIO,
-  BACKDROP_MIN_FONT_PX,
-  backdropFontSizePx,
-  layoutToClientPosition,
+  BACKDROP_WORLD_FONT_SIZE,
   type BackdropLandmark,
-  type BackdropViewport,
 } from '../pathogenBackdrop'
-import { BACKDROP_DEFAULT_NODE_WORLD_RADIUS, type BackdropObstacle } from './pipeline'
+import { BACKDROP_DEFAULT_NODE_WORLD_RADIUS } from './pipeline'
 
-/** Extra clearance between a node edge and its label, in CSS pixels. */
-export const BACKDROP_LABEL_GAP_PX = 10
-/** Minimum empty space between two label boxes, in CSS pixels. */
-export const BACKDROP_LABEL_PADDING_PX = 8
-/** Font shrink factor applied per fitting attempt when labels do not fit on screen. */
-export const BACKDROP_FIT_SHRINK = 0.82
-/** Maximum number of font-fitting attempts before accepting the smallest font. */
-export const BACKDROP_FIT_ATTEMPTS = 12
+/** Extra clearance between a cluster's edge and its label, in world units. */
+export const BACKDROP_LABEL_GAP = 16
+/** Minimum empty space between two label boxes, in world units. */
+export const BACKDROP_LABEL_PADDING = 12
 
-interface ScreenBox {
+/** An axis-aligned label box in world units. */
+export interface LabelBox {
   left: number
   right: number
   top: number
   bottom: number
 }
 
-function boxesOverlap(a: ScreenBox, b: ScreenBox): boolean {
+function boxesOverlap(a: LabelBox, b: LabelBox): boolean {
   return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
 }
 
-function makeLabelBox(
-  centerX: number,
-  centerY: number,
-  width: number,
-  height: number,
-): ScreenBox {
-  const halfWidth = width / 2 + BACKDROP_LABEL_PADDING_PX / 2
-  const halfHeight = height / 2 + BACKDROP_LABEL_PADDING_PX / 2
-
-  return {
-    left: centerX - halfWidth,
-    right: centerX + halfWidth,
-    top: centerY - halfHeight,
-    bottom: centerY + halfHeight,
-  }
+/** The label's text box (without padding) centred on `(x, y)`. */
+export function labelBox(x: number, y: number, width: number, fontSize: number): LabelBox {
+  const height = fontSize * BACKDROP_LABEL_HEIGHT_RATIO
+  return { left: x - width / 2, right: x + width / 2, top: y - height / 2, bottom: y + height / 2 }
 }
 
-function boxOverhang(box: ScreenBox, viewport: BackdropViewport): number {
-  const horizontal = Math.max(0, -box.left) + Math.max(0, box.right - viewport.width)
-  const vertical = Math.max(0, -box.top) + Math.max(0, box.bottom - viewport.height)
-
-  return horizontal + vertical
+function paddedBox(box: LabelBox): LabelBox {
+  const pad = BACKDROP_LABEL_PADDING / 2
+  return { left: box.left - pad, right: box.right + pad, top: box.top - pad, bottom: box.bottom + pad }
 }
 
 // ---------------------------------------------------------------------------
@@ -251,15 +232,15 @@ export function extentAt(
   return Math.max(nodeRadius, extent.buckets[bucketIndex(angle)] ?? 0)
 }
 
-/** A placed pathogen name: label centre in CSS pixels and the font size used. */
+/** A placed pathogen name in world (layout) coordinates. */
 export interface PlacedName {
   /** Landmark (pathogen) id the label belongs to. */
   id: string
-  /** Label centre x in CSS pixels. */
+  /** Label centre x in world units. */
   x: number
-  /** Label centre y in CSS pixels. */
+  /** Label centre y in world units. */
   y: number
-  /** Font size in CSS pixels used for the label. */
+  /** Font size in world units; it scales with zoom exactly like the graph. */
   fontSize: number
 }
 
@@ -269,8 +250,6 @@ export const BACKDROP_NAME_ANGLE_STEP = Math.PI / 12
 export const BACKDROP_NAME_ANGLE_CANDIDATES = 24
 /** Extra outward pushes tried after every angle failed (0 = candidate distance only). */
 export const BACKDROP_NAME_MAX_PUSHES = 2
-/** Horizontal margin kept free on each side of the viewport when fitting name fonts. */
-export const BACKDROP_NAME_VIEWPORT_MARGIN_PX = 24
 
 /**
  * Preferred label direction for one landmark: outward from the ring centre (the
@@ -305,8 +284,8 @@ function preferredAngle(extent: ClusterExtent, landmarkCount: number): number {
   return Math.atan2(extent.centerY, extent.centerX)
 }
 
-/** Distance from a point to the nearest point of a CSS-pixel box (0 when inside). */
-function distanceToBox(x: number, y: number, box: ScreenBox): number {
+/** Distance from a point to the nearest point of a box (0 when inside). */
+function distanceToBox(x: number, y: number, box: LabelBox): number {
   const nearestX = Math.max(box.left, Math.min(x, box.right))
   const nearestY = Math.max(box.top, Math.min(y, box.bottom))
 
@@ -314,19 +293,15 @@ function distanceToBox(x: number, y: number, box: ScreenBox): number {
 }
 
 /**
- * Whether a label box overlaps its own cluster: the nearest box point must lie beyond
- * the cluster's maximum reach across every angular bucket the box's corners span.
- * The reach is floored at the landmark's own node radius, so the box also clears the
+ * Whether a label box overlaps a cluster: the nearest box point must lie beyond the
+ * cluster's maximum reach across every angular bucket the box's corners span. The
+ * reach is floored at the landmark's own node radius, so the box also clears the
  * pathogen node itself.
  */
-function boxOverlapsExtent(
-  box: ScreenBox,
-  extent: ClusterExtent,
-  centrePx: { x: number; y: number },
-  cssZoom: number,
-  nodeRadius: number,
-): boolean {
-  if (distanceToBox(centrePx.x, centrePx.y, box) === 0) {
+function boxOverlapsExtent(box: LabelBox, extent: ClusterExtent, nodeRadius: number): boolean {
+  const centreX = extent.centerX
+  const centreY = extent.centerY
+  if (distanceToBox(centreX, centreY, box) === 0) {
     return true
   }
 
@@ -339,7 +314,7 @@ function boxOverlapsExtent(
     { x: box.right, y: box.bottom },
     { x: box.left, y: box.bottom },
   ]
-    .map((corner) => Math.atan2(corner.y - centrePx.y, corner.x - centrePx.x))
+    .map((corner) => Math.atan2(corner.y - centreY, corner.x - centreX))
     .sort((a, b) => a - b)
   let maxGap = -1
   let spanStart = 0
@@ -368,206 +343,103 @@ function boxOverlapsExtent(
     }
   }
 
-  return distanceToBox(centrePx.x, centrePx.y, box) < Math.max(nodeRadius, maxReach) * cssZoom
+  return distanceToBox(centreX, centreY, box) < Math.max(nodeRadius, maxReach)
 }
 
 /**
- * Pure cluster-aware name placement: places each pinned pathogen's name just outside
- * its own cluster so genes, drug classes, and mechanisms never cover it.
+ * Pure cluster-aware name placement in world coordinates, run once per settled
+ * layout: each pinned pathogen's name is placed just outside its own cluster so
+ * genes, drug classes, and mechanisms never cover it. The result is independent of
+ * the viewport, so the names behave like text printed on a map: they pan and scale
+ * with the graph and never move on their own.
  *
- * For every landmark the candidate distance clears the cluster's extent in the
- * candidate direction plus the label's own box and gap; the preferred direction is
- * outward from the ring centre (or, for a single landmark / a landmark at the origin,
- * the most open angular bucket, defaulting to below). When a candidate box would
- * overlap any node circle (own or other clusters) or an already placed label, the next
- * candidate angles (±15°, ±30°, …) are tried before pushing further outward, capped at
- * `BACKDROP_NAME_MAX_PUSHES` pushes. Among acceptable candidates the one with the
- * least viewport overhang wins, with ties broken by the shortest distance from the
- * cluster, so wide names stay on screen and hug their cluster. A landmark with no
+ * The preferred direction is outward from the ring centre (or, for a single landmark /
+ * a landmark at the origin, the most open angular bucket, defaulting to below). The
+ * candidate distance clears the cluster's extent along that direction plus the
+ * label's own box and a gap. When a candidate box would overlap any cluster (own or
+ * other) or an already placed label, the next candidate angles (±15°, ±30°, …) are
+ * tried before pushing further outward, capped at `BACKDROP_NAME_MAX_PUSHES` pushes;
+ * the first acceptable candidate wins, else the preferred one. A landmark with no
  * entry in `clusters` is treated as an empty cluster at its pinned position.
  *
- * Everything is deterministic: landmarks are processed in input order with fixed
- * candidate angles, so identical input always yields identical output. The shared font
- * is the zoom-scaled mural size, shrunk when needed so the widest name fits the
- * viewport width and then in fixed steps until the name of every on-screen pathogen
- * is on screen (never below the readable minimum). Pathogens panned out of view do not
- * shrink the font.
+ * Deterministic: landmarks are processed in input order with fixed candidate angles.
  *
  * @param landmarks Pinned pathogen landmarks to label.
  * @param clusters Cluster extents per landmark id, world coordinates.
- * @param viewport Current viewport used to project world coordinates onto CSS pixels.
- * @param measure Injected text measurer `(name, fontSize) => width` in CSS pixels, so
- *   tests need no canvas.
- * @param obstacles Screen-space rectangles (floating UI panels) no label may cover.
- * @returns One placement per landmark: label centre in CSS pixels and the font size.
+ * @param measure Text measurer `(name, fontSize) => width`, in the same units.
+ * @param fontSize World font size shared by every name.
+ * @returns One placement per landmark: label centre and font size, world units.
  */
 export function placeNames(
   landmarks: ReadonlyArray<BackdropLandmark>,
   clusters: ReadonlyMap<string, ClusterExtent>,
-  viewport: BackdropViewport,
   measure: (name: string, fontSize: number) => number,
-  obstacles: ReadonlyArray<BackdropObstacle> = [],
+  fontSize: number = BACKDROP_WORLD_FONT_SIZE,
 ): PlacedName[] {
-  const cssZoom = viewport.zoom / viewport.devicePixelRatio
   const nodeRadius = BACKDROP_DEFAULT_NODE_WORLD_RADIUS
+  const entries = landmarks.map((landmark) => ({
+    landmark,
+    extent:
+      clusters.get(landmark.id) ?? clusterExtent({ x: landmark.x, y: landmark.y }, [], nodeRadius),
+  }))
 
-  const entries = landmarks.map((landmark) => {
-    const extent =
-      clusters.get(landmark.id) ??
-      clusterExtent({ x: landmark.x, y: landmark.y }, [], nodeRadius)
-    return {
-      landmark,
-      extent,
-      centrePx: layoutToClientPosition(extent.centerX, extent.centerY, viewport),
-    }
-  })
-  // Only pathogens on screen drive the shared font fitting: a pathogen panned out of
-  // view can never place its name on screen, and counting it would shrink every
-  // visible name to the minimum font.
-  const isOnScreen = ({ centrePx }: { centrePx: { x: number; y: number } }): boolean =>
-    centrePx.x >= 0 &&
-    centrePx.x <= viewport.width &&
-    centrePx.y >= 0 &&
-    centrePx.y <= viewport.height
+  const placed: Array<{ name: PlacedName; box: LabelBox }> = []
+  for (const entry of entries) {
+    const { landmark, extent } = entry
+    const width = measure(landmark.name, fontSize)
+    const halfWidth = width / 2 + BACKDROP_LABEL_PADDING / 2
+    const halfHeight = (fontSize * BACKDROP_LABEL_HEIGHT_RATIO) / 2 + BACKDROP_LABEL_PADDING / 2
+    const preferred = preferredAngle(extent, entries.length)
+    const pushStep = extent.radius + Math.hypot(halfWidth, halfHeight)
 
-  /** Places every landmark at one font size; reports the worst viewport overhang. */
-  const placeAll = (fontSize: number): { names: PlacedName[]; overhang: number } => {
-    const placed: Array<{ name: PlacedName; box: ScreenBox }> = []
-    let worstOverhang = 0
-    for (const entry of entries) {
-      const { landmark, extent, centrePx } = entry
-      const width = measure(landmark.name, fontSize)
-      const halfWidth = width / 2 + BACKDROP_LABEL_PADDING_PX / 2
-      const halfHeight =
-        (fontSize * BACKDROP_LABEL_HEIGHT_RATIO) / 2 + BACKDROP_LABEL_PADDING_PX / 2
-      const preferred = preferredAngle(extent, entries.length)
-      const pushStep = extent.radius * cssZoom + Math.hypot(halfWidth, halfHeight)
-
-      let fallback: { x: number; y: number; box: ScreenBox } | null = null
-      let chosen: {
-        x: number
-        y: number
-        box: ScreenBox
-        overhang: number
-        clearance: number
-      } | null = null
-
-      const accepts = (box: ScreenBox): boolean => {
-        if (boxOverlapsExtent(box, extent, centrePx, cssZoom, nodeRadius)) {
+    const accepts = (box: LabelBox): boolean => {
+      if (boxOverlapsExtent(box, extent, nodeRadius)) {
+        return false
+      }
+      for (const other of entries) {
+        if (other === entry) {
+          continue
+        }
+        // Cheap conservative pre-filter: outside the other cluster's bounding circle
+        // the label cannot overlap it, so the precise angular check only runs nearby.
+        if (distanceToBox(other.extent.centerX, other.extent.centerY, box) >= other.extent.radius) {
+          continue
+        }
+        if (boxOverlapsExtent(box, other.extent, nodeRadius)) {
           return false
         }
-        for (const other of entries) {
-          if (other === entry) {
-            continue
-          }
-          // Cheap conservative pre-filter: outside the other cluster's bounding circle
-          // the label cannot overlap it, so the precise angular check only runs for
-          // candidates nearby. The full-circle test alone would reject every on-screen
-          // candidate whenever two clusters interleave (shared genes and drug classes).
-          if (
-            distanceToBox(other.centrePx.x, other.centrePx.y, box) >=
-            other.extent.radius * cssZoom
-          ) {
-            continue
-          }
-          if (boxOverlapsExtent(box, other.extent, other.centrePx, cssZoom, nodeRadius)) {
-            return false
-          }
-        }
-        for (const previous of placed) {
-          if (boxesOverlap(box, previous.box)) {
-            return false
-          }
-        }
-        for (const obstacle of obstacles) {
-          if (boxesOverlap(box, obstacle)) {
-            return false
-          }
-        }
-
-        return true
       }
-
-      candidateLoop: for (let push = 0; push <= BACKDROP_NAME_MAX_PUSHES; push += 1) {
-        for (let step = 0; step < BACKDROP_NAME_ANGLE_CANDIDATES; step += 1) {
-          const spread = step === 0 ? 0 : (step % 2 === 1 ? 1 : -1) * Math.ceil(step / 2)
-          const angle = preferred + spread * BACKDROP_NAME_ANGLE_STEP
-          const dirX = Math.cos(angle)
-          const dirY = Math.sin(angle)
-          // Clear the cluster's extent along this direction (support-function separation
-          // for the label box) plus the gap, so the box starts outside every member node.
-          const clearance =
-            extentAt(extent, angle, nodeRadius) * cssZoom +
-            BACKDROP_LABEL_GAP_PX +
-            push * pushStep
-          const distance = clearance + halfWidth * Math.abs(dirX) + halfHeight * Math.abs(dirY)
-          const x = centrePx.x + dirX * distance
-          const y = centrePx.y + dirY * distance
-          const box = makeLabelBox(x, y, width, fontSize * BACKDROP_LABEL_HEIGHT_RATIO)
-
-          if (fallback === null) {
-            fallback = { x, y, box }
-          }
-
-          if (accepts(box)) {
-            // Among acceptable candidates prefer the one that stays on screen, then the
-            // one closest to the cluster: a wide name at a large zoom can otherwise be
-            // pushed off the canvas or flung far away even though a perpendicular
-            // direction would fit right next to the pathogen. The first fully on-screen
-            // candidate wins immediately, keeping dense graphs a single short scan.
-            const overhang = boxOverhang(box, viewport)
-            if (
-              chosen === null ||
-              overhang < chosen.overhang ||
-              (overhang === chosen.overhang && clearance < chosen.clearance)
-            ) {
-              chosen = { x, y, box, overhang, clearance }
-            }
-            if (overhang === 0) {
-              break candidateLoop
-            }
-          }
-        }
-      }
-
-      const winner = chosen ?? fallback
-      if (winner === null) {
-        continue
-      }
-      if (isOnScreen(entry)) {
-        worstOverhang = Math.max(worstOverhang, boxOverhang(winner.box, viewport))
-      }
-      placed.push({
-        name: { id: landmark.id, x: winner.x, y: winner.y, fontSize },
-        box: winner.box,
-      })
+      return placed.every((previous) => !boxesOverlap(box, previous.box))
     }
 
-    return { names: placed.map((entry) => entry.name), overhang: worstOverhang }
-  }
-
-  let fontSize = backdropFontSizePx(viewport)
-  // Keep the widest name on screen: shrink the shared font until every name fits the
-  // viewport width, so a deep zoom never clips a long pathogen name at the canvas edge.
-  const availableWidth = Math.max(0, viewport.width - 2 * BACKDROP_NAME_VIEWPORT_MARGIN_PX)
-  let widest = 0
-  for (const landmark of landmarks) {
-    widest = Math.max(widest, measure(landmark.name, fontSize))
-  }
-  if (widest > availableWidth && widest > 0) {
-    fontSize = Math.max(BACKDROP_MIN_FONT_PX, (fontSize * availableWidth) / widest)
-  }
-
-  // Several long names at a deep zoom may not fit on screen together even at the
-  // width-clamped font: shrink in fixed steps until every name is on screen (or the
-  // readable minimum is reached), keeping the mural legible at any zoom.
-  for (let attempt = 0; attempt < BACKDROP_FIT_ATTEMPTS; attempt += 1) {
-    const { names, overhang } = placeAll(fontSize)
-    if (overhang === 0 || fontSize <= BACKDROP_MIN_FONT_PX) {
-      return names
+    let chosen: { x: number; y: number; box: LabelBox } | null = null
+    let fallback: { x: number; y: number; box: LabelBox } | null = null
+    candidateLoop: for (let push = 0; push <= BACKDROP_NAME_MAX_PUSHES; push += 1) {
+      for (let step = 0; step < BACKDROP_NAME_ANGLE_CANDIDATES; step += 1) {
+        const spread = step === 0 ? 0 : (step % 2 === 1 ? 1 : -1) * Math.ceil(step / 2)
+        const angle = preferred + spread * BACKDROP_NAME_ANGLE_STEP
+        const dirX = Math.cos(angle)
+        const dirY = Math.sin(angle)
+        // Clear the cluster's extent along this direction (support-function separation
+        // for the label box) plus the gap, so the box starts outside every member node.
+        const clearance = extentAt(extent, angle, nodeRadius) + BACKDROP_LABEL_GAP + push * pushStep
+        const distance = clearance + halfWidth * Math.abs(dirX) + halfHeight * Math.abs(dirY)
+        const x = extent.centerX + dirX * distance
+        const y = extent.centerY + dirY * distance
+        const box = paddedBox(labelBox(x, y, width, fontSize))
+        fallback ??= { x, y, box }
+        if (accepts(box)) {
+          chosen = { x, y, box }
+          break candidateLoop
+        }
+      }
     }
-    fontSize = Math.max(BACKDROP_MIN_FONT_PX, fontSize * BACKDROP_FIT_SHRINK)
+
+    const winner = chosen ?? fallback
+    if (winner !== null) {
+      placed.push({ name: { id: landmark.id, x: winner.x, y: winner.y, fontSize }, box: winner.box })
+    }
   }
 
-  return placeAll(fontSize).names
+  return placed.map((entry) => entry.name)
 }

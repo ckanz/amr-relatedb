@@ -2,7 +2,6 @@
 import '../../../test/setupDom'
 
 import { describe, expect, it } from 'vitest'
-import { createLabelSmoother } from '../labelSmoothing'
 import {
   BACKDROP_DEFAULT_BACKGROUND,
   BACKDROP_DEFAULT_GRID_INK,
@@ -21,19 +20,15 @@ function context(): BackdropPaintContext {
     ink: '#000000',
     gridInk: BACKDROP_DEFAULT_GRID_INK,
     background: '#ffffff',
-    landmarks: [],
-    nodes: new Map(),
-    relationships: [],
-    clusters: new Map(),
-    smoother: createLabelSmoother(),
-    obstacles: [],
+    names: [],
+    namesOpacity: 1,
   }
 }
 
 describe('createBackdropLayers', () => {
-  it('orders the world-space dot grid below the pathogen names', () => {
+  it('orders the world-space grid below the pathogen names', () => {
     expect(createBackdropLayers().map((layer) => layer.id)).toEqual([
-      'dot-grid',
+      'grid',
       'pathogen-names',
     ])
   })
@@ -98,7 +93,7 @@ describe('resolveBackdropBackground', () => {
 })
 
 describe('resolveBackdropGridInk', () => {
-  it('resolves the dot grid ink from the theme token on an ancestor', () => {
+  it('resolves the grid ink from the theme token on an ancestor', () => {
     const container = document.createElement('div')
     // jsdom does not compute custom properties from shorthand declarations, so the
     // token is set as an inline custom property, which jsdom does keep verbatim.

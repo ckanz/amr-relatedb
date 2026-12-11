@@ -49,13 +49,11 @@ export interface GraphCanvasProps {
 const DEFAULT_EMPTY_STATE_DESCRIPTION =
   'Choose a curated view or search the graph to start tracing relationships between pathogens, genes, and drug classes.'
 
-/** Empty node snapshot map returned before NVL is initialized (the dot grid still paints). */
+/** Empty node snapshot map returned before NVL is initialized (names wait for positions). */
 const NO_BACKDROP_NODES: ReadonlyMap<string, BackdropNodeSnapshot> = new Map()
 
 /** Continuous repaint reason while NVL animates a toolbar fit or zoom transition. */
 const ZOOM_TRANSITION_REASON = 'zoom-transition'
-/** Continuous repaint reason while NVL is computing an (async) layout. */
-const LAYOUT_REASON = 'layout'
 /**
  * Fallback that stops the zoom-transition follow loop when `onZoomTransitionDone` never
  * fires (e.g. a transition NVL cancels silently).
@@ -102,7 +100,7 @@ export function GraphCanvas({
   // The mural is repainted imperatively so viewport changes never re-render the tree.
   // All repaint triggers funnel through the scheduler below, which coalesces them into
   // at most one paint per animation frame and keeps painting every frame while NVL is
-  // animating the viewport (toolbar fit/zoom) or computing a layout.
+  // animating the viewport (toolbar fit/zoom). The backdrop never follows node movement.
   const backdropRef = useRef<GraphBackdropHandle>(null)
   // Timeout that stops the zoom-transition follow loop if `onZoomTransitionDone` never
   // fires.
@@ -147,6 +145,13 @@ export function GraphCanvas({
       })),
     [visibleRelationships],
   )
+  // Identity of the map the backdrop names belong to: the graph content (not what the
+  // layer toggles show), the pinned pathogen positions, and the layout mode. Names are
+  // placed once per key when the layout settles and never move while it is unchanged.
+  const backdropPlacementKey = useMemo(() => {
+    const pins = Array.from(pinMap, ([id, { x, y }]) => `${id}@${x},${y}`).sort()
+    return [layout, pins.join('\u0001'), [...nodes.keys()].sort().join('\u0001')].join('\u0002')
+  }, [layout, pinMap, nodes])
   const hoverHighlightIds = useMemo(() => {
     if (hoverHighlightNodeId === null) {
       return null
@@ -232,7 +237,7 @@ export function GraphCanvas({
     const nvl = nvlRef.current
     if (nvl === null) {
       // With no NVL instance (empty graph, or every node filtered out) the world-space
-      // dot grid still paints from a resting viewport, so the canvas keeps its texture
+      // grid still paints from a resting viewport, so the canvas keeps its texture
       // behind the empty-state card instead of going blank.
       return { zoom: window.devicePixelRatio || 1, panX: 0, panY: 0 }
     }
@@ -330,8 +335,8 @@ export function GraphCanvas({
     }, ZOOM_TRANSITION_TIMEOUT_MS)
   }, [endZoomTransitionFollow])
 
-  // Live node positions and radii for the backdrop's cluster-aware name placement and
-  // follow loop: labels must dodge nodes where the layout actually put them.
+  // Node positions and radii, read once when the layout settles, so the backdrop can
+  // place each pathogen name clear of the nodes where the layout actually put them.
   const getBackdropNodes = useCallback((): ReadonlyMap<string, BackdropNodeSnapshot> => {
     const nvl = nvlRef.current
     if (nvl === null) {
@@ -441,39 +446,30 @@ export function GraphCanvas({
   useEffect(() => {
     if (pinnedPositions.length > 0) {
       nvlRef.current?.setNodePositions(pinnedPositions, true)
-      // Re-pinning restarts the force layout (which starts the continuous layout
-      // loop); this request paints the new anchors right away.
-      repaintBackdrop()
     }
-  }, [pinnedPositions, minimapContainer, repaintBackdrop])
+  }, [pinnedPositions, minimapContainer])
   const nvlRelationships = useMemo(
-    () => Array.from(visibleRelationships.values(), (rel) => toNvlRelationship(rel, filters)),
-    [filters, visibleRelationships],
+    () =>
+      Array.from(visibleRelationships.values(), (rel) =>
+        toNvlRelationship(rel, filters, {
+          // A relationship belongs to the hovered connection only when both ends do.
+          dimmed:
+            hoverHighlightIds !== null &&
+            !(hoverHighlightIds.has(rel.from) && hoverHighlightIds.has(rel.to)),
+        }),
+      ),
+    [filters, visibleRelationships, hoverHighlightIds],
   )
   const nvlCallbacks = useMemo<ExternalCallbacks>(
     () => ({
       onLayoutComputing: (isComputing) => {
-        // Asynchronous layouts (e.g. after a fit) move nodes without user events; the
-        // continuous layout loop keeps the backdrop in lockstep while the layout
-        // computes, reading the live viewport and node positions every frame.
-        const scheduler = repaintSchedulerRef.current
-        if (scheduler === null) {
-          return
+        // The layout has settled: place the pathogen names on the map (once per map).
+        if (!isComputing) {
+          backdropRef.current?.settle()
         }
-
-        if (isComputing) {
-          scheduler.startContinuous(LAYOUT_REASON)
-        } else {
-          scheduler.stopContinuous(LAYOUT_REASON)
-          // Confirm the settled layout with one final repaint.
-          scheduler.request()
-        }
-      },
-      onLayoutStep: () => {
-        // Every layout step moves nodes; one coalesced repaint per frame follows them.
-        repaintBackdrop()
       },
       onLayoutDone: () => {
+        backdropRef.current?.settle()
         const nvl = nvlRef.current
         if (nvl === null) {
           return
@@ -512,7 +508,7 @@ export function GraphCanvas({
         nvlRef.current?.restart({ renderer: 'webgl' }, true)
       },
     }),
-    [repaintBackdrop, beginZoomTransitionFollow, endZoomTransitionFollow],
+    [beginZoomTransitionFollow, endZoomTransitionFollow],
   )
 
   const hasRenderableGraph = nodes.size > 0 && visibleNodes.size > 0
@@ -533,15 +529,16 @@ export function GraphCanvas({
   return (
     <section className="graph-canvas" aria-label="AMR graph canvas">
       <div className="graph-nvl-container">
-        {/* Layered map backdrop (dot grid + pathogen names) behind the graph; always
-            mounted, painted imperatively, and followed frame by frame during
-            viewport animations and layout steps. */}
+        {/* Map backdrop (grid + pathogen names) behind the graph: always mounted,
+            painted imperatively, fixed in world space like a printed map. Names are
+            placed once the layout settles. */}
         <GraphBackdrop
           ref={backdropRef}
           landmarks={backdropLandmarks}
           getViewport={getBackdropViewport}
           getNodes={getBackdropNodes}
           relationships={clusterRelationships}
+          placementKey={backdropPlacementKey}
           requestRepaint={repaintBackdrop}
         />
         {/* Unmounting on an empty graph clears the WebGL framebuffer, so a cleared

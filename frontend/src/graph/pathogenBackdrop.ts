@@ -31,10 +31,6 @@ export interface BackdropViewport {
 
 /** Mural font size in layout units, so names scale with the graph like map labels. */
 export const BACKDROP_WORLD_FONT_SIZE = 64
-/** Smallest mural font size in CSS pixels, keeping names readable when zoomed out. */
-export const BACKDROP_MIN_FONT_PX = 12
-/** Largest mural font size in CSS pixels, so deep zooms stay tasteful. */
-export const BACKDROP_MAX_FONT_PX = 200
 /** Mural ink opacity applied on top of the theme color. */
 export const BACKDROP_INK_OPACITY = 0.55
 /** Fallback mural ink when no theme color can be resolved. */
@@ -90,19 +86,6 @@ export function layoutToClientPosition(
     x: (x - viewport.panX) * cssZoom + viewport.width / 2,
     y: (y - viewport.panY) * cssZoom + viewport.height / 2,
   }
-}
-
-/**
- * Mural font size for the current viewport: world units scaled by the CSS zoom and
- * clamped so names stay readable when zoomed out and restrained when zoomed in.
- */
-export function backdropFontSizePx(viewport: BackdropViewport): number {
-  const cssZoom = viewport.zoom / viewport.devicePixelRatio
-
-  return Math.min(
-    BACKDROP_MAX_FONT_PX,
-    Math.max(BACKDROP_MIN_FONT_PX, BACKDROP_WORLD_FONT_SIZE * cssZoom),
-  )
 }
 
 /** Estimated label width in CSS pixels, used for collision boxes when measuring is unavailable. */

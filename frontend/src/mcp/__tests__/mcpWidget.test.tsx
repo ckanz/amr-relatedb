@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { App, UseAppOptions } from '@modelcontextprotocol/ext-apps/react'
@@ -34,11 +34,10 @@ const hostMocks = vi.hoisted(() => ({
   /** Live viewport snapshot the mocked canvas reports to the mural (NVL pan/zoom). */
   viewport: { zoom: 1, panX: 0, panY: 0 },
   /** Latest mural handle, used to simulate NVL repaint events. */
-  backdropHandle: null as { repaint: () => void } | null,
+  backdropHandle: null as { repaint: () => void; settle: () => void } | null,
   // Stable readers, like the real canvas's memoized callbacks: re-renders alone
   // (e.g. a theme class change) must not be what repaints the backdrop.
   getViewport: () => ({ ...hostMocks.viewport }),
-  getNodes: () => new Map(),
   relationships: [] as never[],
 }))
 
@@ -67,17 +66,27 @@ vi.mock('../../components/GraphCanvas', () => ({
         ),
       [nodes, forceDirected],
     )
+    // NVL positions once the layout settles: the pinned pathogens sit on their anchors.
+    const getNodes = useCallback(
+      () => new Map(landmarks.map((landmark) => [landmark.id, { x: landmark.x, y: landmark.y, radius: 38 }])),
+      [landmarks],
+    )
+    const placementKey = useMemo(
+      () => `${props.layout}|${[...nodes.keys()].sort().join(',')}`,
+      [props.layout, nodes],
+    )
     return (
       <div data-testid="graph-canvas">
         <div className="graph-nvl-container">
           <GraphBackdrop
-            ref={(handle: { repaint: () => void } | null) => {
+            ref={(handle: { repaint: () => void; settle: () => void } | null) => {
               hostMocks.backdropHandle = handle
             }}
             landmarks={landmarks}
             getViewport={hostMocks.getViewport}
-            getNodes={hostMocks.getNodes}
+            getNodes={getNodes}
             relationships={hostMocks.relationships}
+            placementKey={placementKey}
           />
         </div>
         <span data-testid="node-count">{props.graphState.nodes.size}</span>
@@ -242,9 +251,9 @@ const fakeMuralContext = () => ({
   clearRect: vi.fn(),
   setTransform: vi.fn(),
   beginPath: vi.fn(),
-  arc: vi.fn(),
   moveTo: vi.fn(),
-  fill: vi.fn(),
+  lineTo: vi.fn(),
+  stroke: vi.fn(),
   strokeText: vi.fn(),
   fillText: vi.fn(),
   font: '',
@@ -602,7 +611,7 @@ describe('MCP widget', () => {
     ]
 
     render(<McpWidget />)
-    // The backdrop is always mounted (dot grid included), even before a graph arrives.
+    // The backdrop is always mounted (grid included), even before a graph arrives.
     expect(document.querySelector('canvas.graph-backdrop')).not.toBeNull()
 
     emitToolResult(muralToolResult(names))
@@ -616,12 +625,13 @@ describe('MCP widget', () => {
     // The host sizes the iframe; the backdrop must follow the container box (720x560),
     // not the jsdom window (1024x768).
     giveMuralSize(canvas, 720, 560)
-    hostMocks.backdropHandle?.repaint()
+    // NVL reports the settled layout: the names are placed on the map.
+    hostMocks.backdropHandle?.settle()
 
     expect(canvas.width).toBe(720)
     expect(canvas.height).toBe(560)
     expect(muralContext.clearRect).toHaveBeenCalledWith(0, 0, 720, 560)
-    expect(muralContext.arc).toHaveBeenCalled()
+    expect(muralContext.stroke).toHaveBeenCalled()
     // Landmarks keep the pin map's deterministic name order.
     expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual([
       'Citrobacter freundii',
@@ -647,7 +657,7 @@ describe('MCP widget', () => {
 
     const canvas = muralCanvas()
     giveMuralSize(canvas, 640, 480)
-    hostMocks.backdropHandle?.repaint()
+    hostMocks.backdropHandle?.settle()
     expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(names)
   })
 
@@ -659,7 +669,7 @@ describe('MCP widget', () => {
 
     const canvas = muralCanvas()
     giveMuralSize(canvas, 640, 480)
-    hostMocks.backdropHandle?.repaint()
+    hostMocks.backdropHandle?.settle()
     expect(muralContext.fillText).toHaveBeenCalledTimes(names.length)
     muralContext.fillText.mockClear()
     muralContext.clearRect.mockClear()
@@ -715,11 +725,11 @@ describe('MCP widget backdrop parity', () => {
     })
   }
 
-  /** Records the fill style active at each `fill()` call (the dot grid's only fill). */
-  function recordGridFillStyles(): string[] {
+  /** Records the stroke style active at each `stroke()` call (the grid's only stroke). */
+  function recordGridStrokeStyles(): string[] {
     const styles: string[] = []
-    muralContext.fill.mockImplementation(() => {
-      styles.push(muralContext.fillStyle)
+    muralContext.stroke.mockImplementation(() => {
+      styles.push(muralContext.strokeStyle)
     })
     return styles
   }
@@ -744,8 +754,8 @@ describe('MCP widget backdrop parity', () => {
 
     expect(canvas.width).toBe(720)
     expect(canvas.height).toBe(560)
-    // Grid dots are painted; no pathogen is pinned, so no names.
-    expect(muralContext.arc).toHaveBeenCalled()
+    // Grid lines are painted; no pathogen is pinned, so no names.
+    expect(muralContext.stroke).toHaveBeenCalled()
     expect(muralContext.fillText).not.toHaveBeenCalled()
   })
 
@@ -755,8 +765,9 @@ describe('MCP widget backdrop parity', () => {
     emitToolResult(muralToolResult(names))
 
     resizeBackdrop(muralCanvas(), 720, 560)
+    act(() => hostMocks.backdropHandle?.settle())
 
-    expect(muralContext.arc).toHaveBeenCalled()
+    expect(muralContext.stroke).toHaveBeenCalled()
     expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(names)
   })
 
@@ -767,6 +778,7 @@ describe('MCP widget backdrop parity', () => {
 
     const canvas = muralCanvas()
     resizeBackdrop(canvas, 720, 560)
+    act(() => hostMocks.backdropHandle?.settle())
     expect(canvas.width).toBe(720)
     muralContext.clearRect.mockClear()
     muralContext.fillText.mockClear()
@@ -789,22 +801,22 @@ describe('MCP widget backdrop parity', () => {
     `
     document.head.appendChild(themeStyles)
     applyHostTheme('light')
-    const gridFillStyles = recordGridFillStyles()
+    const gridStrokeStyles = recordGridStrokeStyles()
 
     render(<McpWidget />)
     emitToolResult(initialToolResult())
     const canvas = muralCanvas()
     resizeBackdrop(canvas, 720, 560)
-    expect(gridFillStyles.at(-1)).toBe('rgb(1, 2, 3)')
+    expect(gridStrokeStyles.at(-1)).toBe('rgb(1, 2, 3)')
     muralContext.clearRect.mockClear()
-    gridFillStyles.length = 0
+    gridStrokeStyles.length = 0
 
     // No resize, pan, or graph change: only the host theme flips.
     applyHostTheme('dark')
     await waitFor(() => expect(widgetTheme()).toBe('dark'))
 
     await waitFor(() => expect(muralContext.clearRect).toHaveBeenCalledWith(0, 0, 720, 560))
-    await waitFor(() => expect(gridFillStyles.at(-1)).toBe('rgb(4, 5, 6)'))
+    await waitFor(() => expect(gridStrokeStyles.at(-1)).toBe('rgb(4, 5, 6)'))
   })
 })
 

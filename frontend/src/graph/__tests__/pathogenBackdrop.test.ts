@@ -4,10 +4,6 @@ import { computePathogenPinMap } from '../pathogenAnchors'
 import {
   BACKDROP_FADE_END_ZOOM,
   BACKDROP_GLYPH_WIDTH_RATIO,
-  BACKDROP_MAX_FONT_PX,
-  BACKDROP_MIN_FONT_PX,
-  BACKDROP_WORLD_FONT_SIZE,
-  backdropFontSizePx,
   backdropInkAlpha,
   collectBackdropLandmarks,
   estimateLabelWidth,
@@ -90,17 +86,6 @@ describe('layoutToClientPosition', () => {
     expect(
       layoutToClientPosition(100, 0, viewport({ zoom: 2, devicePixelRatio: 2, width: 100 })),
     ).toEqual({ x: 100 + 50, y: 300 })
-  })
-})
-
-describe('backdropFontSizePx', () => {
-  it('scales the world font size by the CSS zoom', () => {
-    expect(backdropFontSizePx(viewport({ zoom: 0.5 }))).toBe(BACKDROP_WORLD_FONT_SIZE * 0.5)
-  })
-
-  it('clamps the font size to readable and restrained bounds', () => {
-    expect(backdropFontSizePx(viewport({ zoom: 0.01 }))).toBe(BACKDROP_MIN_FONT_PX)
-    expect(backdropFontSizePx(viewport({ zoom: 20 }))).toBe(BACKDROP_MAX_FONT_PX)
   })
 })
 

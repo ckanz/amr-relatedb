@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   assignClusters,
-  BACKDROP_LABEL_PADDING_PX,
+  BACKDROP_LABEL_PADDING,
   clusterExtent,
   extentAt,
   placeNames,
@@ -10,23 +10,7 @@ import {
   type ClusterNodePosition,
   type PlacedName,
 } from '../namePlacement'
-import {
-  BACKDROP_LABEL_HEIGHT_RATIO,
-  BACKDROP_MIN_FONT_PX,
-  estimateLabelWidth,
-  type BackdropLandmark,
-  type BackdropViewport,
-} from '../../pathogenBackdrop'
-
-const viewport = (overrides: Partial<BackdropViewport> = {}): BackdropViewport => ({
-  zoom: 1,
-  panX: 0,
-  panY: 0,
-  width: 800,
-  height: 600,
-  devicePixelRatio: 1,
-  ...overrides,
-})
+import { BACKDROP_LABEL_HEIGHT_RATIO, type BackdropLandmark } from '../../pathogenBackdrop'
 
 function overlaps(
   a: { left: number; right: number; top: number; bottom: number },
@@ -34,13 +18,6 @@ function overlaps(
 ): boolean {
   return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
 }
-
-const singleLandmark = (x = 0, y = 0): BackdropLandmark => ({
-  id: 'p1',
-  name: 'Klebsiella pneumoniae',
-  x,
-  y,
-})
 
 const longNames = [
   'Citrobacter freundii',
@@ -57,13 +34,13 @@ const longNames = [
 // Pure cluster-aware placement (graph based)
 // ---------------------------------------------------------------------------
 
-/** Stable injected measurer: 8 CSS pixels per character, no canvas needed. */
+/** Stable injected measurer: 8 world units per character, no canvas needed. */
 const measureByLength = (name: string): number => name.length * 8
 
 /** Reconstructs the painter-side label box (with padding) for a placed name. */
 function placedNameBox(label: PlacedName, width: number) {
-  const halfWidth = width / 2 + BACKDROP_LABEL_PADDING_PX / 2
-  const halfHeight = (label.fontSize * BACKDROP_LABEL_HEIGHT_RATIO) / 2 + BACKDROP_LABEL_PADDING_PX / 2
+  const halfWidth = width / 2 + BACKDROP_LABEL_PADDING / 2
+  const halfHeight = (label.fontSize * BACKDROP_LABEL_HEIGHT_RATIO) / 2 + BACKDROP_LABEL_PADDING / 2
 
   return {
     left: label.x - halfWidth,
@@ -129,7 +106,7 @@ function ringScenario(pathogenCount: number, ringRadius = 1000): RingScenario {
 }
 
 /** Runs the full pure pipeline for a scenario: assign clusters, build extents, place. */
-function placeScenario(scenario: RingScenario, size = { width: 3200, height: 2600 }): PlacedName[] {
+function placeScenario(scenario: RingScenario): PlacedName[] {
   const assignment = assignClusters(scenario.landmarks, scenario.positions, scenario.relationships)
   const memberLists = new Map<string, ClusterNodePosition[]>(
     scenario.landmarks.map((landmark) => [landmark.id, []]),
@@ -146,7 +123,7 @@ function placeScenario(scenario: RingScenario, size = { width: 3200, height: 260
     extents.set(landmark.id, clusterExtent(landmark, memberLists.get(landmark.id) ?? []))
   }
 
-  return placeNames(scenario.landmarks, extents, viewport(size), measureByLength)
+  return placeNames(scenario.landmarks, extents, measureByLength)
 }
 
 describe('assignClusters', () => {
@@ -248,17 +225,12 @@ describe('placeNames', () => {
       .filter(([id]) => id !== 'p1')
       .map(([, position]) => position)
     const extents = new Map([['p1', clusterExtent(landmark, members)]])
-    const [placed] = placeNames(
-      [landmark],
-      extents,
-      viewport({ width: 1600, height: 1200 }),
-      measureByLength,
-    )
+    const [placed] = placeNames([landmark], extents, measureByLength)
 
-    // The viewport centre projects world (0, 0) to (800, 600): the label must sit in
-    // the gap (right of the pathogen). The nearest genes flank the gap at ±75°.
-    expect(placed.x).toBeGreaterThan(800 + 38)
-    const direction = Math.atan2(placed.y - 600, placed.x - 800)
+    // The label must sit in the gap (right of the pathogen). The nearest genes flank
+    // the gap at ±75°.
+    expect(placed.x).toBeGreaterThan(38)
+    const direction = Math.atan2(placed.y, placed.x)
     expect(Math.abs(direction)).toBeLessThan((75 * Math.PI) / 180)
   })
 
@@ -270,8 +242,6 @@ describe('placeNames', () => {
       const placed = placeScenario(scenario)
 
       expect(placed).toHaveLength(pathogenCount)
-      const centreX = 3200 / 2
-      const centreY = 2600 / 2
       const boxes = placed.map((label) => {
         const landmark = scenario.landmarks.find((entry) => entry.id === label.id)
         return placedNameBox(label, measureByLength(landmark === undefined ? label.id : landmark.name))
@@ -281,11 +251,9 @@ describe('placeNames', () => {
           expect(overlaps(boxes[i], boxes[j])).toBe(false)
         }
         for (const [nodeId, position] of scenario.positions) {
-          const nodeScreenX = position.x + centreX
-          const nodeScreenY = position.y + centreY
           const radius = position.radius ?? 38
           expect(
-            circleOverlapsBox(nodeScreenX, nodeScreenY, radius, boxes[i]),
+            circleOverlapsBox(position.x, position.y, radius, boxes[i]),
             `label ${placed[i].id} overlaps node ${nodeId}`,
           ).toBe(false)
         }
@@ -293,63 +261,12 @@ describe('placeNames', () => {
     },
   )
 
-  it('prefers an on-screen direction when the preferred one would leave the viewport', () => {
-    // A lone pathogen near the bottom edge: the radial default (below) would push the
-    // name off the canvas, so the placement must pick a direction that fits.
-    const landmark = singleLandmark(0, 250)
-    const extents = new Map([['p1', clusterExtent(landmark, [])]])
+  it('uses the given world font size for every name', () => {
+    const scenario = ringScenario(3)
 
-    const [placed] = placeNames([landmark], extents, viewport(), measureByLength)
+    const placed = placeNames(scenario.landmarks, new Map(), measureByLength, 40)
 
-    const box = placedNameBox(placed, measureByLength(landmark.name))
-    expect(box.bottom).toBeLessThanOrEqual(600)
-    expect(box.top).toBeGreaterThanOrEqual(0)
-    expect(box.left).toBeGreaterThanOrEqual(0)
-    expect(box.right).toBeLessThanOrEqual(800)
-  })
-
-  it('keeps names clear of floating UI panels passed as obstacles', () => {
-    // A panel covers the radial default spot below the pathogen, so the name must be
-    // placed somewhere that does not slide underneath it.
-    const landmark = singleLandmark()
-    const extents = new Map([['p1', clusterExtent(landmark, [])]])
-    const panel = { left: 300, right: 500, top: 340, bottom: 440 }
-
-    const [placed] = placeNames([landmark], extents, viewport(), measureByLength, [panel])
-
-    const box = placedNameBox(placed, measureByLength(landmark.name))
-    expect(overlaps(box, panel)).toBe(false)
-  })
-
-  it('shrinks the shared font so the widest name fits the viewport width', () => {
-    // A deep zoom on a narrow canvas: the zoom-scaled font would clip the name, so
-    // the placement must shrink it until the whole name fits.
-    const landmark = singleLandmark()
-    const extents = new Map([['p1', clusterExtent(landmark, [])]])
-    const narrow = viewport({ zoom: 4, width: 320, height: 600 })
-
-    const [placed] = placeNames([landmark], extents, narrow, estimateLabelWidth)
-
-    const width = estimateLabelWidth(landmark.name, placed.fontSize)
-    expect(width).toBeLessThanOrEqual(320)
-    expect(placed.fontSize).toBeLessThan(64 * 4)
-    expect(placed.fontSize).toBeGreaterThanOrEqual(BACKDROP_MIN_FONT_PX)
-  })
-
-  it('does not shrink visible names when another pathogen is panned off screen', () => {
-    const visible: BackdropLandmark = { id: 'p1', name: 'Escherichia coli', x: 0, y: 0 }
-    const offScreen: BackdropLandmark = { id: 'p2', name: 'Klebsiella pneumoniae', x: 5000, y: 0 }
-    const extents = new Map([
-      ['p1', clusterExtent(visible, [])],
-      ['p2', clusterExtent(offScreen, [])],
-    ])
-    const view = viewport({ width: 1200, height: 900 })
-
-    const [alone] = placeNames([visible], new Map([['p1', extents.get('p1')!]]), view, measureByLength)
-    const both = placeNames([visible, offScreen], extents, view, measureByLength)
-
-    expect(both[0].fontSize).toBe(alone.fontSize)
-    expect(both[0].fontSize).toBeGreaterThan(BACKDROP_MIN_FONT_PX)
+    expect(placed.map((name) => name.fontSize)).toEqual([40, 40, 40])
   })
 
   it('keeps each label centre closer to its own landmark than to any other', () => {
@@ -358,12 +275,7 @@ describe('placeNames', () => {
     const placed = placeScenario(scenario)
 
     expect(placed).toHaveLength(6)
-    const centreX = 3200 / 2
-    const centreY = 2600 / 2
-    const landmarkPixels = scenario.landmarks.map((landmark) => ({
-      x: landmark.x + centreX,
-      y: landmark.y + centreY,
-    }))
+    const landmarkPixels = scenario.landmarks.map((landmark) => ({ x: landmark.x, y: landmark.y }))
     for (let index = 0; index < placed.length; index += 1) {
       const own = Math.hypot(
         placed[index].x - landmarkPixels[index].x,
@@ -412,7 +324,7 @@ describe('placeNames', () => {
     }
 
     const run = (): void => {
-      placeScenario(scenario, { width: 4000, height: 3200 })
+      placeScenario(scenario)
     }
 
     // Warm up so JIT compilation does not pollute the timing, then take the best of

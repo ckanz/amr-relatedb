@@ -1,39 +1,43 @@
-import type { BackdropLandmark, BackdropViewport } from '../pathogenBackdrop'
-import type { BackdropLabelSmoother } from './labelSmoothing'
-import type { BackdropRelationship } from './namePlacement'
-import { dotGridLayer } from './dotGrid'
+import type { BackdropViewport } from '../pathogenBackdrop'
+import { gridLayer } from './grid'
 import { pathogenNamesLayer } from './pathogenNames'
 
 /**
- * A node observed by backdrop layers: its live NVL layout position and world radius
- * (`NVL.getNodePositions()` reports both). Radius falls back to
- * `BACKDROP_DEFAULT_NODE_WORLD_RADIUS` when the graph instance is not ready yet.
+ * A node as seen when placing names: its settled NVL layout position and world radius
+ * (`NVL.getNodePositions()` reports both).
  */
 export interface BackdropNodeSnapshot {
-  /** Live layout-space x coordinate. */
+  /** Layout-space x coordinate. */
   x: number
-  /** Live layout-space y coordinate. */
+  /** Layout-space y coordinate. */
   y: number
   /** NVL node radius in world (layout) units. */
   radius: number
 }
 
 /**
- * Reads the live NVL node positions and sizes for backdrop layers. Returns an empty map
- * while NVL is not initialized yet, in which case layers degrade gracefully (the dot
- * grid still paints, names fall back to pinned landmark positions).
+ * Reads the NVL node positions and sizes when a layout settles. Returns an empty map
+ * while NVL is not initialized, in which case names are not placed yet.
  */
 export type BackdropNodeReader = () => ReadonlyMap<string, BackdropNodeSnapshot>
 
 /**
- * A screen-space rectangle in backdrop CSS pixels that labels must not cover: the
- * floating UI panels (graph key, minimap, toolbar) painted above the canvas.
+ * A pathogen name placed on the map in world (layout) coordinates. Placement happens
+ * once per settled layout, so painting only projects it with the current viewport.
  */
-export interface BackdropObstacle {
-  left: number
-  right: number
-  top: number
-  bottom: number
+export interface BackdropName {
+  /** Landmark (pathogen) id. */
+  id: string
+  /** Painted text. */
+  text: string
+  /** Label centre in world units. */
+  x: number
+  /** Label centre in world units. */
+  y: number
+  /** Font size in world units; the painted size is `fontSize × zoom`. */
+  fontSize: number
+  /** Legibility alpha (0-1) fixed at placement: lower when nodes cover the name. */
+  alpha: number
 }
 
 /** Everything an ordered backdrop layer needs to paint one frame. */
@@ -44,54 +48,40 @@ export interface BackdropPaintContext {
   viewport: BackdropViewport
   /** Theme-aware mural ink color. */
   ink: string
-  /**
-   * Theme-aware dot grid ink, resolved from `--theme-color-neutral-border-weak` (the
-   * token the old CSS dot pattern used) so the painted grid matches the theme borders.
-   */
+  /** Theme-aware grid ink, resolved from `--theme-color-neutral-border-weak`. */
   gridInk: string
   /** Theme-aware canvas background color, used for label halos. */
   background: string
-  /** Pinned pathogen landmarks whose names the names layer paints. */
-  landmarks: ReadonlyArray<BackdropLandmark>
-  /** Live positions and radii of every visible NVL node. */
-  nodes: ReadonlyMap<string, BackdropNodeSnapshot>
-  /** Visible relationships between the visible nodes (cluster membership input). */
-  relationships: ReadonlyArray<BackdropRelationship>
-  /**
-   * Cluster assignment (member node id → landmark pathogen id), cached by the scene
-   * reader and recomputed only when the visible graph or pin map changes.
-   */
-  clusters: ReadonlyMap<string, string>
-  /** Per-frame label smoothing shared by painters (dead zone, easing, snapping). */
-  smoother: BackdropLabelSmoother
-  /** Floating UI panels (graph key, minimap, toolbar) labels must not slide under. */
-  obstacles: ReadonlyArray<BackdropObstacle>
+  /** Placed pathogen names to paint (already filtered to the visible landmarks). */
+  names: ReadonlyArray<BackdropName>
+  /** Fade-in multiplier (0-1) for names that were just placed. */
+  namesOpacity: number
 }
 
 /**
- * One decorative layer of the graph backdrop (dot grid, pathogen names, and future
+ * One decorative layer of the graph backdrop (grid, pathogen names, and future
  * regions or artwork). Layers paint in registration order onto the shared canvas and
  * must reset any context state (alpha, fill style) they change.
  */
 export interface BackdropLayer {
-  /** Stable layer identifier, e.g. `'dot-grid'`. */
+  /** Stable layer identifier, e.g. `'grid'`. */
   id: string
   /** Paints the layer for one frame. The canvas is already cleared. */
   paint(context: BackdropPaintContext): void
 }
 
 /**
- * The ordered backdrop layer pipeline: the world-space dot grid first, then pathogen
+ * The ordered backdrop layer pipeline: the world-space grid first, then pathogen
  * names on top. Adding a future layer means appending it here — `GraphCanvas.tsx`
  * repaint wiring never changes.
  */
 export function createBackdropLayers(): BackdropLayer[] {
-  return [dotGridLayer, pathogenNamesLayer]
+  return [gridLayer, pathogenNamesLayer]
 }
 
 /**
  * Paints the ordered layers onto an already-cleared backdrop context. Layers run in
- * registration order, so later layers (names) draw over earlier ones (dots).
+ * registration order, so later layers (names) draw over earlier ones (grid).
  *
  * A layer that throws is fatal: the exception propagates to the caller and later
  * layers are not painted for that frame. Layers are trusted in-repo code, so a
@@ -115,11 +105,11 @@ export const BACKDROP_DEFAULT_NODE_WORLD_RADIUS = 38
 /** Fallback canvas background for label halos when the theme color cannot be resolved. */
 export const BACKDROP_DEFAULT_BACKGROUND = '#ffffff'
 
-/** Fallback dot grid ink when the theme token cannot be resolved (e.g. in jsdom). */
+/** Fallback grid ink when the theme token cannot be resolved (e.g. in jsdom). */
 export const BACKDROP_DEFAULT_GRID_INK = '#e2e3e5'
 
 /**
- * Resolves the dot grid ink from the `--theme-color-neutral-border-weak` theme token
+ * Resolves the grid ink from the `--theme-color-neutral-border-weak` theme token
  * (the same token the retired CSS dot pattern used). Custom properties inherit, so
  * reading the computed style of the backdrop canvas picks up the token wherever the
  * theme class is applied. Falls back to {@link BACKDROP_DEFAULT_GRID_INK} when no
