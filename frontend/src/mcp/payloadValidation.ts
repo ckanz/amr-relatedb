@@ -131,8 +131,7 @@ export function parseProtectedNodeIds(value: unknown): string[] | undefined {
     return undefined
   }
 
-  const ids = value.filter((id): id is string => typeof id === 'string')
-  return ids.length > 0 ? ids : []
+  return value.filter((id): id is string => typeof id === 'string')
 }
 
 /**

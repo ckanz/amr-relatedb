@@ -113,12 +113,14 @@ describe('parseProtectedNodeIds', () => {
     expect(parseProtectedNodeIds([])).toEqual([])
   })
 
-  it.each([['p1', 1], ['p1', null], [{}], ['p1'], [null], [undefined]])(
-    'drops %j',
-    (value) => {
-      expect(parseProtectedNodeIds(value)).toBeUndefined()
-    },
-  )
+  it('keeps only the string entries of a mixed array', () => {
+    expect(parseProtectedNodeIds(['p1', 1, null, {}, 'g1'])).toEqual(['p1', 'g1'])
+    expect(parseProtectedNodeIds([1, null])).toEqual([])
+  })
+
+  it.each([['p1'], [{}], [null], [undefined], [42]])('drops the non-array hint %j', (value) => {
+    expect(parseProtectedNodeIds(value)).toBeUndefined()
+  })
 })
 
 describe('parseToolResult', () => {
