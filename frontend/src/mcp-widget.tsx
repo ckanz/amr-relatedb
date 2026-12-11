@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { App } from '@modelcontextprotocol/ext-apps'
-import { useApp, useDocumentTheme, useHostStyles } from '@modelcontextprotocol/ext-apps/react'
+import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react'
 import '@neo4j-ndl/base/lib/neo4j-ds-styles.css'
 import './index.css'
 import './styles/index.css'
 import './mcp-widget.css'
-import GraphWorkspace from './components/GraphWorkspace'
-import { useGraphState } from './hooks/useGraphState'
-import { useNodeExpansion, type NodeExpansionApi } from './hooks/useNodeExpansion'
+import { ExplorerCanvas } from './components/ExplorerCanvas'
+import { useExplorerState, type ExplorerDataSource } from './hooks/useExplorerState'
+import { useHostTheme } from './hooks/useHostTheme'
+import { useSystemTheme } from './hooks/useSystemTheme'
 import { version as frontendVersion } from '../package.json'
 import {
   isNodeDetails,
@@ -17,95 +18,28 @@ import {
   toolErrorMessage,
   type WidgetStructuredContent,
 } from './mcp/payloadValidation'
-import {
-  DEFAULT_GRAPH_DISPLAY_OPTIONS,
-  DEFAULT_QUERY_FILTERS,
-  type GraphDisplayOptions,
-  type LayoutMode,
-  type NodeLabel,
-  type QueryFilters,
-} from './types/amr'
-import type { GraphQueryResult } from './types/graphQuery'
+import { expansionRequestArguments } from './mcp/expansionRequest'
+import { resolveTheme } from './theme'
 import type { InspectorLoaders } from './types/inspector'
-
-const DEFAULT_WIDGET_LAYOUT: LayoutMode = 'forceDirected'
 
 /** Minimum widget height announced to the host; VS Code caps inline iframes around 520-600px. */
 const MIN_WIDGET_HEIGHT_PX = 560
 
 /**
- * MCP host-facing graph explorer. It renders only validated tool payloads, forwards
- * expansion requests to the host, and reads inspector data from the latest snapshots.
+ * MCP host-facing graph explorer. It mounts the same shared explorer shell as
+ * the app's Canvas tab (`useExplorerState` + `ExplorerCanvas`); only the data
+ * source (host `expand_node` calls and tool-result snapshots instead of the
+ * in-browser database) and the theme source (host → system → dark) differ.
+ * Server hints act like the app's query-type defaults: layouts apply through
+ * the shared rule unless the user picked one, display options persist across
+ * results, and protected nodes come from the server's `protectedNodeIds` hint.
  */
 export function McpWidget() {
-  const graphState = useGraphState()
-  const { replace, selectedNodeId, setSelectedNodeId } = graphState
   const appRef = useRef<App | null>(null)
-  const expansionRef = useRef<NodeExpansionApi | null>(null)
   const [structuredContent, setStructuredContent] = useState<WidgetStructuredContent | null>(null)
-  const [layout, setLayout] = useState<LayoutMode>(DEFAULT_WIDGET_LAYOUT)
-  const [displayOptions, setDisplayOptions] = useState<GraphDisplayOptions>(() => ({
-    ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
-  }))
 
-  const handleToolResult = useCallback(
-    (result: unknown) => {
-      const nextContent = parseToolResult(result)
-      if (nextContent === null) {
-        return
-      }
-
-      expansionRef.current?.invalidate()
-      setStructuredContent(nextContent)
-      // Hints apply to new tool results only; expand_node keeps the user's layout and layers.
-      setLayout(nextContent.layout ?? DEFAULT_WIDGET_LAYOUT)
-      setDisplayOptions({ ...DEFAULT_GRAPH_DISPLAY_OPTIONS, ...nextContent.displayOptions })
-      replace(nextContent.graph)
-      setSelectedNodeId(null)
-    },
-    [replace, setSelectedNodeId],
-  )
-
-  const onAppCreated = useCallback(
-    (app: App) => {
-      appRef.current = app
-      // Register before useApp connects: initial tool results can arrive with the handshake.
-      app.ontoolresult = handleToolResult
-    },
-    [handleToolResult],
-  )
-
-  const { app } = useApp({
-    appInfo: { name: 'amr-graph-explorer', version: frontendVersion },
-    capabilities: {},
-    onAppCreated,
-  })
-  useHostStyles(app)
-  const theme = useDocumentTheme()
-
-  // Announce the minimum height on connect: hosts like VS Code size the inline iframe
-  // from our size notifications, and autoResize would otherwise measure the small
-  // initial iframe height and never grow it.
-  useEffect(() => {
-    void app?.sendSizeChanged({ height: MIN_WIDGET_HEIGHT_PX }).catch(() => undefined)
-  }, [app])
-
-  const filters = useMemo<QueryFilters>(
-    () => ({
-      ...DEFAULT_QUERY_FILTERS,
-      ...structuredContent?.filters,
-      maxNodes: 100,
-    }),
-    [structuredContent],
-  )
-
-  const fetchNeighborhood = useCallback(
-    async (
-      nodeId: string,
-      _label: NodeLabel,
-      expansionFilters: QueryFilters,
-      limit: number,
-    ): Promise<GraphQueryResult> => {
+  const fetchNeighborhood = useCallback<ExplorerDataSource['fetchNeighborhood']>(
+    async (nodeId, _label, filters, limit) => {
       const currentApp = appRef.current
       if (currentApp === null) {
         throw new Error('The MCP host is not connected.')
@@ -113,13 +47,10 @@ export function McpWidget() {
 
       const result = await currentApp.callServerTool({
         name: 'expand_node',
-        arguments: {
-          nodeId,
-          limit,
-          priorityOnly: expansionFilters.priorityOnly,
-          minPrevalence: expansionFilters.minPrevalence,
-          includeStrictVariants: expansionFilters.includeStrictVariants,
-        },
+        // Uncapped like the app's Max tier: `expansionRequestArguments` omits
+        // the limit for the `UNLIMITED_ROWS` budget, which the server treats
+        // as no row cap.
+        arguments: expansionRequestArguments(nodeId, filters, limit),
       })
       const nextContent = parseToolResult(result)
       if (result.isError === true || nextContent === null) {
@@ -136,11 +67,6 @@ export function McpWidget() {
     },
     [],
   )
-  const recordQueryElapsed = useCallback(() => {}, [])
-  const expansion = useNodeExpansion(graphState, filters, recordQueryElapsed, fetchNeighborhood)
-  useEffect(() => {
-    expansionRef.current = expansion
-  }, [expansion])
 
   const loaders = useMemo<InspectorLoaders>(() => {
     const nodeDetails = structuredContent?.nodeDetails ?? {}
@@ -161,12 +87,69 @@ export function McpWidget() {
     }
   }, [structuredContent])
 
+  const dataSource = useMemo<ExplorerDataSource>(
+    () => ({ fetchNeighborhood, loaders }),
+    [fetchNeighborhood, loaders],
+  )
+  const explorer = useExplorerState({ dataSource })
+  const { applyResult, graphState } = explorer
+  const { nodes, selectedNodeId, setSelectedNodeId } = graphState
+
+  const handleToolResult = useCallback(
+    (result: unknown) => {
+      const nextContent = parseToolResult(result)
+      if (nextContent === null) {
+        return
+      }
+
+      setStructuredContent(nextContent)
+      // Hints flow through the shared shell rules: the suggested layout loses
+      // to a user pick, display options merge over the persisted ones, and
+      // protected nodes come from the server hint (empty when none applies).
+      applyResult({
+        graph: nextContent.graph,
+        suggestedLayout: nextContent.layout,
+        displayOptionsHint: nextContent.displayOptions,
+        protectedNodeIds: nextContent.protectedNodeIds ?? [],
+      })
+      setSelectedNodeId(null)
+    },
+    [applyResult, setSelectedNodeId],
+  )
+
+  const onAppCreated = useCallback(
+    (app: App) => {
+      appRef.current = app
+      // Register before useApp connects: initial tool results can arrive with the handshake.
+      app.ontoolresult = handleToolResult
+    },
+    [handleToolResult],
+  )
+
+  const { app } = useApp({
+    appInfo: { name: 'amr-graph-explorer', version: frontendVersion },
+    capabilities: {},
+    onAppCreated,
+  })
+  useHostStyles(app)
+  // Theme priority: the host's applied theme, then the system scheme, then dark.
+  const hostTheme = useHostTheme()
+  const systemTheme = useSystemTheme()
+  const theme = resolveTheme([hostTheme, systemTheme])
+
+  // Announce the minimum height on connect: hosts like VS Code size the inline iframe
+  // from our size notifications, and autoResize would otherwise measure the small
+  // initial iframe height and never grow it.
+  useEffect(() => {
+    void app?.sendSizeChanged({ height: MIN_WIDGET_HEIGHT_PX }).catch(() => undefined)
+  }, [app])
+
   useEffect(() => {
     if (app === null || selectedNodeId === null) {
       return
     }
 
-    const node = graphState.nodes.get(selectedNodeId)
+    const node = nodes.get(selectedNodeId)
     if (node === undefined) {
       return
     }
@@ -182,22 +165,15 @@ export function McpWidget() {
         ],
       })
       .catch(() => undefined)
-  }, [app, graphState.nodes, selectedNodeId])
+  }, [app, nodes, selectedNodeId])
 
   return (
     <div className={`app-shell mcp-widget ndl-theme-${theme}`}>
-      <GraphWorkspace
-        as="main"
-        filters={filters}
+      <ExplorerCanvas
+        explorer={explorer}
         isReady
-        graphState={graphState}
-        expansion={expansion}
-        loaders={loaders}
-        layout={layout}
-        onLayoutChange={setLayout}
-        displayOptions={displayOptions}
-        onDisplayOptionsChange={setDisplayOptions}
         emptyStateDescription="Select or expand a node after the host loads a graph."
+        as="main"
       />
     </div>
   )

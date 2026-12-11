@@ -1,21 +1,23 @@
 // @vitest-environment jsdom
 
+import { useCallback, useMemo } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { App, UseAppOptions } from '@modelcontextprotocol/ext-apps/react'
 import type { GraphCanvasProps } from '../../components/GraphCanvas'
 import type { InspectorLoaders, NodeDetails, PrevalenceBreakdown } from '../../types/inspector'
-import { DEFAULT_GRAPH_DISPLAY_OPTIONS, type GraphData, type GraphNode } from '../../types/amr'
+import {
+  DEFAULT_GRAPH_DISPLAY_OPTIONS,
+  EXPLORER_QUERY_FILTERS,
+  type GraphData,
+  type GraphNode,
+} from '../../types/amr'
 import { makeDefaultFilters } from '../../test/componentTestUtils'
+import { installMatchMedia, type MatchMediaMock } from '../../test/matchMediaMock'
 import { GraphKey } from '../../components/graph/GraphKey'
 import { GraphBackdrop } from '../../components/graph/GraphBackdrop'
 import { computePathogenPinMap } from '../../graph/pathogenAnchors'
-import {
-  BACKDROP_LABEL_GAP_PX,
-  BACKDROP_NODE_WORLD_RADIUS,
-  backdropFitFontSizePx,
-  collectBackdropLandmarks,
-} from '../../graph/pathogenBackdrop'
+import { collectBackdropLandmarks } from '../../graph/pathogenBackdrop'
 import { McpWidget } from '../../mcp-widget'
 
 const hostMocks = vi.hoisted(() => ({
@@ -32,7 +34,11 @@ const hostMocks = vi.hoisted(() => ({
   /** Live viewport snapshot the mocked canvas reports to the mural (NVL pan/zoom). */
   viewport: { zoom: 1, panX: 0, panY: 0 },
   /** Latest mural handle, used to simulate NVL repaint events. */
-  backdropHandle: null as { repaint: () => void } | null,
+  backdropHandle: null as { repaint: () => void; settle: () => void } | null,
+  // Stable readers, like the real canvas's memoized callbacks: re-renders alone
+  // (e.g. a theme class change) must not be what repaints the backdrop.
+  getViewport: () => ({ ...hostMocks.viewport }),
+  relationships: [] as never[],
 }))
 
 vi.mock('@modelcontextprotocol/ext-apps/react', () => ({
@@ -42,31 +48,46 @@ vi.mock('@modelcontextprotocol/ext-apps/react', () => ({
     return { app: hostMocks.app as unknown as App, isConnected: true, error: null }
   },
   useHostStyles: hostMocks.hostStyles,
-  useDocumentTheme: () => 'dark',
 }))
 
 vi.mock('../../components/GraphCanvas', () => ({
-  default: (props: GraphCanvasProps) => {
+  default: function MockGraphCanvas(props: GraphCanvasProps) {
     hostMocks.canvasProps(props)
     // Mirror the real canvas: pinned pathogens become mural landmarks painted
     // behind the NVL container, using the production anchor and landmark code.
-    const pinMap = computePathogenPinMap(
-      Array.from(props.graphState.nodes.values()),
-      props.layout === 'forceDirected',
+    // Memoized like the real canvas, so a re-render alone never repaints the backdrop.
+    const { nodes } = props.graphState
+    const forceDirected = props.layout === 'forceDirected'
+    const landmarks = useMemo(
+      () =>
+        collectBackdropLandmarks(
+          nodes,
+          computePathogenPinMap(Array.from(nodes.values()), forceDirected),
+        ),
+      [nodes, forceDirected],
     )
-    const landmarks = collectBackdropLandmarks(props.graphState.nodes, pinMap)
+    // NVL positions once the layout settles: the pinned pathogens sit on their anchors.
+    const getNodes = useCallback(
+      () => new Map(landmarks.map((landmark) => [landmark.id, { x: landmark.x, y: landmark.y, radius: 38 }])),
+      [landmarks],
+    )
+    const placementKey = useMemo(
+      () => `${props.layout}|${[...nodes.keys()].sort().join(',')}`,
+      [props.layout, nodes],
+    )
     return (
       <div data-testid="graph-canvas">
         <div className="graph-nvl-container">
-          {landmarks.length > 0 && (
-            <GraphBackdrop
-              ref={(handle: { repaint: () => void } | null) => {
-                hostMocks.backdropHandle = handle
-              }}
-              landmarks={landmarks}
-              getViewport={() => ({ ...hostMocks.viewport })}
-            />
-          )}
+          <GraphBackdrop
+            ref={(handle: { repaint: () => void; settle: () => void } | null) => {
+              hostMocks.backdropHandle = handle
+            }}
+            landmarks={landmarks}
+            getViewport={hostMocks.getViewport}
+            getNodes={getNodes}
+            relationships={hostMocks.relationships}
+            placementKey={placementKey}
+          />
         </div>
         <span data-testid="node-count">{props.graphState.nodes.size}</span>
         <span data-testid="rel-count">{props.graphState.relationships.size}</span>
@@ -96,8 +117,12 @@ vi.mock('../../components/GraphCanvas', () => ({
         <button type="button" onClick={() => props.graphState.setSelectedNodeId('pathogen-1')}>
           Select pathogen
         </button>
-        <button type="button" onDoubleClick={() => props.expansion.expand('pathogen-1')}>
-          Expand pathogen
+        {/* Node stand-in: the real canvas wires no double-click handler, so this element
+            deliberately has none either — expanding is only reachable via the button
+            below, which mirrors the Inspector's "Expand neighbors" button. */}
+        <div data-testid="canvas-node">Klebsiella pneumoniae</div>
+        <button type="button" onClick={() => props.expansion.expand('pathogen-1')}>
+          Expand neighbors
         </button>
       </div>
     )
@@ -158,10 +183,10 @@ const expansionGraph: GraphData = {
   ],
 }
 const toolFilters = {
-  priorityOnly: false,
-  minPrevalence: 1,
-  includeStrictVariants: true,
-  maxNodes: 1000,
+  priorityOnly: true,
+  minPrevalence: 0.25,
+  includeStrictVariants: false,
+  maxNodes: 100,
 }
 const defaultFilters = makeDefaultFilters()
 
@@ -201,13 +226,42 @@ function latestInspectorLoaders(): InspectorLoaders {
   return props.loaders
 }
 
+function widgetTheme(): string | null {
+  const shell = document.querySelector<HTMLElement>('.mcp-widget')
+  return shell?.className.match(/ndl-theme-(dark|light)/)?.[1] ?? null
+}
+
+/** Normalizes the canvas's protected-node IDs for assertions. */
+function protectedNodeIds(): string[] {
+  return Array.from(latestCanvasProps().protectedNodeIds ?? [])
+}
+
+/** Simulates the host applying its theme through the ext-apps SDK. */
+function applyHostTheme(theme: 'light' | 'dark' | null): void {
+  act(() => {
+    if (theme === null) {
+      document.documentElement.removeAttribute('data-theme')
+    } else {
+      document.documentElement.setAttribute('data-theme', theme)
+    }
+  })
+}
+
 const fakeMuralContext = () => ({
   clearRect: vi.fn(),
   setTransform: vi.fn(),
+  beginPath: vi.fn(),
+  moveTo: vi.fn(),
+  lineTo: vi.fn(),
+  stroke: vi.fn(),
+  strokeText: vi.fn(),
   fillText: vi.fn(),
   font: '',
   textAlign: '',
   textBaseline: '',
+  lineJoin: '',
+  lineWidth: 0,
+  strokeStyle: '',
   fillStyle: '',
   globalAlpha: 1,
 })
@@ -252,6 +306,7 @@ function muralToolResult(names: readonly string[]) {
         })),
       } satisfies GraphData,
       filters: toolFilters,
+      protectedNodeIds: pathogens.map((pathogen) => pathogen.id),
       nodeDetails: {},
       prevalence: {},
       truncated: false,
@@ -271,6 +326,7 @@ beforeEach(() => {
   hostMocks.hostStyles.mockClear()
   hostMocks.viewport = { zoom: 1, panX: 0, panY: 0 }
   hostMocks.backdropHandle = null
+  document.documentElement.removeAttribute('data-theme')
   muralContext = fakeMuralContext()
   HTMLCanvasElement.prototype.getContext = ((
     contextId: unknown,
@@ -282,11 +338,12 @@ beforeEach(() => {
 
 afterEach(() => {
   HTMLCanvasElement.prototype.getContext = originalGetContext
+  document.documentElement.removeAttribute('data-theme')
   cleanup()
 })
 
 describe('MCP widget', () => {
-  it('registers before connection and hydrates graph, filters, layout and display props', () => {
+  it('registers before connection and hydrates the graph through the shared explorer shell', () => {
     render(<McpWidget />)
 
     expect(hostMocks.options).toMatchObject({
@@ -305,15 +362,12 @@ describe('MCP widget', () => {
 
     expect(screen.getByTestId('node-count').textContent).toBe('2')
     expect(screen.getByTestId('rel-count').textContent).toBe('1')
-    expect(latestCanvasProps().filters).toEqual({
-      priorityOnly: false,
-      minPrevalence: 1,
-      includeStrictVariants: true,
-      maxNodes: 100,
-    })
+    // The widget uses the app's "show everything" filters; server filter
+    // payloads are informational and never override the explorer filters.
+    expect(latestCanvasProps().filters).toBe(EXPLORER_QUERY_FILTERS)
     expect(latestCanvasProps().layout).toBe('forceDirected')
     expect(latestCanvasProps().displayOptions).toEqual(DEFAULT_GRAPH_DISPLAY_OPTIONS)
-    expect(document.querySelector('.mcp-widget')?.classList.contains('ndl-theme-dark')).toBe(true)
+    expect(protectedNodeIds()).toEqual([])
   })
 
   it('announces the minimum height to the host on connect', () => {
@@ -322,7 +376,7 @@ describe('MCP widget', () => {
     expect(hostMocks.app.sendSizeChanged).toHaveBeenCalledWith({ height: 560 })
   })
 
-  it('hydrates layout and displayOptions from valid server hints', () => {
+  it('hydrates layout, display options, and protected nodes from valid server hints', () => {
     render(<McpWidget />)
     const result = initialToolResult()
 
@@ -336,6 +390,7 @@ describe('MCP widget', () => {
           showMechanisms: false,
           plasmidOnly: true,
         },
+        protectedNodeIds: [pathogen.id, gene.id],
       },
     })
 
@@ -344,12 +399,13 @@ describe('MCP widget', () => {
       ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
       plasmidOnly: true,
     })
+    expect(protectedNodeIds()).toEqual([pathogen.id, gene.id])
     expect(
       screen.getByRole('button', { name: /Spreadable only/ }).getAttribute('aria-pressed'),
     ).toBe('true')
   })
 
-  it('merges partial hints over defaults and ignores malformed ones', () => {
+  it('merges partial hints over the current options and ignores malformed ones', () => {
     render(<McpWidget />)
     const result = initialToolResult()
 
@@ -359,6 +415,7 @@ describe('MCP widget', () => {
         ...result.structuredContent,
         layout: 'spiral',
         displayOptions: { showMechanisms: true, plasmidOnly: 'yes' },
+        protectedNodeIds: [pathogen.id, 42],
       },
     })
 
@@ -367,9 +424,12 @@ describe('MCP widget', () => {
       ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
       showMechanisms: true,
     })
+    // Non-string entries are dropped so a bad value cannot smuggle an
+    // arbitrary object into the protected set; the valid ID stays protected.
+    expect(protectedNodeIds()).toEqual([pathogen.id])
   })
 
-  it('lets the user toggle layer pills and layouts after hints, until a new result arrives', () => {
+  it('keeps user layout picks and layer toggles across new results', () => {
     render(<McpWidget />)
     emitToolResult(initialToolResult())
 
@@ -384,13 +444,64 @@ describe('MCP widget', () => {
     expect(latestCanvasProps().displayOptions.showMechanisms).toBe(true)
     expect(latestCanvasProps().layout).toBe('circular')
 
+    // A new result suggests a layout and layers; the user's picks must stick.
     const result = initialToolResult()
     emitToolResult({
       ...result,
-      structuredContent: { ...result.structuredContent, layout: 'hierarchical' },
+      structuredContent: {
+        ...result.structuredContent,
+        layout: 'hierarchical',
+        displayOptions: { plasmidOnly: true },
+      },
     })
-    expect(latestCanvasProps().displayOptions).toEqual(DEFAULT_GRAPH_DISPLAY_OPTIONS)
-    expect(latestCanvasProps().layout).toBe('hierarchical')
+    expect(latestCanvasProps().layout).toBe('circular')
+    expect(latestCanvasProps().displayOptions).toEqual({
+      ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
+      showMechanisms: true,
+      plasmidOnly: true,
+    })
+
+    // Without an explicit hint, options keep persisting untouched.
+    emitToolResult(initialToolResult())
+    expect(latestCanvasProps().displayOptions).toEqual({
+      ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
+      showMechanisms: true,
+      plasmidOnly: true,
+    })
+  })
+
+  it('resets protected nodes on a new result and keeps them across expansions', async () => {
+    hostMocks.app.callServerTool.mockResolvedValue({
+      content: [{ type: 'text', text: 'neighbors' }],
+      structuredContent: {
+        graph: expansionGraph,
+        filters: toolFilters,
+        nodeDetails: {},
+        prevalence: {},
+        truncated: false,
+        elapsedMs: 7,
+      },
+    })
+    render(<McpWidget />)
+
+    const result = initialToolResult()
+    emitToolResult({
+      ...result,
+      structuredContent: {
+        ...result.structuredContent,
+        protectedNodeIds: [pathogen.id],
+      },
+    })
+    expect(protectedNodeIds()).toEqual([pathogen.id])
+
+    // Expansions merge into the current view: protection must survive them.
+    fireEvent.click(screen.getByRole('button', { name: 'Expand neighbors' }))
+    await waitFor(() => expect(screen.getByTestId('node-count').textContent).toBe('3'))
+    expect(protectedNodeIds()).toEqual([pathogen.id])
+
+    // A new tool result replaces the view, so its own hint applies instead.
+    emitToolResult(initialToolResult())
+    expect(protectedNodeIds()).toEqual([])
   })
 
   it('opens the inspector and sends the selected node label, name and id to the model', async () => {
@@ -422,7 +533,7 @@ describe('MCP widget', () => {
     ).resolves.toEqual(pathogenPrevalence)
   })
 
-  it('expands through expand_node with the injected limit and filters, then merges neighbors', async () => {
+  it('expands uncapped through expand_node with the explorer filters, then merges neighbors', async () => {
     hostMocks.app.callServerTool.mockResolvedValue({
       content: [{ type: 'text', text: 'neighbors' }],
       structuredContent: {
@@ -430,7 +541,7 @@ describe('MCP widget', () => {
         filters: toolFilters,
         nodeDetails: {},
         prevalence: {},
-        truncated: true,
+        truncated: false,
         elapsedMs: 7,
       },
     })
@@ -439,25 +550,41 @@ describe('MCP widget', () => {
     fireEvent.click(screen.getByRole('button', { name: /Spreadable only/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Use circular layout' }))
 
-    fireEvent.doubleClick(screen.getByRole('button', { name: 'Expand pathogen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Expand neighbors' }))
 
+    // No limit argument: expansions are uncapped like the app's Max tier, and
+    // the "show everything" explorer filters are forwarded to the server.
     await waitFor(() =>
       expect(hostMocks.app.callServerTool).toHaveBeenCalledWith({
         name: 'expand_node',
         arguments: {
           nodeId: pathogen.id,
-          limit: 50,
           priorityOnly: false,
-          minPrevalence: 1,
+          minPrevalence: 0,
           includeStrictVariants: true,
         },
       }),
     )
     await waitFor(() => expect(screen.getByTestId('node-count').textContent).toBe('3'))
     expect(screen.getByTestId('rel-count').textContent).toBe('2')
+    // Expansions never touch layout, layers, or protection.
     expect(latestCanvasProps().layout).toBe('circular')
     expect(latestCanvasProps().displayOptions.plasmidOnly).toBe(true)
-    expect(latestCanvasProps().expansion.truncationNotice).toContain('first 50 relationships')
+    expect(latestCanvasProps().expansion.truncationNotice).toBeNull()
+  })
+
+  it('does not expand or change the graph when a node is double-clicked', () => {
+    render(<McpWidget />)
+    emitToolResult(initialToolResult())
+
+    // The canvas wires no double-click handler: the gesture must be inert.
+    fireEvent.doubleClick(screen.getByTestId('canvas-node'))
+    fireEvent.doubleClick(screen.getByTestId('graph-canvas'))
+
+    expect(hostMocks.app.callServerTool).not.toHaveBeenCalled()
+    expect(screen.getByTestId('node-count').textContent).toBe('2')
+    expect(screen.getByTestId('rel-count').textContent).toBe('1')
+    expect(screen.getByTestId('selected-node').textContent).toBe('none')
   })
 
   it('ignores results without structuredContent and preserves the empty state', () => {
@@ -467,11 +594,11 @@ describe('MCP widget', () => {
 
     expect(screen.getByTestId('node-count').textContent).toBe('0')
     expect(screen.getByTestId('rel-count').textContent).toBe('0')
-    expect(latestCanvasProps().filters.maxNodes).toBe(100)
+    expect(latestCanvasProps().filters).toBe(EXPLORER_QUERY_FILTERS)
     expect(hostMocks.app.callServerTool).not.toHaveBeenCalled()
   })
 
-  it('renders the pathogen mural for a comparison snapshot with more than six pathogens', () => {
+  it('renders the layered backdrop for a comparison snapshot with more than six pathogens', () => {
     const names = [
       'Citrobacter freundii',
       'Enterococcus faecium',
@@ -484,20 +611,27 @@ describe('MCP widget', () => {
     ]
 
     render(<McpWidget />)
-    expect(document.querySelector('canvas.graph-backdrop')).toBeNull()
+    // The backdrop is always mounted (grid included), even before a graph arrives.
+    expect(document.querySelector('canvas.graph-backdrop')).not.toBeNull()
 
     emitToolResult(muralToolResult(names))
 
+    // Comparison results render force-directed like the app's compare view,
+    // so every pathogen is pinned on the mural ring.
+    expect(latestCanvasProps().layout).toBe('forceDirected')
+
     const canvas = muralCanvas()
     expect(canvas.getAttribute('aria-hidden')).toBe('true')
-    // The host sizes the iframe; the mural must follow the container box (720x560),
+    // The host sizes the iframe; the backdrop must follow the container box (720x560),
     // not the jsdom window (1024x768).
     giveMuralSize(canvas, 720, 560)
-    hostMocks.backdropHandle?.repaint()
+    // NVL reports the settled layout: the names are placed on the map.
+    hostMocks.backdropHandle?.settle()
 
     expect(canvas.width).toBe(720)
     expect(canvas.height).toBe(560)
     expect(muralContext.clearRect).toHaveBeenCalledWith(0, 0, 720, 560)
+    expect(muralContext.stroke).toHaveBeenCalled()
     // Landmarks keep the pin map's deterministic name order.
     expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual([
       'Citrobacter freundii',
@@ -511,7 +645,23 @@ describe('MCP widget', () => {
     ])
   })
 
-  it('repaints the mural with the updated viewport when the graph is panned and zoomed', () => {
+  it('pins pathway results force-directed without a layout hint, like the app', () => {
+    const names = ['Citrobacter freundii', 'Escherichia coli', 'Klebsiella pneumoniae']
+
+    render(<McpWidget />)
+    emitToolResult(muralToolResult(names))
+
+    // The pathway tool sends no layout hint; the shared default keeps the
+    // pathogens pinned on the force-directed ring.
+    expect(latestCanvasProps().layout).toBe('forceDirected')
+
+    const canvas = muralCanvas()
+    giveMuralSize(canvas, 640, 480)
+    hostMocks.backdropHandle?.settle()
+    expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(names)
+  })
+
+  it('repaints the backdrop with the updated viewport when the graph is panned and zoomed', () => {
     const names = ['Citrobacter freundii', 'Escherichia coli', 'Klebsiella pneumoniae']
 
     render(<McpWidget />)
@@ -519,51 +669,191 @@ describe('MCP widget', () => {
 
     const canvas = muralCanvas()
     giveMuralSize(canvas, 640, 480)
-    hostMocks.backdropHandle?.repaint()
-
-    // Three pathogens sit on a 380-unit ring starting at the top. The mural font fits
-    // the angular sector between neighbours, so names shrink below the 64px world font.
-    const ring = names.map((name, index) => {
-      const angle = -Math.PI / 2 + (2 * Math.PI * index) / names.length
-      return {
-        id: `ring-${index}`,
-        name,
-        x: 380 * Math.cos(angle),
-        y: 380 * Math.sin(angle),
-      }
-    })
-    const fontAtZoom = (zoom: number) =>
-      backdropFitFontSizePx(ring, {
-        zoom,
-        panX: 0,
-        panY: 0,
-        width: 640,
-        height: 480,
-        devicePixelRatio: 1,
-      })
-
-    // At zoom 1 the first landmark (0, -380) is centered horizontally and offset
-    // outward by the gap, the node radius, and half the fitted font.
-    const initial = muralContext.fillText.mock.calls.find(
-      ([text]) => text === 'Citrobacter freundii',
-    ) as [string, number, number]
-    expect(initial[1]).toBeCloseTo(320)
-    const offsetAtZoom = (zoom: number) =>
-      BACKDROP_LABEL_GAP_PX + BACKDROP_NODE_WORLD_RADIUS * zoom + fontAtZoom(zoom) / 2
-    expect(initial[2]).toBeCloseTo(-380 + 240 - offsetAtZoom(1))
+    hostMocks.backdropHandle?.settle()
+    expect(muralContext.fillText).toHaveBeenCalledTimes(names.length)
     muralContext.fillText.mockClear()
+    muralContext.clearRect.mockClear()
 
     fireEvent.click(screen.getByRole('button', { name: 'Pan and zoom graph' }))
 
+    // The repaint reads the new viewport: the backdrop is cleared and every name is
+    // painted again, so the widget's map canvas moves exactly with the graph.
+    expect(muralContext.clearRect).toHaveBeenCalledWith(0, 0, 640, 480)
     expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(names)
-    // After the transform (zoom 1.5, pan (100, 60)) the same landmark lands at
-    // x = (0 - 100) * 1.5 + 320 = 170 and y = (-380 - 60) * 1.5 + 240 - offset, the
-    // offset growing with the fitted font at the new zoom. The ring's trigonometry
-    // introduces sub-pixel noise, so compare with tolerance.
-    const citrobacter = muralContext.fillText.mock.calls.find(
-      ([text]) => text === 'Citrobacter freundii',
-    ) as [string, number, number]
-    expect(citrobacter[1]).toBeCloseTo(170)
-    expect(citrobacter[2]).toBeCloseTo((-380 - 60) * 1.5 + 240 - offsetAtZoom(1.5))
+  })
+})
+
+describe('MCP widget backdrop parity', () => {
+  /** Captured `ResizeObserver` instances, so tests can simulate host-driven resizes. */
+  let resizeObservers: Array<{ callback: ResizeObserverCallback; targets: Element[] }> = []
+  const originalResizeObserver = globalThis.ResizeObserver
+  let themeStyles: HTMLStyleElement | null = null
+
+  beforeEach(() => {
+    resizeObservers = []
+    globalThis.ResizeObserver = class {
+      private readonly entry: { callback: ResizeObserverCallback; targets: Element[] }
+      constructor(callback: ResizeObserverCallback) {
+        this.entry = { callback, targets: [] }
+        resizeObservers.push(this.entry)
+      }
+      observe(target: Element) {
+        this.entry.targets.push(target)
+      }
+      unobserve() {}
+      disconnect() {
+        this.entry.targets = []
+      }
+    } as unknown as typeof ResizeObserver
+  })
+
+  afterEach(() => {
+    globalThis.ResizeObserver = originalResizeObserver
+    themeStyles?.remove()
+    themeStyles = null
+  })
+
+  /** Simulates the host resizing the widget iframe, which resizes the backdrop box. */
+  function resizeBackdrop(canvas: HTMLCanvasElement, width: number, height: number): void {
+    giveMuralSize(canvas, width, height)
+    act(() => {
+      for (const observer of resizeObservers) {
+        if (observer.targets.includes(canvas)) {
+          observer.callback([], observer as unknown as ResizeObserver)
+        }
+      }
+    })
+  }
+
+  /** Records the stroke style active at each `stroke()` call (the grid's only stroke). */
+  function recordGridStrokeStyles(): string[] {
+    const styles: string[] = []
+    muralContext.stroke.mockImplementation(() => {
+      styles.push(muralContext.strokeStyle)
+    })
+    return styles
+  }
+
+  it('mounts the backdrop inside the widget canvas with the grid only when nothing is pinned', () => {
+    render(<McpWidget />)
+    // A snapshot without pathogens: nothing can be pinned, so only the grid paints.
+    emitToolResult({
+      ...initialToolResult(),
+      structuredContent: {
+        ...initialToolResult().structuredContent,
+        graph: { nodes: [gene, mechanism], rels: expansionGraph.rels },
+      },
+    })
+
+    const canvas = muralCanvas()
+    // The backdrop lives inside the widget shell and the NVL container, behind the graph.
+    expect(canvas.closest('.mcp-widget')).not.toBeNull()
+    expect(canvas.closest('.graph-nvl-container')).not.toBeNull()
+
+    resizeBackdrop(canvas, 720, 560)
+
+    expect(canvas.width).toBe(720)
+    expect(canvas.height).toBe(560)
+    // Grid lines are painted; no pathogen is pinned, so no names.
+    expect(muralContext.stroke).toHaveBeenCalled()
+    expect(muralContext.fillText).not.toHaveBeenCalled()
+  })
+
+  it('mounts the backdrop with the grid and names when pathogens are pinned', () => {
+    const names = ['Citrobacter freundii', 'Escherichia coli', 'Klebsiella pneumoniae']
+    render(<McpWidget />)
+    emitToolResult(muralToolResult(names))
+
+    resizeBackdrop(muralCanvas(), 720, 560)
+    act(() => hostMocks.backdropHandle?.settle())
+
+    expect(muralContext.stroke).toHaveBeenCalled()
+    expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(names)
+  })
+
+  it('repaints the backdrop at the new size when the host resizes the widget', () => {
+    const names = ['Citrobacter freundii', 'Escherichia coli']
+    render(<McpWidget />)
+    emitToolResult(muralToolResult(names))
+
+    const canvas = muralCanvas()
+    resizeBackdrop(canvas, 720, 560)
+    act(() => hostMocks.backdropHandle?.settle())
+    expect(canvas.width).toBe(720)
+    muralContext.clearRect.mockClear()
+    muralContext.fillText.mockClear()
+
+    // The host grows the inline iframe; the backdrop follows without a graph change.
+    resizeBackdrop(canvas, 960, 640)
+
+    expect(canvas.width).toBe(960)
+    expect(canvas.height).toBe(640)
+    expect(muralContext.clearRect).toHaveBeenCalledWith(0, 0, 960, 640)
+    expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(names)
+  })
+
+  it('repaints the backdrop with the new theme colours when the host switches theme', async () => {
+    // Theme tokens as the design system declares them per theme class.
+    themeStyles = document.createElement('style')
+    themeStyles.textContent = `
+      .ndl-theme-light .graph-backdrop { --theme-color-neutral-border-weak: rgb(1, 2, 3); }
+      .ndl-theme-dark .graph-backdrop { --theme-color-neutral-border-weak: rgb(4, 5, 6); }
+    `
+    document.head.appendChild(themeStyles)
+    applyHostTheme('light')
+    const gridStrokeStyles = recordGridStrokeStyles()
+
+    render(<McpWidget />)
+    emitToolResult(initialToolResult())
+    const canvas = muralCanvas()
+    resizeBackdrop(canvas, 720, 560)
+    expect(gridStrokeStyles.at(-1)).toBe('rgb(1, 2, 3)')
+    muralContext.clearRect.mockClear()
+    gridStrokeStyles.length = 0
+
+    // No resize, pan, or graph change: only the host theme flips.
+    applyHostTheme('dark')
+    await waitFor(() => expect(widgetTheme()).toBe('dark'))
+
+    await waitFor(() => expect(muralContext.clearRect).toHaveBeenCalledWith(0, 0, 720, 560))
+    await waitFor(() => expect(gridStrokeStyles.at(-1)).toBe('rgb(4, 5, 6)'))
+  })
+})
+
+describe('MCP widget theme resolution', () => {
+  let media: MatchMediaMock | null = null
+
+  afterEach(() => {
+    media?.restore()
+    media = null
+  })
+
+  it('follows the host theme over the system theme', async () => {
+    media = installMatchMedia(true)
+    applyHostTheme('light')
+    render(<McpWidget />)
+
+    expect(widgetTheme()).toBe('light')
+
+    // Live host updates win immediately, even against the system scheme.
+    applyHostTheme('dark')
+    await waitFor(() => expect(widgetTheme()).toBe('dark'))
+  })
+
+  it('follows the system theme while the host has none', () => {
+    media = installMatchMedia(true)
+    render(<McpWidget />)
+
+    expect(widgetTheme()).toBe('dark')
+    act(() => media?.setMatches(false))
+    expect(widgetTheme()).toBe('light')
+  })
+
+  it('falls back to dark when neither host nor system theme can be determined', () => {
+    // jsdom without a matchMedia stub: the system scheme is unavailable.
+    expect(typeof window.matchMedia).toBe('undefined')
+    render(<McpWidget />)
+
+    expect(widgetTheme()).toBe('dark')
   })
 })

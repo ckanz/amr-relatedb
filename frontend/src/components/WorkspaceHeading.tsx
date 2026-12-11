@@ -52,7 +52,7 @@ export function WorkspaceHeading({
         <Typography variant="body-small" className="workspace-description">
           {viewMode === 'atlas'
             ? 'Browse and compare resistance hubs across the CARD knowledge graph.'
-            : 'Select a node to inspect it. Double-click to reveal its neighborhood.'}
+            : 'Select a node to inspect it and expand its neighbors.'}
         </Typography>
       </Flex>
       {viewMode === 'canvas' && (

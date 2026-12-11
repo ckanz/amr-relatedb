@@ -17,10 +17,11 @@ import {
   SunOutlineIcon,
 } from '@neo4j-ndl/react/icons'
 import { type ActiveQuery } from '../queryPresets'
+import { type AppTheme } from '../theme'
 
 const SEARCH_DEBOUNCE_MS = 350
 
-export type AppTheme = 'light' | 'dark'
+export type { AppTheme }
 export type ViewMode = 'canvas' | 'atlas'
 
 export interface TopNavBarProps {

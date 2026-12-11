@@ -189,11 +189,80 @@ def test_expand_direct_and_gene_hub_neighborhoods(readonly_connection):
     }
 
 
+def test_expand_uncapped_neighborhood_omits_the_row_cap(readonly_connection):
+    everything = {
+        "priorityOnly": False,
+        "minPrevalence": 0,
+        "includeStrictVariants": True,
+    }
+    capped = queries.expand_node_neighbors(
+        readonly_connection, KPC, "ResistanceGene", limit=2, **everything
+    )
+    uncapped = queries.expand_node_neighbors(
+        readonly_connection, KPC, "ResistanceGene", limit=None, **everything
+    )
+    assert capped.truncated is True
+    assert len(capped.graph["rels"]) == 2
+    # limit=None mirrors the app explorer's Max tier: no LIMIT clause, so the
+    # full ranked neighborhood comes back and nothing is reported truncated.
+    assert uncapped.truncated is False
+    assert len(uncapped.graph["rels"]) == 6
+    assert set(rel_ids(capped)) < set(rel_ids(uncapped))
+
+
 def test_expand_default_limit_is_independent_of_browser_tiers(readonly_connection):
     assert "maxNodes" not in queries.DEFAULT_QUERY_FILTERS
     assert queries.expand_node_neighbors.__defaults__[1] == 25
     with pytest.raises(ValueError, match="Unsupported node label"):
         queries.expand_node_neighbors(readonly_connection, KPC, "Unknown")
+
+
+def test_expand_without_limit_omits_the_limit_clause(readonly_connection):
+    capped = queries.expand_node_neighbors(
+        readonly_connection,
+        KPC,
+        "ResistanceGene",
+        priorityOnly=False,
+        minPrevalence=0,
+        includeStrictVariants=True,
+        limit=1,
+    )
+    uncapped = queries.expand_node_neighbors(
+        readonly_connection,
+        KPC,
+        "ResistanceGene",
+        priorityOnly=False,
+        minPrevalence=0,
+        includeStrictVariants=True,
+        limit=None,
+    )
+    assert capped.truncated is True
+    assert uncapped.truncated is False
+    assert len(rel_ids(uncapped)) > len(rel_ids(capped))
+    assert sum(
+        rel["type"] == "CONFERS_RESISTANCE_TO" for rel in uncapped.graph["rels"]
+    ) == 3
+    assert STRICT_ONLY_REL in rel_ids(uncapped)
+
+    # The uncapped option also spans gene-hub expansion for drug classes.
+    hub_capped = queries.expand_node_neighbors(
+        readonly_connection,
+        CARBAPENEM,
+        "DrugClass",
+        priorityOnly=False,
+        minPrevalence=0,
+        limit=1,
+    )
+    hub_uncapped = queries.expand_node_neighbors(
+        readonly_connection,
+        CARBAPENEM,
+        "DrugClass",
+        priorityOnly=False,
+        minPrevalence=0,
+        limit=None,
+    )
+    assert len(hub_uncapped.graph["nodes"]) > len(hub_capped.graph["nodes"])
+    assert hub_uncapped.truncated is False
 
 
 def test_node_details_and_prevalence_breakdown_match_standalone_contract(

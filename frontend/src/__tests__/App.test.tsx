@@ -11,6 +11,7 @@ import type { TopNavBarProps } from '../components/TopNavBar'
 import { getDefaultLandingPathogen } from '../db/pathogenQueries'
 import { hydrateDatabase, loadSeed } from '../db/seedLoader'
 import { executeActiveQuery } from '../queryPresets'
+import { installMatchMedia, removeMatchMedia, type MatchMediaMock } from '../test/matchMediaMock'
 import { deferred, makeDefaultFilters } from '../test/componentTestUtils'
 import { EXPLORER_QUERY_FILTERS, type AmrSeed, type GraphNode } from '../types/amr'
 import type { GraphQueryResult } from '../types/graphQuery'
@@ -39,9 +40,18 @@ vi.mock('../queryPresets', async (importOriginal) => ({
 }))
 
 vi.mock('../components/TopNavBar', () => ({
-  default: ({ disabled, queryError, onDismissQueryError }: TopNavBarProps) => (
-    <div data-testid="top-nav" data-disabled={disabled}>
+  default: ({
+    disabled,
+    queryError,
+    onDismissQueryError,
+    theme,
+    onThemeChange,
+  }: TopNavBarProps) => (
+    <div data-testid="top-nav" data-disabled={disabled} data-theme={theme}>
       <span>{disabled ? 'Preparing database' : 'Local database ready'}</span>
+      <button type="button" onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}>
+        Toggle theme
+      </button>
       {queryError !== null && (
         <>
           <span>{queryError}</span>
@@ -219,23 +229,34 @@ describe('App hydration and query composition', () => {
       label: 'Pathogen',
       properties: { name: LANDING_PATHOGEN.name },
     }
+    const otherPathogen: GraphNode = {
+      id: 'path_other',
+      label: 'Pathogen',
+      properties: { name: 'Other pathogen' },
+    }
     vi.mocked(executeActiveQuery).mockResolvedValue({
       ...EMPTY_QUERY_RESULT,
-      data: { nodes: [pathogen], rels: [] },
+      data: { nodes: [pathogen, otherPathogen], rels: [] },
     })
     const user = userEvent.setup()
     render(<App />)
 
     const sidebar = screen.getByTestId('explorer-sidebar')
     await waitFor(() =>
-      expect(sidebar.getAttribute('data-graph-node-ids')).toBe(LANDING_PATHOGEN.id),
+      expect(sidebar.getAttribute('data-graph-node-ids')).toBe(
+        `${LANDING_PATHOGEN.id},path_other`,
+      ),
     )
 
-    await user.click(screen.getByRole('button', { name: 'Toggle pathogens' }))
-    expect(sidebar.getAttribute('data-graph-node-ids')).toBe('')
-
+    // Hiding the pathogen layer keeps the focused (protected) pathogen visible,
+    // so only the unprotected pathogen drops out of the sidebar.
     await user.click(screen.getByRole('button', { name: 'Toggle pathogens' }))
     expect(sidebar.getAttribute('data-graph-node-ids')).toBe(LANDING_PATHOGEN.id)
+
+    await user.click(screen.getByRole('button', { name: 'Toggle pathogens' }))
+    expect(sidebar.getAttribute('data-graph-node-ids')).toBe(
+      `${LANDING_PATHOGEN.id},path_other`,
+    )
   })
 
   it('surfaces and dismisses query failures after hydration', async () => {
@@ -249,5 +270,71 @@ describe('App hydration and query composition', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss query error' }))
 
     expect(screen.queryByText('Query execution failed')).toBeNull()
+  })
+})
+
+function getShellTheme(): string | null {
+  const shell = document.querySelector<HTMLElement>('.app-shell')
+  return shell?.className.match(/ndl-theme-(dark|light)/)?.[1] ?? null
+}
+
+describe('App theme resolution', () => {
+  let media: MatchMediaMock | null = null
+  let restoreMissingMatchMedia: (() => void) | null = null
+
+  afterEach(() => {
+    media?.restore()
+    media = null
+    restoreMissingMatchMedia?.()
+    restoreMissingMatchMedia = null
+  })
+
+  it('follows the system theme while no choice is stored', () => {
+    media = installMatchMedia(true)
+    render(<App />)
+
+    expect(getShellTheme()).toBe('dark')
+    expect(screen.getByTestId('top-nav').getAttribute('data-theme')).toBe('dark')
+
+    act(() => media?.setMatches(false))
+
+    expect(getShellTheme()).toBe('light')
+    expect(screen.getByTestId('top-nav').getAttribute('data-theme')).toBe('light')
+    expect(window.localStorage.getItem('amr-theme')).toBeNull()
+  })
+
+  it('falls back to dark when the system theme is unavailable', () => {
+    restoreMissingMatchMedia = removeMatchMedia()
+    render(<App />)
+
+    expect(getShellTheme()).toBe('dark')
+  })
+
+  it('prefers a saved choice over the system theme', () => {
+    window.localStorage.setItem('amr-theme', 'light')
+    media = installMatchMedia(true)
+    render(<App />)
+
+    expect(getShellTheme()).toBe('light')
+    act(() => media?.setMatches(true))
+    expect(getShellTheme()).toBe('light')
+  })
+
+  it('applies the top bar toggle immediately and persists it across reloads', async () => {
+    media = installMatchMedia(true)
+    const user = userEvent.setup()
+    const { unmount } = render(<App />)
+
+    expect(getShellTheme()).toBe('dark')
+    await user.click(screen.getByRole('button', { name: 'Toggle theme' }))
+
+    expect(getShellTheme()).toBe('light')
+    expect(window.localStorage.getItem('amr-theme')).toBe('light')
+
+    unmount()
+    act(() => media?.setMatches(true))
+    render(<App />)
+
+    expect(getShellTheme()).toBe('light')
   })
 })

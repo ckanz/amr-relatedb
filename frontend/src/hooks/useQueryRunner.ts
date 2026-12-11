@@ -4,6 +4,7 @@ import { getDefaultLandingPathogen } from '../db/pathogenQueries'
 import type { ViewMode } from '../components/TopNavBar'
 import { DEFAULT_ACTIVE_QUERY, executeActiveQuery, type ActiveQuery } from '../queryPresets'
 import { DEFAULT_QUERY_FILTERS, type LayoutMode, type QueryFilters } from '../types/amr'
+import type { ExplorerLayoutController } from './useExplorerState'
 import type { GraphStateApi } from './useGraphState'
 
 interface QueryUiState {
@@ -51,23 +52,37 @@ interface UseQueryRunnerOptions {
   isReady: boolean
   filters: QueryFilters
   graphState: GraphStateApi
+  /** Layout decisions delegated to the shared explorer shell (`useExplorerState`). */
+  layout: ExplorerLayoutController
 }
 
 /**
- * Executes the active query and owns its UI status, view, layout, and hub selection.
- * Effect cleanup ignores stale results; explicit layout choices pin layout so later query
- * transitions do not silently override the user's chosen arrangement.
+ * Layout suggested for a query kind, applied through the shared rule unless the user
+ * pinned a layout. Hub browses render circular; pathogen views render force-directed.
+ */
+export function suggestedLayoutForQuery(query: ActiveQuery): LayoutMode | null {
+  if (query.type === 'browseHub') {
+    return 'circular'
+  }
+  if (query.type === 'pathogens') {
+    return 'forceDirected'
+  }
+  return null
+}
+
+/**
+ * Executes the active query and owns its UI status, view, and hub selection. Layout is
+ * delegated to the shared explorer rule: until the user pins a layout, each query applies
+ * its suggested default (`suggestedLayoutForQuery`).
  *
  * Until the user picks a query, the first ready render resolves the default landing pathogen
  * and focuses it (instead of the multi-hub preset). `activeQuery` is `null` while that
  * resolution is pending, and `DEFAULT_ACTIVE_QUERY` when no pathogen can be resolved.
  */
-export function useQueryRunner({ isReady, filters, graphState }: UseQueryRunnerOptions) {
+export function useQueryRunner({ isReady, filters, graphState, layout }: UseQueryRunnerOptions) {
   const [chosenQuery, setChosenQuery] = useState<ActiveQuery | null>(null)
   const [queryUi, dispatchQueryUi] = useReducer(queryUiReducer, INITIAL_QUERY_UI)
   const [viewMode, setViewMode] = useState<ViewMode>('canvas')
-  const [layoutMode, setLayoutMode] = useState<LayoutMode>('forceDirected')
-  const [layoutPinned, setLayoutPinned] = useState(false)
   const { replace, setSelectedNodeId } = graphState
   const activeQuery = chosenQuery
 
@@ -145,21 +160,12 @@ export function useQueryRunner({ isReady, filters, graphState }: UseQueryRunnerO
 
   const handleQueryChange = useCallback(
     (query: ActiveQuery) => {
-      if (query.type === 'browseHub' && !layoutPinned) {
-        setLayoutMode('circular')
-      } else if (query.type === 'pathogens' && !layoutPinned) {
-        setLayoutMode('forceDirected')
-      }
+      layout.applySuggested(suggestedLayoutForQuery(query))
       setChosenQuery(query)
       setViewMode('canvas')
     },
-    [layoutPinned],
+    [layout],
   )
-
-  const handleLayoutChange = useCallback((nextLayout: LayoutMode) => {
-    setLayoutMode(nextLayout)
-    setLayoutPinned(true)
-  }, [])
 
   const handleSelectHub = useCallback(
     (summary: AtlasHubSummary) => {
@@ -186,9 +192,7 @@ export function useQueryRunner({ isReady, filters, graphState }: UseQueryRunnerO
     queryUi,
     viewMode,
     setViewMode,
-    layoutMode,
     handleQueryChange,
-    handleLayoutChange,
     handleSelectHub,
     recordQueryElapsed,
     dismissQueryError,

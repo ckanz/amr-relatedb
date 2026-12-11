@@ -27,6 +27,7 @@ vi.mock('@neo4j-nvl/react', async () => {
           () =>
             ({
               setNodePositions: nvlMocks.setNodePositions,
+              getNodePositions: () => [],
               getScale: () => 1,
               getPan: () => ({ x: 0, y: 0 }),
             }) as unknown as NVL,
@@ -87,7 +88,7 @@ function hover(element: Node | Relationship | undefined, clientX = 50, clientY =
   })
 }
 
-function fireCallback(name: 'onCanvasClick' | 'onPan' | 'onDrag' | 'onZoomAndPan', event: MouseEvent) {
+function fireCallback(name: 'onCanvasClick' | 'onPan' | 'onZoomAndPan', event: MouseEvent) {
   const callbacks = nvlMocks.wrapper.mock.calls.at(-1)?.[0]?.mouseEventCallbacks as
     | InteractiveNvlWrapperProps['mouseEventCallbacks']
     | undefined
@@ -102,8 +103,6 @@ function fireCallback(name: 'onCanvasClick' | 'onPan' | 'onDrag' | 'onZoomAndPan
       invoke(event)
     } else if (name === 'onPan') {
       invoke({ x: 1, y: 2 }, event)
-    } else if (name === 'onDrag') {
-      invoke([{ id: 'gene-1' }], event)
     } else {
       invoke(1.2, 0, 0, event)
     }
@@ -120,6 +119,10 @@ function latestWrapperProps(): InteractiveNvlWrapperProps {
 
 function latestNodesById(): Map<string, Node> {
   return new Map(latestWrapperProps().nodes.map((node) => [node.id, node]))
+}
+
+function latestRelationshipsById(): Map<string, Relationship> {
+  return new Map(latestWrapperProps().rels.map((rel) => [rel.id, rel]))
 }
 
 function advance(ms: number) {
@@ -217,8 +220,8 @@ describe('GraphCanvas node hover tooltip debounce', () => {
     expect(screen.queryByText('pathogen-1')).toBeNull()
   })
 
-  it('cancels a pending tooltip when panning, dragging, zooming, or clicking the canvas', () => {
-    for (const name of ['onPan', 'onDrag', 'onZoomAndPan', 'onCanvasClick'] as const) {
+  it('cancels a pending tooltip when panning, zooming, or clicking the canvas', () => {
+    for (const name of ['onPan', 'onZoomAndPan', 'onCanvasClick'] as const) {
       cleanup()
       nvlMocks.wrapper.mockClear()
       render(<GraphCanvas {...makeProps()} />)
@@ -231,8 +234,8 @@ describe('GraphCanvas node hover tooltip debounce', () => {
     }
   })
 
-  it('hides an open tooltip immediately when panning, dragging, zooming, or clicking the canvas', () => {
-    for (const name of ['onPan', 'onDrag', 'onZoomAndPan', 'onCanvasClick'] as const) {
+  it('hides an open tooltip immediately when panning, zooming, or clicking the canvas', () => {
+    for (const name of ['onPan', 'onZoomAndPan', 'onCanvasClick'] as const) {
       cleanup()
       nvlMocks.wrapper.mockClear()
       render(<GraphCanvas {...makeProps()} />)
@@ -336,11 +339,21 @@ describe('GraphCanvas hover neighborhood highlighting', () => {
     expect(highlighted.get('gene-2')?.color).toBe('rgba(251, 140, 0, 0.5)')
     expect(highlighted.get('drug-2')?.color).toBe('rgba(30, 136, 229, 0.5)')
 
+    // Relationships inside the hovered connection keep their color; the rest fade
+    // with the nodes.
+    const highlightedRels = latestRelationshipsById()
+    expect(highlightedRels.get('harbors-1')?.color).toBe('#607D8B')
+    expect(highlightedRels.get('confers-1')?.color).toBe('#90A4AE')
+    expect(highlightedRels.get('uses-1')?.color).toBe('#90A4AE')
+    expect(highlightedRels.get('harbors-2')?.color).toBe('rgba(96, 125, 139, 0.5)')
+    expect(highlightedRels.get('confers-2')?.color).toBe('rgba(144, 164, 174, 0.5)')
+
     hover(undefined)
 
     const restored = latestNodesById()
     expect(restored.get('gene-2')?.color).toBe('#FB8C00')
     expect(restored.get('drug-2')?.color).toBe('#1E88E5')
+    expect(latestRelationshipsById().get('harbors-2')?.color).toBe('#607D8B')
   })
 
   it('clears highlighting when the hovered node is hidden by a layer toggle', () => {
@@ -373,3 +386,38 @@ function hoverRelationships(): Map<string, GraphRel> {
     ['confers-1', makeRel('confers-1', 'CONFERS_RESISTANCE_TO', 'gene-1', 'drug-1')],
   ])
 }
+
+describe('GraphCanvas protected nodes', () => {
+  function visibleNodeIds(): string[] {
+    const props = nvlMocks.wrapper.mock.calls.at(-1)?.[0] as
+      | InteractiveNvlWrapperProps
+      | undefined
+    return (props?.nodes ?? []).map((node) => String(node.id))
+  }
+
+  it('keeps protected nodes visible when their layer is toggled off', () => {
+    render(
+      <GraphCanvas
+        {...makeProps()}
+        displayOptions={{ ...DEFAULT_GRAPH_DISPLAY_OPTIONS, showDrugClasses: false }}
+        protectedNodeIds={['drug-1']}
+      />,
+    )
+
+    // The DrugClass layer is off, but the server-protected drug class stays.
+    expect(visibleNodeIds()).toContain('drug-1')
+    expect(visibleNodeIds()).toContain('pathogen-1')
+  })
+
+  it('hides unprotected nodes when their layer is toggled off', () => {
+    render(
+      <GraphCanvas
+        {...makeProps()}
+        displayOptions={{ ...DEFAULT_GRAPH_DISPLAY_OPTIONS, showDrugClasses: false }}
+      />,
+    )
+
+    expect(visibleNodeIds()).not.toContain('drug-1')
+    expect(visibleNodeIds()).toContain('pathogen-1')
+  })
+})

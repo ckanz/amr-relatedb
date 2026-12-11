@@ -63,7 +63,8 @@ CYPHER_DESCRIPTION = (
 EXPAND_DESCRIPTION = (
     "App-only one-hop graph expansion. The node ID is resolved server-side. "
     + _FILTER_DOCUMENTATION
-    + " limit defaults to 25 (maximum 100)."
+    + " limit defaults to no cap: every matching neighbour is returned, like the "
+    "app's expansion. Supply an integer from 0 to 100 to cap the result."
 )
 
 

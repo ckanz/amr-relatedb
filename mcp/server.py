@@ -73,6 +73,14 @@ def _tool_failure(action: str, exc: Exception) -> ToolError:
     return ToolError(f"{action}: {exc}")
 
 
+def _selector_matches(node: dict[str, Any], selector: str) -> bool:
+    """Mirror the pathway query's selector rule: exact id or case-insensitive name substring."""
+    name = node.get("properties", {}).get("name")
+    return node["id"] == selector or (
+        isinstance(name, str) and selector.lower() in name.lower()
+    )
+
+
 def _graph_result(
     connection: Any,
     result: queries.QueryResult,
@@ -80,6 +88,7 @@ def _graph_result(
     *,
     layout: str | None = None,
     display_options: dict[str, bool] | None = None,
+    protected_node_ids: list[str] | None = None,
 ) -> CallToolResult:
     node_details, prevalence = snapshots.inspector_snapshots(
         connection, result.graph, filters
@@ -98,6 +107,8 @@ def _graph_result(
         structured["layout"] = layout
     if display_options is not None:
         structured["displayOptions"] = display_options
+    if protected_node_ids is not None:
+        structured["protectedNodeIds"] = list(protected_node_ids)
     return _text_result(
         formatting.with_gene_citations(result.markdown, result.graph), structured
     )
@@ -186,6 +197,16 @@ def create_server(
                 minPrevalence=minPrevalence,
                 includeStrictVariants=includeStrictVariants,
             )
+            # Protect the view's subject so widget layer toggles never hide it. A
+            # selector can match several nodes (the query uses name CONTAINS), so
+            # every matching pathogen and drug class in the result is protected.
+            protected_node_ids = [
+                node["id"]
+                for label, selector in (("Pathogen", pathogen), ("DrugClass", drugClass))
+                if selector is not None
+                for node in result.graph["nodes"]
+                if node["label"] == label and _selector_matches(node, selector)
+            ]
             return _graph_result(
                 connection,
                 result,
@@ -196,12 +217,9 @@ def create_server(
                     "plasmidOnly": plasmidOnly,
                     "limit": limit,
                 },
-                layout=(
-                    "hierarchical"
-                    if pathogen is not None and drugClass is not None
-                    else "forceDirected"
-                ),
+                layout="forceDirected",
                 display_options=_display_options(plasmidOnly),
+                protected_node_ids=protected_node_ids or None,
             )
         except ToolError:
             raise
@@ -251,6 +269,12 @@ def create_server(
                 },
                 layout="forceDirected",
                 display_options=_display_options(plasmidOnly),
+                # The compared pathogens are the view's protected subject.
+                protected_node_ids=[
+                    node["id"]
+                    for node in result.graph["nodes"]
+                    if node["label"] == "Pathogen"
+                ],
             )
         except ToolError:
             raise
@@ -322,7 +346,7 @@ def create_server(
     )
     async def expand_node(
         nodeId: str,
-        limit: PathwayLimit = 25,
+        limit: PathwayLimit | None = None,
         priorityOnly: bool = True,
         minPrevalence: float = 0.25,
         includeStrictVariants: bool = False,
