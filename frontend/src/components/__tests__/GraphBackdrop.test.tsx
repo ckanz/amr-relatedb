@@ -186,7 +186,7 @@ describe('GraphBackdrop', () => {
     expect(x).toBeCloseTo(800)
   })
 
-  it('clears the backdrop and paints nothing while NVL has no viewport', () => {
+  it('keeps the previous frame while NVL has no viewport yet', () => {
     const { canvas, handle } = renderBackdrop(() => null)
     giveSize(canvas, 800, 600)
     context.fillText.mockClear()
@@ -194,9 +194,44 @@ describe('GraphBackdrop', () => {
 
     handle()?.repaint()
 
-    // A cleared graph must not leave a stale dot grid or names behind.
-    expect(context.clearRect).toHaveBeenCalledWith(0, 0, 800, 600)
+    // NVL is still initializing: leave the last frame instead of flashing blank.
+    // (A cleared graph paints from a resting viewport, see GraphCanvas.)
+    expect(context.clearRect).not.toHaveBeenCalled()
     expect(context.fillText).not.toHaveBeenCalled()
+  })
+
+  it('routes its own repaint triggers through requestRepaint when given', () => {
+    const requestRepaint = vi.fn()
+    const getViewport = vi.fn(() => ({ zoom: 1, panX: 0, panY: 0 }))
+    render(
+      <GraphBackdrop
+        landmarks={landmarks}
+        getViewport={getViewport}
+        getNodes={() => new Map()}
+        relationships={[]}
+        requestRepaint={requestRepaint}
+      />,
+    )
+
+    expect(requestRepaint).toHaveBeenCalled()
+    expect(getViewport).not.toHaveBeenCalled()
+  })
+
+  it('reads theme colours once and again only after a theme switch', async () => {
+    const getComputedStyle = vi.spyOn(window, 'getComputedStyle')
+    const { canvas, handle } = renderBackdrop(() => ({ zoom: 1, panX: 0, panY: 0 }))
+    giveSize(canvas, 800, 600)
+    handle()?.repaint()
+    getComputedStyle.mockClear()
+
+    handle()?.repaint()
+    handle()?.repaint()
+    expect(getComputedStyle).not.toHaveBeenCalled()
+
+    canvas.parentElement?.setAttribute('class', 'ndl-theme-dark')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(getComputedStyle).toHaveBeenCalled()
+    getComputedStyle.mockRestore()
   })
 
   it('skips painting while the container has no size', () => {

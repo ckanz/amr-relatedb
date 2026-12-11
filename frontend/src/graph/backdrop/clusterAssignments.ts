@@ -30,48 +30,57 @@ export type ClusterSceneReader = (
   relationships: ReadonlyArray<BackdropRelationship>,
 ) => ClusterScene
 
-/** Signature of the graph identity a cached assignment belongs to. */
-function sceneSignature(
-  landmarks: ReadonlyArray<BackdropLandmark>,
-  nodes: ReadonlyMap<string, BackdropNodeSnapshot>,
-  relationships: ReadonlyArray<BackdropRelationship>,
-): string {
-  const parts = [
-    landmarks.map((landmark) => landmark.id).join('\u0000'),
-    [...nodes.keys()].join('\u0000'),
-    relationships
-      .map((relationship) => `${relationship.source}\u0001${relationship.target}`)
-      .join('\u0000'),
-  ]
+/** True when `nodes` holds exactly `ids`, in order, without allocating per call. */
+function hasSameNodeIds(nodes: ReadonlyMap<string, unknown>, ids: ReadonlyArray<string>): boolean {
+  if (nodes.size !== ids.length) {
+    return false
+  }
 
-  return parts.join('\u0002')
+  let index = 0
+  for (const id of nodes.keys()) {
+    if (id !== ids[index]) {
+      return false
+    }
+    index += 1
+  }
+
+  return true
 }
 
 /**
  * Creates a cached {@link ClusterSceneReader} around `assignClusters` (injectable for
  * tests). Recomputing is O(nodes + relationships), so the reader reruns it only when
- * the signature of landmark ids, positioned node ids, or relationships changes — never
- * per paint while positions move.
+ * the landmark or relationship arrays change identity or the positioned node ids
+ * change — never per paint while positions move.
  */
 export function createClusterAssigner(
   assign: typeof assignClusters = assignClusters,
 ): ClusterSceneReader {
-  let signature: string | null = null
+  // Landmarks and relationships are memoized by the canvas, so reference equality
+  // identifies them; the node map is rebuilt every paint, so its ids are compared.
+  let cachedLandmarks: ReadonlyArray<BackdropLandmark> | null = null
+  let cachedRelationships: ReadonlyArray<BackdropRelationship> | null = null
+  let cachedNodeIds: string[] = []
   let assignments: ReadonlyMap<string, string> = new Map()
 
   return (landmarks, nodes, relationships) => {
-    const nextSignature = sceneSignature(landmarks, nodes, relationships)
-    if (nextSignature !== signature) {
-      signature = nextSignature
-      const positions = new Map<string, ClusterNodePosition>()
-      for (const [id, node] of nodes) {
-        positions.set(id, { x: node.x, y: node.y, radius: node.radius })
-      }
-      assignments = assign(landmarks, positions, relationships)
-
-      return { assignments, changed: true }
+    if (
+      landmarks === cachedLandmarks &&
+      relationships === cachedRelationships &&
+      hasSameNodeIds(nodes, cachedNodeIds)
+    ) {
+      return { assignments, changed: false }
     }
 
-    return { assignments, changed: false }
+    cachedLandmarks = landmarks
+    cachedRelationships = relationships
+    cachedNodeIds = [...nodes.keys()]
+    const positions = new Map<string, ClusterNodePosition>()
+    for (const [id, node] of nodes) {
+      positions.set(id, { x: node.x, y: node.y, radius: node.radius })
+    }
+    assignments = assign(landmarks, positions, relationships)
+
+    return { assignments, changed: true }
   }
 }

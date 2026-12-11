@@ -265,6 +265,9 @@ export function GraphCanvas({
       getViewport: () => getBackdropViewport(),
     })
     repaintSchedulerRef.current = scheduler
+    // Child effects run first, so the backdrop's mount-time request found no scheduler;
+    // paint the first frame now.
+    scheduler.request()
 
     // Cancels pending repaint frames and the zoom-transition fallback timeout, so
     // nothing paints onto a detached backdrop.
@@ -539,6 +542,7 @@ export function GraphCanvas({
           getViewport={getBackdropViewport}
           getNodes={getBackdropNodes}
           relationships={clusterRelationships}
+          requestRepaint={repaintBackdrop}
         />
         {/* Unmounting on an empty graph clears the WebGL framebuffer, so a cleared
             graph cannot stay visible underneath the empty state. */}

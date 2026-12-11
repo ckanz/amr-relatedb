@@ -55,6 +55,12 @@ export interface GraphBackdropProps {
   getNodes: BackdropNodeReader
   /** Visible relationships between the visible nodes (cluster membership input). */
   relationships: ReadonlyArray<BackdropRelationship>
+  /**
+   * Schedules a repaint through the owner's frame scheduler. The backdrop's own
+   * triggers (prop changes, resizes, theme switches) use it so they coalesce with
+   * pan, zoom, and layout repaints; without it they paint synchronously.
+   */
+  requestRepaint?: () => void
   /** Imperative handle for repaints on pan, zoom, and layout events. */
   ref?: Ref<GraphBackdropHandle>
 }
@@ -73,22 +79,31 @@ function resolveInk(canvas: HTMLCanvasElement): string {
   return declared !== '' && declared !== 'transparent' ? declared : BACKDROP_DEFAULT_INK
 }
 
+/** Selector for the floating UI panels painted above the backdrop. */
+const OVERLAY_PANEL_SELECTOR = '.graph-key, .graph-minimap, .graph-controls'
+
+/** The floating UI panels inside the canvas host that owns `canvas`. */
+function overlayPanels(canvas: HTMLCanvasElement): Element[] {
+  const host = canvas.closest('.graph-canvas')
+  return host === null ? [] : Array.from(host.querySelectorAll(OVERLAY_PANEL_SELECTOR))
+}
+
+/** Theme colours read from computed styles; cached until the theme changes. */
+interface BackdropThemeColours {
+  ink: string
+  gridInk: string
+  background: string
+}
+
 /**
  * Collects the floating UI panels above the backdrop (graph key, minimap, toolbar) as
  * canvas-relative rectangles, so name placement never slides a label underneath them.
  * jsdom reports zero-sized rects, which are skipped (no obstacles in tests).
  */
 function overlayObstacles(canvas: HTMLCanvasElement): BackdropObstacle[] {
-  const host = canvas.closest('.graph-canvas')
-  if (host === null) {
-    return []
-  }
-
   const canvasRect = canvas.getBoundingClientRect()
   const obstacles: BackdropObstacle[] = []
-  for (const element of Array.from(
-    host.querySelectorAll('.graph-key, .graph-minimap, .graph-controls'),
-  )) {
+  for (const element of overlayPanels(canvas)) {
     const rect = element.getBoundingClientRect()
     if (rect.width === 0 || rect.height === 0) {
       continue
@@ -114,7 +129,14 @@ function overlayObstacles(canvas: HTMLCanvasElement): BackdropObstacle[] {
  * scheduling (coalescing to one paint per animation frame and following viewport
  * animations) lives in the repaint scheduler owned by `GraphCanvas.tsx`.
  */
-export function GraphBackdrop({ landmarks, getViewport, getNodes, relationships, ref }: GraphBackdropProps) {
+export function GraphBackdrop({
+  landmarks,
+  getViewport,
+  getNodes,
+  relationships,
+  requestRepaint,
+  ref,
+}: GraphBackdropProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   // Ordered layer pipeline, created once; layers themselves are stateless.
   const layers = useMemo(() => createBackdropLayers(), [])
@@ -123,8 +145,13 @@ export function GraphBackdrop({ landmarks, getViewport, getNodes, relationships,
   const clusterSceneRef = useRef<ReturnType<typeof createClusterAssigner>>(createClusterAssigner())
   // Per-frame label smoothing state (dead zone, easing, snapping), kept across paints.
   const smootherRef = useRef(createLabelSmoother())
+  // Computed-style reads and panel measurements are cached between paints (`null`
+  // means stale) so follow loops never force style or layout work every frame. The
+  // theme observer invalidates the colours; resize and panel observers the obstacles.
+  const themeColoursRef = useRef<BackdropThemeColours | null>(null)
+  const obstaclesRef = useRef<BackdropObstacle[] | null>(null)
   // Latest props for imperative repaints, which run outside the render cycle.
-  const latestRef = useRef({ landmarks, getViewport, getNodes, relationships })
+  const latestRef = useRef({ landmarks, getViewport, getNodes, relationships, requestRepaint })
 
   const paint = useCallback((viewportOverride?: NvlViewportSnapshot) => {
     const canvas = canvasRef.current
@@ -137,6 +164,12 @@ export function GraphBackdrop({ landmarks, getViewport, getNodes, relationships,
     const width = canvas.clientWidth
     const height = canvas.clientHeight
     if (width === 0 || height === 0) {
+      return
+    }
+
+    // Without a viewport (NVL mounted but not ready yet) the previous frame stays.
+    const viewport = viewportOverride ?? latestRef.current.getViewport()
+    if (viewport === null) {
       return
     }
 
@@ -159,11 +192,6 @@ export function GraphBackdrop({ landmarks, getViewport, getNodes, relationships,
     // Clear first, so a cleared graph never leaves a stale dot grid or name behind.
     context.clearRect(0, 0, width, height)
 
-    const viewport = viewportOverride ?? latestRef.current.getViewport()
-    if (viewport === null) {
-      return
-    }
-
     const fullViewport = { ...viewport, width, height, devicePixelRatio }
     const nodes = latestRef.current.getNodes()
     const scene = clusterSceneRef.current(
@@ -183,18 +211,23 @@ export function GraphBackdrop({ landmarks, getViewport, getNodes, relationships,
         : 0,
     )
 
-    paintBackdropLayers(layers, {
-      ctx: context,
-      viewport: fullViewport,
+    themeColoursRef.current ??= {
       ink: resolveInk(canvas),
       gridInk: resolveBackdropGridInk(canvas),
       background: resolveBackdropBackground(canvas),
+    }
+    obstaclesRef.current ??= overlayObstacles(canvas)
+
+    paintBackdropLayers(layers, {
+      ctx: context,
+      viewport: fullViewport,
+      ...themeColoursRef.current,
       landmarks: latestRef.current.landmarks,
       nodes,
       relationships: latestRef.current.relationships,
       clusters: scene.assignments,
       smoother: smootherRef.current,
-      obstacles: overlayObstacles(canvas),
+      obstacles: obstaclesRef.current,
     })
   }, [layers])
 
@@ -209,25 +242,61 @@ export function GraphBackdrop({ landmarks, getViewport, getNodes, relationships,
 
   useImperativeHandle(ref, () => ({ repaint }), [repaint])
 
+  // The backdrop's own triggers go through the owner's scheduler when one is given.
+  const scheduleOwnRepaint = useCallback(() => {
+    const schedule = latestRef.current.requestRepaint
+    if (schedule === undefined) {
+      repaint()
+    } else {
+      schedule()
+    }
+  }, [repaint])
+
   // Repaint when the landmark set or the visible relationships change (new comparison,
   // filters, expansion, or layout mode).
   useEffect(() => {
-    latestRef.current = { landmarks, getViewport, getNodes, relationships }
-    repaint()
-  }, [repaint, landmarks, getViewport, getNodes, relationships])
+    latestRef.current = { landmarks, getViewport, getNodes, relationships, requestRepaint }
+    scheduleOwnRepaint()
+  }, [scheduleOwnRepaint, landmarks, getViewport, getNodes, relationships, requestRepaint])
 
-  // Container resizes change both the canvas resolution and the projection.
+  // Container and panel resizes change the canvas resolution, the projection, and
+  // where the floating panels sit. Panels mounting or unmounting (graph key, minimap,
+  // toolbar) also move the obstacles, so the panel set is re-observed on DOM changes.
   useEffect(() => {
     const canvas = canvasRef.current
     if (canvas === null || typeof ResizeObserver === 'undefined') {
       return
     }
 
-    const observer = new ResizeObserver(() => repaint())
-    observer.observe(canvas)
+    const invalidateObstacles = () => {
+      obstaclesRef.current = null
+      scheduleOwnRepaint()
+    }
+    const resizeObserver = new ResizeObserver(invalidateObstacles)
+    const observePanels = () => {
+      resizeObserver.disconnect()
+      resizeObserver.observe(canvas)
+      for (const panel of overlayPanels(canvas)) {
+        resizeObserver.observe(panel)
+      }
+    }
+    observePanels()
 
-    return () => observer.disconnect()
-  }, [repaint])
+    const host = canvas.closest('.graph-canvas')
+    const panelObserver =
+      host === null || typeof MutationObserver === 'undefined'
+        ? null
+        : new MutationObserver(() => {
+            observePanels()
+            invalidateObstacles()
+          })
+    panelObserver?.observe(host as Element, { childList: true, subtree: true })
+
+    return () => {
+      resizeObserver.disconnect()
+      panelObserver?.disconnect()
+    }
+  }, [scheduleOwnRepaint])
 
   // Theme switches change the computed grid ink, name ink, and halo background without
   // touching the canvas itself: the app and the MCP widget swap the `ndl-theme-*` class
@@ -240,7 +309,10 @@ export function GraphBackdrop({ landmarks, getViewport, getNodes, relationships,
       return
     }
 
-    const observer = new MutationObserver(() => repaint())
+    const observer = new MutationObserver(() => {
+      themeColoursRef.current = null
+      scheduleOwnRepaint()
+    })
     for (let element = canvas.parentElement; element !== null; element = element.parentElement) {
       observer.observe(element, {
         attributes: true,
@@ -251,7 +323,7 @@ export function GraphBackdrop({ landmarks, getViewport, getNodes, relationships,
     }
 
     return () => observer.disconnect()
-  }, [repaint])
+  }, [scheduleOwnRepaint])
 
   return <canvas ref={canvasRef} className="graph-backdrop" aria-hidden="true" />
 }
