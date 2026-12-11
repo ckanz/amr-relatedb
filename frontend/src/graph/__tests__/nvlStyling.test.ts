@@ -240,6 +240,16 @@ describe('toNvlNode', () => {
 })
 
 describe('toNvlRelationship', () => {
+  it('dims a relationship with alpha while keeping its color and width', () => {
+    expect(toNvlRelationship(plasmidHarbors, filters(), { dimmed: true })).toMatchObject({
+      color: 'rgba(142, 36, 170, 0.5)',
+      width: 3,
+    })
+    expect(toNvlRelationship(nonPlasmidHarbors, filters(), { dimmed: true }).color).toBe(
+      'rgba(96, 125, 139, 0.5)',
+    )
+  })
+
   it('renders plasmid-borne HARBORS edges in purple with a wider stroke', () => {
     expect(toNvlRelationship(plasmidHarbors, filters())).toMatchObject({
       color: PLASMID_HARBORS_COLOR,

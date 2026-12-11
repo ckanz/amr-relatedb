@@ -121,6 +121,10 @@ function latestNodesById(): Map<string, Node> {
   return new Map(latestWrapperProps().nodes.map((node) => [node.id, node]))
 }
 
+function latestRelationshipsById(): Map<string, Relationship> {
+  return new Map(latestWrapperProps().rels.map((rel) => [rel.id, rel]))
+}
+
 function advance(ms: number) {
   act(() => {
     vi.advanceTimersByTime(ms)
@@ -335,11 +339,21 @@ describe('GraphCanvas hover neighborhood highlighting', () => {
     expect(highlighted.get('gene-2')?.color).toBe('rgba(251, 140, 0, 0.5)')
     expect(highlighted.get('drug-2')?.color).toBe('rgba(30, 136, 229, 0.5)')
 
+    // Relationships inside the hovered connection keep their color; the rest fade
+    // with the nodes.
+    const highlightedRels = latestRelationshipsById()
+    expect(highlightedRels.get('harbors-1')?.color).toBe('#607D8B')
+    expect(highlightedRels.get('confers-1')?.color).toBe('#90A4AE')
+    expect(highlightedRels.get('uses-1')?.color).toBe('#90A4AE')
+    expect(highlightedRels.get('harbors-2')?.color).toBe('rgba(96, 125, 139, 0.5)')
+    expect(highlightedRels.get('confers-2')?.color).toBe('rgba(144, 164, 174, 0.5)')
+
     hover(undefined)
 
     const restored = latestNodesById()
     expect(restored.get('gene-2')?.color).toBe('#FB8C00')
     expect(restored.get('drug-2')?.color).toBe('#1E88E5')
+    expect(latestRelationshipsById().get('harbors-2')?.color).toBe('#607D8B')
   })
 
   it('clears highlighting when the hovered node is hidden by a layer toggle', () => {

@@ -18,7 +18,7 @@ export const DEFAULT_RELATIONSHIP_COLOR = '#90A4AE'
 export const HARBORS_COLOR = '#607D8B'
 /** Highlight color for HARBORS relationships with plasmid prevalence. */
 export const PLASMID_HARBORS_COLOR = '#8E24AA'
-/** Alpha applied to nodes outside the active hover neighborhood. */
+/** Alpha applied to nodes and relationships outside the active hover neighborhood. */
 export const HOVER_DIM_OPACITY = 0.5
 
 /**
@@ -68,6 +68,8 @@ export interface NvlNodeOptions {
 /** Presentation controls for converting a domain relationship to NVL. */
 export interface NvlRelationshipOptions {
   compact?: boolean
+  /** Reduce the relationship's alpha when it is outside the active hover neighborhood. */
+  dimmed?: boolean
 }
 
 function nullableNumber(value: unknown): number | null {
@@ -136,9 +138,14 @@ export function toNvlNode(
 export function toNvlRelationship(
   rel: GraphRel,
   filters: QueryFilters,
-  { compact = false }: NvlRelationshipOptions = {},
+  { compact = false, dimmed = false }: NvlRelationshipOptions = {},
 ): Relationship {
   const plasmidBorne = rel.type === 'HARBORS' && isPlasmidBorne(toHarborsPrevalence(rel), filters)
+  const color = plasmidBorne
+    ? PLASMID_HARBORS_COLOR
+    : rel.type === 'HARBORS'
+      ? HARBORS_COLOR
+      : DEFAULT_RELATIONSHIP_COLOR
 
   return {
     id: rel.id,
@@ -146,11 +153,7 @@ export function toNvlRelationship(
     to: rel.to,
     type: rel.type,
     ...(compact ? {} : { caption: plasmidBorne ? `${rel.type} (plasmid)` : rel.type }),
-    color: plasmidBorne
-      ? PLASMID_HARBORS_COLOR
-      : rel.type === 'HARBORS'
-        ? HARBORS_COLOR
-        : DEFAULT_RELATIONSHIP_COLOR,
+    color: dimmed ? dimNvlColor(color) : color,
     width: compact
       ? COMPACT_RELATIONSHIP_WIDTH
       : plasmidBorne
