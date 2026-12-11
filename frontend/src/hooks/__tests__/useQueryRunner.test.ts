@@ -8,6 +8,7 @@ import { DEFAULT_ACTIVE_QUERY, executeActiveQuery, type ActiveQuery } from '../.
 import { deferred, makeDefaultFilters, makeGraphState } from '../../test/componentTestUtils'
 import { DEFAULT_QUERY_FILTERS, type GraphNode } from '../../types/amr'
 import type { GraphQueryResult } from '../../types/graphQuery'
+import { useLayoutController } from '../useExplorerState'
 import { useQueryRunner } from '../useQueryRunner'
 
 vi.mock('../../db/pathogenQueries', () => ({ getDefaultLandingPathogen: vi.fn() }))
@@ -31,6 +32,16 @@ function makeNode(id: string, label: GraphNode['label']): GraphNode {
   return { id, label, properties: { name: id } }
 }
 
+/** Runs the query runner with the shell's layout controller, exposing the layout. */
+function useRunner(options: Omit<Parameters<typeof useQueryRunner>[0], 'layout'>) {
+  const layout = useLayoutController()
+  return {
+    ...useQueryRunner({ ...options, layout }),
+    layoutMode: layout.mode,
+    handleLayoutChange: layout.pin,
+  }
+}
+
 afterEach(cleanup)
 
 beforeEach(() => {
@@ -46,7 +57,7 @@ describe('useQueryRunner', () => {
     vi.mocked(executeActiveQuery).mockReturnValueOnce(request.promise)
     const graphState = makeGraphState()
     const { result } = renderHook(() =>
-      useQueryRunner({ isReady: true, filters: FILTERS, graphState }),
+      useRunner({ isReady: true, filters: FILTERS, graphState }),
     )
 
     expect(result.current.viewMode).toBe('canvas')
@@ -83,7 +94,7 @@ describe('useQueryRunner', () => {
     vi.mocked(getDefaultLandingPathogen).mockReturnValueOnce(landing.promise)
     const graphState = makeGraphState()
     const { result } = renderHook(() =>
-      useQueryRunner({ isReady: true, filters: FILTERS, graphState }),
+      useRunner({ isReady: true, filters: FILTERS, graphState }),
     )
 
     expect(executeActiveQuery).not.toHaveBeenCalled()
@@ -101,7 +112,7 @@ describe('useQueryRunner', () => {
   it('falls back to the preset hubs when no landing pathogen exists or resolution fails', async () => {
     vi.mocked(getDefaultLandingPathogen).mockResolvedValueOnce(null)
     const graphState = makeGraphState()
-    const first = renderHook(() => useQueryRunner({ isReady: true, filters: FILTERS, graphState }))
+    const first = renderHook(() => useRunner({ isReady: true, filters: FILTERS, graphState }))
     await waitFor(() =>
       expect(executeActiveQuery).toHaveBeenCalledExactlyOnceWith(DEFAULT_ACTIVE_QUERY, FILTERS),
     )
@@ -109,7 +120,7 @@ describe('useQueryRunner', () => {
 
     vi.mocked(executeActiveQuery).mockClear()
     vi.mocked(getDefaultLandingPathogen).mockRejectedValueOnce(new Error('no database'))
-    renderHook(() => useQueryRunner({ isReady: true, filters: FILTERS, graphState }))
+    renderHook(() => useRunner({ isReady: true, filters: FILTERS, graphState }))
     await waitFor(() =>
       expect(executeActiveQuery).toHaveBeenCalledExactlyOnceWith(DEFAULT_ACTIVE_QUERY, FILTERS),
     )
@@ -118,7 +129,7 @@ describe('useQueryRunner', () => {
   it('keeps a query chosen before hydration instead of resolving the landing pathogen', async () => {
     const graphState = makeGraphState()
     const { result, rerender } = renderHook(
-      ({ isReady }) => useQueryRunner({ isReady, filters: FILTERS, graphState }),
+      ({ isReady }) => useRunner({ isReady, filters: FILTERS, graphState }),
       { initialProps: { isReady: false } },
     )
 
@@ -138,7 +149,7 @@ describe('useQueryRunner', () => {
     vi.mocked(executeActiveQuery).mockRejectedValueOnce(new Error('query failed'))
     const graphState = makeGraphState()
     const { result } = renderHook(() =>
-      useQueryRunner({ isReady: true, filters: FILTERS, graphState }),
+      useRunner({ isReady: true, filters: FILTERS, graphState }),
     )
 
     await waitFor(() => expect(result.current.queryUi.error).toBe('query failed'))
@@ -167,7 +178,7 @@ describe('useQueryRunner', () => {
     vi.mocked(executeActiveQuery).mockResolvedValueOnce(hubResult)
     const graphState = makeGraphState()
     const { result, rerender } = renderHook(
-      ({ isReady }) => useQueryRunner({ isReady, filters: FILTERS, graphState }),
+      ({ isReady }) => useRunner({ isReady, filters: FILTERS, graphState }),
       { initialProps: { isReady: false } },
     )
 
@@ -190,7 +201,7 @@ describe('useQueryRunner', () => {
   it('defaults pathogen queries to force-directed until the layout is pinned', () => {
     const graphState = makeGraphState()
     const { result } = renderHook(() =>
-      useQueryRunner({ isReady: false, filters: FILTERS, graphState }),
+      useRunner({ isReady: false, filters: FILTERS, graphState }),
     )
     const browseHub: ActiveQuery = {
       type: 'browseHub',
@@ -212,7 +223,7 @@ describe('useQueryRunner', () => {
   it('uses circular browse layouts until the layout is pinned', () => {
     const graphState = makeGraphState()
     const { result } = renderHook(() =>
-      useQueryRunner({ isReady: false, filters: FILTERS, graphState }),
+      useRunner({ isReady: false, filters: FILTERS, graphState }),
     )
     const browseHub: ActiveQuery = {
       type: 'browseHub',

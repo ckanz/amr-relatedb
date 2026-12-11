@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useReducer, useState } from 'react'
+import { useCallback, useEffect, useReducer, useState } from 'react'
 import type { AtlasHubSummary } from '../db/atlasQueries'
 import { getDefaultLandingPathogen } from '../db/pathogenQueries'
 import type { ViewMode } from '../components/TopNavBar'
 import { DEFAULT_ACTIVE_QUERY, executeActiveQuery, type ActiveQuery } from '../queryPresets'
 import { DEFAULT_QUERY_FILTERS, type LayoutMode, type QueryFilters } from '../types/amr'
-import { nextLayout, type ExplorerLayoutController } from './useExplorerState'
+import type { ExplorerLayoutController } from './useExplorerState'
 import type { GraphStateApi } from './useGraphState'
 
 interface QueryUiState {
@@ -52,12 +52,8 @@ interface UseQueryRunnerOptions {
   isReady: boolean
   filters: QueryFilters
   graphState: GraphStateApi
-  /**
-   * Layout decisions delegated to the shared explorer shell (`useExplorerState`).
-   * When omitted, a local controller implementing the same shared `nextLayout` rule
-   * is used (tests and callers without the shell).
-   */
-  layout?: ExplorerLayoutController
+  /** Layout decisions delegated to the shared explorer shell (`useExplorerState`). */
+  layout: ExplorerLayoutController
 }
 
 /**
@@ -87,28 +83,6 @@ export function useQueryRunner({ isReady, filters, graphState, layout }: UseQuer
   const [chosenQuery, setChosenQuery] = useState<ActiveQuery | null>(null)
   const [queryUi, dispatchQueryUi] = useReducer(queryUiReducer, INITIAL_QUERY_UI)
   const [viewMode, setViewMode] = useState<ViewMode>('canvas')
-  const [fallbackLayout, setFallbackLayout] = useState<{ mode: LayoutMode; pinned: boolean }>({
-    mode: 'forceDirected',
-    pinned: false,
-  })
-  const fallbackApplySuggested = useCallback((suggested?: LayoutMode | null) => {
-    setFallbackLayout((previous) => ({
-      mode: nextLayout({ current: previous.mode, userPinned: previous.pinned, suggested }),
-      pinned: previous.pinned,
-    }))
-  }, [])
-  const fallbackPin = useCallback((next: LayoutMode) => {
-    setFallbackLayout({ mode: next, pinned: true })
-  }, [])
-  const layoutControl = useMemo(
-    () =>
-      layout ?? {
-        mode: fallbackLayout.mode,
-        applySuggested: fallbackApplySuggested,
-        pin: fallbackPin,
-      },
-    [fallbackApplySuggested, fallbackPin, fallbackLayout.mode, layout],
-  )
   const { replace, setSelectedNodeId } = graphState
   const activeQuery = chosenQuery
 
@@ -186,18 +160,11 @@ export function useQueryRunner({ isReady, filters, graphState, layout }: UseQuer
 
   const handleQueryChange = useCallback(
     (query: ActiveQuery) => {
-      layoutControl.applySuggested(suggestedLayoutForQuery(query))
+      layout.applySuggested(suggestedLayoutForQuery(query))
       setChosenQuery(query)
       setViewMode('canvas')
     },
-    [layoutControl],
-  )
-
-  const handleLayoutChange = useCallback(
-    (nextLayout: LayoutMode) => {
-      layoutControl.pin(nextLayout)
-    },
-    [layoutControl],
+    [layout],
   )
 
   const handleSelectHub = useCallback(
@@ -225,9 +192,7 @@ export function useQueryRunner({ isReady, filters, graphState, layout }: UseQuer
     queryUi,
     viewMode,
     setViewMode,
-    layoutMode: layoutControl.mode,
     handleQueryChange,
-    handleLayoutChange,
     handleSelectHub,
     recordQueryElapsed,
     dismissQueryError,

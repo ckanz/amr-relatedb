@@ -52,6 +52,32 @@ export interface ExplorerLayoutController {
 }
 
 /**
+ * Layout state driven by the shared `nextLayout` rule: suggestions apply until the
+ * user picks a layout, after which the pick sticks.
+ */
+export function useLayoutController(
+  initial: LayoutMode = 'forceDirected',
+): ExplorerLayoutController {
+  const [layout, setLayout] = useState<{ mode: LayoutMode; pinned: boolean }>({
+    mode: initial,
+    pinned: false,
+  })
+
+  const applySuggested = useCallback((suggested?: LayoutMode | null) => {
+    setLayout((previous) => ({
+      mode: nextLayout({ current: previous.mode, userPinned: previous.pinned, suggested }),
+      pinned: previous.pinned,
+    }))
+  }, [])
+
+  const pin = useCallback((next: LayoutMode) => {
+    setLayout({ mode: next, pinned: true })
+  }, [])
+
+  return useMemo(() => ({ mode: layout.mode, applySuggested, pin }), [applySuggested, layout.mode, pin])
+}
+
+/**
  * Data-source adapter decoupling the shell from where graph data comes from: the
  * app supplies Relate WASM operations, the MCP widget supplies host tool calls.
  */
@@ -132,10 +158,8 @@ export function useExplorerState({
   const [displayOptions, setDisplayOptions] = useState<GraphDisplayOptions>(() => ({
     ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
   }))
-  const [layout, setLayout] = useState<{ mode: LayoutMode; pinned: boolean }>({
-    mode: 'forceDirected',
-    pinned: false,
-  })
+  const layoutController = useLayoutController()
+  const { applySuggested: applySuggestedLayout, pin: handleLayoutChange } = layoutController
   const [appliedProtectedNodeIds, setAppliedProtectedNodeIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   )
@@ -146,17 +170,6 @@ export function useExplorerState({
     dataSource.fetchNeighborhood,
   )
   const { invalidate } = expansion
-
-  const applySuggestedLayout = useCallback((suggested?: LayoutMode | null) => {
-    setLayout((previous) => ({
-      mode: nextLayout({ current: previous.mode, userPinned: previous.pinned, suggested }),
-      pinned: previous.pinned,
-    }))
-  }, [])
-
-  const handleLayoutChange = useCallback((next: LayoutMode) => {
-    setLayout({ mode: next, pinned: true })
-  }, [])
 
   const applyResult = useCallback(
     ({
@@ -183,11 +196,6 @@ export function useExplorerState({
     [applySuggestedLayout, invalidate, replace],
   )
 
-  const layoutController = useMemo<ExplorerLayoutController>(
-    () => ({ mode: layout.mode, applySuggested: applySuggestedLayout, pin: handleLayoutChange }),
-    [applySuggestedLayout, handleLayoutChange, layout.mode],
-  )
-
   return {
     filters,
     graphState,
@@ -195,7 +203,7 @@ export function useExplorerState({
     loaders: dataSource.loaders,
     displayOptions,
     setDisplayOptions,
-    layoutMode: layout.mode,
+    layoutMode: layoutController.mode,
     layoutController,
     applySuggestedLayout,
     handleLayoutChange,
