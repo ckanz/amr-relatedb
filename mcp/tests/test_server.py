@@ -166,6 +166,28 @@ async def test_visualize_pathway_returns_citations_and_widget_graph(db_path):
 
 
 @pytest.mark.anyio
+async def test_pathway_protects_every_pathogen_an_ambiguous_selector_matches(db_path):
+    async with connected_session(db_path) as session:
+        result = await session.call_tool(
+            "visualize_resistance_pathway",
+            {
+                "pathogen": "i",
+                "drugClass": "carbapenem",
+                "priorityOnly": False,
+                "minPrevalence": 0,
+            },
+        )
+        structured = result.structured_content
+        pathogen_ids = [
+            node["id"]
+            for node in structured["graph"]["nodes"]
+            if node["label"] == "Pathogen"
+        ]
+        assert len(pathogen_ids) > 1
+        assert structured["protectedNodeIds"] == [*pathogen_ids, "drug_carbapenem"]
+
+
+@pytest.mark.anyio
 async def test_compare_pathogens_returns_widget_graph_and_layout_hints(db_path):
     async with connected_session(db_path) as session:
         result = await session.call_tool(

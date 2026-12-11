@@ -73,6 +73,14 @@ def _tool_failure(action: str, exc: Exception) -> ToolError:
     return ToolError(f"{action}: {exc}")
 
 
+def _selector_matches(node: dict[str, Any], selector: str) -> bool:
+    """Mirror the pathway query's selector rule: exact id or case-insensitive name substring."""
+    name = node.get("properties", {}).get("name")
+    return node["id"] == selector or (
+        isinstance(name, str) and selector.lower() in name.lower()
+    )
+
+
 def _graph_result(
     connection: Any,
     result: queries.QueryResult,
@@ -171,16 +179,13 @@ def create_server(
                     "Supply at least one of pathogen, gene, or drugClass. "
                     "Use search_amr_graph to discover valid names and IDs."
                 )
-            resolved: dict[str, str] = {}
             for label, value, argument in (
                 ("Pathogen", pathogen, "pathogen"),
                 ("ResistanceGene", gene, "gene"),
                 ("DrugClass", drugClass, "drugClass"),
             ):
                 if value is not None:
-                    resolved[label] = snapshots.require_entity(
-                        connection, label, value, argument
-                    )
+                    snapshots.require_entity(connection, label, value, argument)
             result = queries.get_resistance_pathway(
                 connection,
                 pathogen=pathogen,
@@ -192,11 +197,15 @@ def create_server(
                 minPrevalence=minPrevalence,
                 includeStrictVariants=includeStrictVariants,
             )
-            # Protect the view's subject so widget layer toggles never hide it.
+            # Protect the view's subject so widget layer toggles never hide it. A
+            # selector can match several nodes (the query uses name CONTAINS), so
+            # every matching pathogen and drug class in the result is protected.
             protected_node_ids = [
-                resolved[label]
-                for label in ("Pathogen", "DrugClass")
-                if label in resolved
+                node["id"]
+                for label, selector in (("Pathogen", pathogen), ("DrugClass", drugClass))
+                if selector is not None
+                for node in result.graph["nodes"]
+                if node["label"] == label and _selector_matches(node, selector)
             ]
             return _graph_result(
                 connection,
