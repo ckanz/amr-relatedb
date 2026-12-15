@@ -2,7 +2,6 @@
 
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AtlasHubSummary } from '../../db/atlasQueries'
 import { getDefaultLandingPathogen } from '../../db/pathogenQueries'
 import { DEFAULT_ACTIVE_QUERY, executeActiveQuery, type ActiveQuery } from '../../queryPresets'
 import { deferred, makeDefaultFilters, makeGraphState } from '../../test/componentTestUtils'
@@ -27,6 +26,11 @@ const LANDING: ActiveQuery = {
   type: 'pathogens',
   pathogenIds: ['path_klebsiella_pneumoniae'],
   pathogenNames: ['Klebsiella pneumoniae'],
+}
+const ANTIBIOTIC: ActiveQuery = {
+  type: 'drugClasses',
+  drugClassIds: ['drug_carbapenem'],
+  drugClassNames: ['carbapenem'],
 }
 function makeNode(id: string, label: GraphNode['label']): GraphNode {
   return { id, label, properties: { name: id } }
@@ -60,7 +64,6 @@ describe('useQueryRunner', () => {
       useRunner({ isReady: true, filters: FILTERS, graphState }),
     )
 
-    expect(result.current.viewMode).toBe('canvas')
     expect(result.current.layoutMode).toBe('forceDirected')
     expect(result.current.queryUi.isQuerying).toBe(true)
     await waitFor(() => expect(result.current.activeQuery).toEqual(LANDING))
@@ -160,84 +163,19 @@ describe('useQueryRunner', () => {
     expect(result.current.queryUi.error).toBeNull()
   })
 
-  it('selects an Atlas hub, returns to canvas, and selects the hub node in results', async () => {
-    const hub: AtlasHubSummary = {
-      id: 'hub-1',
-      name: 'Hub One',
-      label: 'Pathogen',
-      isPriority: true,
-      geneCount: 2,
-      plasmidBorneCount: 1,
-      plasmidSharePct: 50,
-    }
-    const hubResult: GraphQueryResult = {
-      data: { nodes: [makeNode(hub.id, 'Pathogen')], rels: [] },
-      truncated: false,
-      elapsedMs: 7,
-    }
-    vi.mocked(executeActiveQuery).mockResolvedValueOnce(hubResult)
-    const graphState = makeGraphState()
-    const { result, rerender } = renderHook(
-      ({ isReady }) => useRunner({ isReady, filters: FILTERS, graphState }),
-      { initialProps: { isReady: false } },
-    )
-
-    act(() => result.current.setViewMode('atlas'))
-    act(() => result.current.handleSelectHub(hub))
-
-    expect(result.current.activeQuery).toEqual({
-      type: 'hub',
-      hubId: hub.id,
-      hubName: hub.name,
-      dimension: hub.label,
-    })
-    expect(result.current.viewMode).toBe('canvas')
-
-    rerender({ isReady: true })
-    await waitFor(() => expect(result.current.queryUi.elapsedMs).toBe(7))
-    expect(graphState.setSelectedNodeId).toHaveBeenCalledWith(hub.id)
-  })
-
-  it('defaults pathogen queries to force-directed until the layout is pinned', () => {
+  it('defaults pathogen and antibiotic queries to force-directed until layout is pinned', () => {
     const graphState = makeGraphState()
     const { result } = renderHook(() =>
       useRunner({ isReady: false, filters: FILTERS, graphState }),
     )
-    const browseHub: ActiveQuery = {
-      type: 'browseHub',
-      nodeId: 'hub-1',
-      label: 'Pathogen',
-      name: 'Hub One',
-    }
 
-    act(() => result.current.handleQueryChange(browseHub))
-    expect(result.current.layoutMode).toBe('circular')
     act(() => result.current.handleQueryChange(LANDING))
+    expect(result.current.layoutMode).toBe('forceDirected')
+    act(() => result.current.handleQueryChange(ANTIBIOTIC))
     expect(result.current.layoutMode).toBe('forceDirected')
 
     act(() => result.current.handleLayoutChange('circular'))
-    act(() => result.current.handleQueryChange(LANDING))
+    act(() => result.current.handleQueryChange(ANTIBIOTIC))
     expect(result.current.layoutMode).toBe('circular')
-  })
-
-  it('uses circular browse layouts until the layout is pinned', () => {
-    const graphState = makeGraphState()
-    const { result } = renderHook(() =>
-      useRunner({ isReady: false, filters: FILTERS, graphState }),
-    )
-    const browseHub: ActiveQuery = {
-      type: 'browseHub',
-      nodeId: 'hub-1',
-      label: 'Pathogen',
-      name: 'Hub One',
-    }
-
-    act(() => result.current.handleQueryChange(browseHub))
-    expect(result.current.layoutMode).toBe('circular')
-
-    act(() => result.current.handleLayoutChange('forceDirected'))
-    act(() => result.current.handleQueryChange({ ...browseHub, nodeId: 'hub-2' }))
-    expect(result.current.layoutMode).toBe('forceDirected')
-
   })
 })

@@ -1,4 +1,4 @@
-import type { BackdropViewport } from '../pathogenBackdrop'
+import type { BackdropPaintName, BackdropViewport } from '../pathogenBackdrop'
 import { gridLayer } from './grid'
 import { pathogenNamesLayer } from './pathogenNames'
 
@@ -24,21 +24,10 @@ export type BackdropNodeReader = () => ReadonlyMap<string, BackdropNodeSnapshot>
 /**
  * A pathogen name placed on the map in world (layout) coordinates. Placement happens
  * once per settled layout, so painting only projects it with the current viewport.
+ * Optional landmark decoration adds semantic-zoom resistome labels without changing
+ * the imperative painting contract.
  */
-export interface BackdropName {
-  /** Landmark (pathogen) id. */
-  id: string
-  /** Painted text. */
-  text: string
-  /** Label centre in world units. */
-  x: number
-  /** Label centre in world units. */
-  y: number
-  /** Font size in world units; the painted size is `fontSize × zoom`. */
-  fontSize: number
-  /** Legibility alpha (0-1) fixed at placement: lower when nodes cover the name. */
-  alpha: number
-}
+export type BackdropName = BackdropPaintName
 
 /** Everything an ordered backdrop layer needs to paint one frame. */
 export interface BackdropPaintContext {

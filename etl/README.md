@@ -9,7 +9,8 @@ Zero raw or derived CARD data is committed to Git—all outputs under `etl/raw_d
 Run from the repository root:
 
 ```sh
-# 1. Stream and extract aro_index.tsv + card_prevalence.txt into etl/raw_data/
+# 1. Stream Broad Street once for aro_index.tsv, card.json, and optional aro.json;
+#    fetch the separate prevalence archive as card_prevalence.txt in etl/raw_data/.
 python3 etl/fetch_card.py
 
 # 2. Build deterministic JSON seed at frontend/public/data/amr_seed.json
@@ -26,6 +27,8 @@ Pass `--help` to any script for custom paths. `fetch_card.py` skips files that a
 * **Nodes:** `Pathogen`, `ResistanceGene`, `DrugClass`, `Mechanism`.
 * **Relationships:** `(:Pathogen)-[:HARBORS]->(:ResistanceGene)`, `(:ResistanceGene)-[:CONFERS_RESISTANCE_TO]->(:DrugClass)`, and `(:ResistanceGene)-[:USES_MECHANISM]->(:Mechanism)`.
 * **Lossless prevalence:** Each `HARBORS` edge preserves all four NCBI percentage columns (Chromosome, Plasmid, WGS, Genomic Island) plus the maximum value and source for both `perfect` and `perfect_strict` criteria. Missing values stay `null` (never coerced to `0`).
+* **CARD ontology text:** `ResistanceGene.description` comes from `card.json`'s `ARO_description`. `DrugClass` and `Mechanism` nodes store normalized `category_aro_accession` values and `category_aro_description` text from their `ARO_category` entries, with optional `aro.json` record-list or OBO Graph definitions as fallbacks. These optional text fields are `null` when the source files or definitions are unavailable.
+* **Resistome totals:** Each `Pathogen` stores `drugClassCount` (distinct drug classes reachable through its harbored genes) and `plasmidGeneCount` (distinct harbored genes with a positive perfect or strict-variant plasmid percentage), computed deterministically from the seed edges.
 * **Omitted sequence fields:** Sequence-only columns (`Model Sequence ID`, `Protein Accession`, `DNA Accession`) are excluded to keep the browser seed under 10 MiB. See `etl/build_relate_db.py` for the exact Cypher ingestion statements.
 
 ## Tests

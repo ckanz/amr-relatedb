@@ -182,6 +182,8 @@ export interface ClusterExtent {
    * per angular bucket, indexed like `bucketIndex`. 0 = no members in that direction.
    */
   buckets: number[]
+  /** Optional conservative member bounds for cheap collision rejection (computed by `clusterExtent`). */
+  bounds?: LabelBox
 }
 
 function bucketIndex(angle: number): number {
@@ -207,16 +209,27 @@ export function clusterExtent(
 ): ClusterExtent {
   const buckets = new Array<number>(BACKDROP_ANGULAR_BUCKET_COUNT).fill(0)
   let radius = nodeRadius
+  const bounds = {
+    left: landmark.x - nodeRadius,
+    right: landmark.x + nodeRadius,
+    top: landmark.y - nodeRadius,
+    bottom: landmark.y + nodeRadius,
+  }
   for (const member of members) {
     const dx = member.x - landmark.x
     const dy = member.y - landmark.y
-    const reach = Math.hypot(dx, dy) + (member.radius ?? nodeRadius)
+    const memberRadius = member.radius ?? nodeRadius
+    const reach = Math.hypot(dx, dy) + memberRadius
     radius = Math.max(radius, reach)
     const bucket = bucketIndex(Math.atan2(dy, dx))
     buckets[bucket] = Math.max(buckets[bucket], reach)
+    bounds.left = Math.min(bounds.left, member.x - memberRadius)
+    bounds.right = Math.max(bounds.right, member.x + memberRadius)
+    bounds.top = Math.min(bounds.top, member.y - memberRadius)
+    bounds.bottom = Math.max(bounds.bottom, member.y + memberRadius)
   }
 
-  return { centerX: landmark.x, centerY: landmark.y, radius, buckets }
+  return { centerX: landmark.x, centerY: landmark.y, radius, buckets, bounds }
 }
 
 /**
@@ -232,6 +245,16 @@ export function extentAt(
   return Math.max(nodeRadius, extent.buckets[bucketIndex(angle)] ?? 0)
 }
 
+/** Width and height used by radial collision avoidance for one semantic label. */
+export interface BackdropLabelSize {
+  /** Conservative label width in world units. */
+  width: number
+  /** Conservative label height in world units. */
+  height: number
+  /** Width used to decide whether the pinned ring has ample angular space. */
+  angularWidth?: number
+}
+
 /** A placed pathogen name in world (layout) coordinates. */
 export interface PlacedName {
   /** Landmark (pathogen) id the label belongs to. */
@@ -242,6 +265,12 @@ export interface PlacedName {
   y: number
   /** Font size in world units; it scales with zoom exactly like the graph. */
   fontSize: number
+  /** Conservative collision width in world units. */
+  width: number
+  /** Conservative collision height in world units. */
+  height: number
+  /** Whether the ring sector can accommodate a Resistome Field Card. */
+  ampleAngularSpace: boolean
 }
 
 /** Angle step between candidate label directions (15°). */
@@ -284,12 +313,14 @@ function preferredAngle(extent: ClusterExtent, landmarkCount: number): number {
   return Math.atan2(extent.centerY, extent.centerX)
 }
 
-/** Distance from a point to the nearest point of a box (0 when inside). */
-function distanceToBox(x: number, y: number, box: LabelBox): number {
+/** Squared distance from a point to the nearest point of a box (0 when inside). */
+function distanceToBoxSquared(x: number, y: number, box: LabelBox): number {
   const nearestX = Math.max(box.left, Math.min(x, box.right))
   const nearestY = Math.max(box.top, Math.min(y, box.bottom))
+  const dx = nearestX - x
+  const dy = nearestY - y
 
-  return Math.hypot(nearestX - x, nearestY - y)
+  return dx * dx + dy * dy
 }
 
 /**
@@ -299,23 +330,30 @@ function distanceToBox(x: number, y: number, box: LabelBox): number {
  * pathogen node itself.
  */
 function boxOverlapsExtent(box: LabelBox, extent: ClusterExtent, nodeRadius: number): boolean {
+  if (extent.bounds !== undefined && !boxesOverlap(box, extent.bounds)) {
+    return false
+  }
   const centreX = extent.centerX
   const centreY = extent.centerY
-  if (distanceToBox(centreX, centreY, box) === 0) {
+  const distanceSquared = distanceToBoxSquared(centreX, centreY, box)
+  if (distanceSquared === 0) {
     return true
+  }
+  // The conservative circle is a cheap rejection for the own cluster as well as the
+  // other clusters. Avoiding four atan2 calls per rejected candidate matters on rings.
+  if (distanceSquared >= extent.radius * extent.radius) {
+    return false
   }
 
   // Angular span of the box as seen from the cluster centre: the corners of a convex
   // box around an outside point always fit inside a half circle, found by removing
   // the largest gap between the sorted corner angles.
   const angles = [
-    { x: box.left, y: box.top },
-    { x: box.right, y: box.top },
-    { x: box.right, y: box.bottom },
-    { x: box.left, y: box.bottom },
-  ]
-    .map((corner) => Math.atan2(corner.y - centreY, corner.x - centreX))
-    .sort((a, b) => a - b)
+    Math.atan2(box.top - centreY, box.left - centreX),
+    Math.atan2(box.top - centreY, box.right - centreX),
+    Math.atan2(box.bottom - centreY, box.right - centreX),
+    Math.atan2(box.bottom - centreY, box.left - centreX),
+  ].sort((a, b) => a - b)
   let maxGap = -1
   let spanStart = 0
   for (let index = 0; index < angles.length; index += 1) {
@@ -343,7 +381,8 @@ function boxOverlapsExtent(box: LabelBox, extent: ClusterExtent, nodeRadius: num
     }
   }
 
-  return distanceToBox(centreX, centreY, box) < Math.max(nodeRadius, maxReach)
+  const reach = Math.max(nodeRadius, maxReach)
+  return distanceSquared < reach * reach
 }
 
 /**
@@ -368,29 +407,40 @@ function boxOverlapsExtent(box: LabelBox, extent: ClusterExtent, nodeRadius: num
  * @param clusters Cluster extents per landmark id, world coordinates.
  * @param measure Text measurer `(name, fontSize) => width`, in the same units.
  * @param fontSize World font size shared by every name.
- * @returns One placement per landmark: label centre and font size, world units.
+ * @param labelSizes Optional semantic label/card bounds; omitted entries use the plain name box.
+ * @returns One placement per landmark: label centre, font size, bounds, and angular capacity.
  */
 export function placeNames(
   landmarks: ReadonlyArray<BackdropLandmark>,
   clusters: ReadonlyMap<string, ClusterExtent>,
   measure: (name: string, fontSize: number) => number,
   fontSize: number = BACKDROP_WORLD_FONT_SIZE,
+  labelSizes?: ReadonlyMap<string, BackdropLabelSize>,
 ): PlacedName[] {
   const nodeRadius = BACKDROP_DEFAULT_NODE_WORLD_RADIUS
   const entries = landmarks.map((landmark) => ({
     landmark,
     extent:
       clusters.get(landmark.id) ?? clusterExtent({ x: landmark.x, y: landmark.y }, [], nodeRadius),
+    size: labelSizes?.get(landmark.id) ?? {
+      width: measure(landmark.name, fontSize),
+      height: fontSize * BACKDROP_LABEL_HEIGHT_RATIO,
+    },
   }))
 
   const placed: Array<{ name: PlacedName; box: LabelBox }> = []
   for (const entry of entries) {
-    const { landmark, extent } = entry
-    const width = measure(landmark.name, fontSize)
-    const halfWidth = width / 2 + BACKDROP_LABEL_PADDING / 2
-    const halfHeight = (fontSize * BACKDROP_LABEL_HEIGHT_RATIO) / 2 + BACKDROP_LABEL_PADDING / 2
+    const { landmark, extent, size } = entry
+    const halfWidth = size.width / 2 + BACKDROP_LABEL_PADDING / 2
+    const halfHeight = size.height / 2 + BACKDROP_LABEL_PADDING / 2
     const preferred = preferredAngle(extent, entries.length)
     const pushStep = extent.radius + Math.hypot(halfWidth, halfHeight)
+    const ringRadius = Math.hypot(landmark.x, landmark.y)
+    const angularWidth = size.angularWidth ?? size.width
+    const ampleAngularSpace = entries.length === 1 ||
+      (entries.length > 1 && ringRadius > 0 &&
+        2 * ringRadius * Math.sin(Math.PI / entries.length) >=
+          angularWidth + BACKDROP_LABEL_PADDING * 2)
 
     const accepts = (box: LabelBox): boolean => {
       if (boxOverlapsExtent(box, extent, nodeRadius)) {
@@ -402,7 +452,10 @@ export function placeNames(
         }
         // Cheap conservative pre-filter: outside the other cluster's bounding circle
         // the label cannot overlap it, so the precise angular check only runs nearby.
-        if (distanceToBox(other.extent.centerX, other.extent.centerY, box) >= other.extent.radius) {
+        if (
+          distanceToBoxSquared(other.extent.centerX, other.extent.centerY, box) >=
+          other.extent.radius * other.extent.radius
+        ) {
           continue
         }
         if (boxOverlapsExtent(box, other.extent, nodeRadius)) {
@@ -426,7 +479,13 @@ export function placeNames(
         const distance = clearance + halfWidth * Math.abs(dirX) + halfHeight * Math.abs(dirY)
         const x = extent.centerX + dirX * distance
         const y = extent.centerY + dirY * distance
-        const box = paddedBox(labelBox(x, y, width, fontSize))
+        const height = size.height
+        const box = paddedBox({
+          left: x - size.width / 2,
+          right: x + size.width / 2,
+          top: y - height / 2,
+          bottom: y + height / 2,
+        })
         fallback ??= { x, y, box }
         if (accepts(box)) {
           chosen = { x, y, box }
@@ -437,7 +496,18 @@ export function placeNames(
 
     const winner = chosen ?? fallback
     if (winner !== null) {
-      placed.push({ name: { id: landmark.id, x: winner.x, y: winner.y, fontSize }, box: winner.box })
+      placed.push({
+        name: {
+          id: landmark.id,
+          x: winner.x,
+          y: winner.y,
+          fontSize,
+          width: size.width,
+          height: size.height,
+          ampleAngularSpace,
+        },
+        box: winner.box,
+      })
     }
   }
 

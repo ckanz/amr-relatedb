@@ -2,13 +2,11 @@ import { useCallback, useEffect, useMemo, useRef } from 'react'
 import init from '@relate/relate-wasm'
 import wasmUrl from '@relate/relate-wasm/relate_bg.wasm?url'
 import './styles/index.css'
-import AtlasView from './components/AtlasView'
 import ExplorerCanvas from './components/ExplorerCanvas'
 import ExplorerSidebar from './components/ExplorerSidebar'
 import { HydrationErrorOverlay } from './components/HydrationErrorOverlay'
 import LoadingOverlay from './components/LoadingOverlay'
 import TopNavBar from './components/TopNavBar'
-import { WorkspaceHeading } from './components/WorkspaceHeading'
 import { relateInspectorLoaders } from './db/inspectorLoaders'
 import { expandNodeNeighborhood } from './db/queries'
 import { configureRelateInit } from './db/relateClient'
@@ -29,9 +27,6 @@ const EXPLORER_DATA_SOURCE: ExplorerDataSource = {
   loaders: relateInspectorLoaders,
 }
 
-// Atlas remains implemented for a future view, but Canvas is the only exposed view for now.
-const SHOW_VIEW_SWITCHER = false
-
 function App() {
   const { status, progress, error: hydrationError, startHydration } = useHydration()
   const { theme, changeTheme } = usePersistentTheme()
@@ -49,10 +44,7 @@ function App() {
   const {
     activeQuery,
     queryUi,
-    viewMode,
-    setViewMode,
     handleQueryChange,
-    handleSelectHub,
     recordQueryElapsed,
     dismissQueryError,
   } = useQueryRunner({
@@ -82,12 +74,9 @@ function App() {
         queryError={queryUi.error}
         noResults={queryUi.noResults}
         theme={theme}
-        viewMode={viewMode}
         onQueryChange={handleQueryChange}
         onThemeChange={changeTheme}
-        onViewModeChange={setViewMode}
         onDismissQueryError={dismissQueryError}
-        showViewSwitcher={SHOW_VIEW_SWITCHER}
       />
       <div className="app-workspace">
         <ExplorerSidebar
@@ -99,23 +88,11 @@ function App() {
           onQueryChange={handleQueryChange}
         />
         <main className="app-main">
-          <WorkspaceHeading
-            activeQuery={activeQuery}
-            viewMode={viewMode}
-            nodeCount={explorer.graphState.nodes.size}
-            relationshipCount={explorer.graphState.relationships.size}
-            visibleNodeCount={visibleGraph.nodes.size}
-            visibleRelationshipCount={visibleGraph.relationships.size}
+          <ExplorerCanvas
+            explorer={explorer}
+            isReady={isReady}
+            protectedNodeIds={protectedNodeIds}
           />
-          {viewMode === 'atlas' ? (
-            <AtlasView filters={explorer.filters} isReady={isReady} onSelectHub={handleSelectHub} />
-          ) : (
-            <ExplorerCanvas
-              explorer={explorer}
-              isReady={isReady}
-              protectedNodeIds={protectedNodeIds}
-            />
-          )}
         </main>
       </div>
       {status === 'loading' && <LoadingOverlay stage={progress.stage} pct={progress.pct} />}

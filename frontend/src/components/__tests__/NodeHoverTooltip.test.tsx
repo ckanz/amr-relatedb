@@ -224,6 +224,36 @@ describe('NodeHoverTooltip', () => {
     ).toBeDefined()
   })
 
+  it('shows a trimmed two-line-clamped CARD description preview', () => {
+    const base = VISIBLE_NODES.get('gene-1') as GraphNode
+    const node: GraphNode = {
+      ...base,
+      properties: {
+        ...base.properties,
+        description: '  A concise CARD definition that can wrap onto a second line.  ',
+      },
+    }
+    render(<NodeHoverTooltip {...makeProps({ node })} />)
+
+    const preview = screen.getByText(
+      'A concise CARD definition that can wrap onto a second line.',
+    )
+    expect(preview.classList.contains('node-hover-tooltip-description')).toBe(true)
+    expect(preview.style.webkitLineClamp).toBe('2')
+    expect(preview.style.overflow).toBe('hidden')
+  })
+
+  it('omits blank or missing description previews', () => {
+    const base = VISIBLE_NODES.get('gene-1') as GraphNode
+    const node: GraphNode = {
+      ...base,
+      properties: { ...base.properties, description: '  \n ' },
+    }
+    const { container } = render(<NodeHoverTooltip {...makeProps({ node })} />)
+
+    expect(container.querySelector('.node-hover-tooltip-description')).toBeNull()
+  })
+
   it('switches the prevalence line to strict-variant measurements under those filters', () => {
     render(
       <NodeHoverTooltip

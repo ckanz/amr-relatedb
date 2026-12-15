@@ -40,8 +40,6 @@ const NON_PRIORITY_PATHOGEN_NODE_SIZE = 28
 const DRUG_CLASS_NODE_SIZE = 30
 const MECHANISM_NODE_SIZE = 24
 const RESISTANCE_GENE_NODE_SIZE = 16
-const COMPACT_NODE_SIZE = 15
-const COMPACT_NON_PRIORITY_NODE_SIZE = 10
 
 const ROLE_NODE_SIZES: Record<NodeLabel, number> = {
   Pathogen: PATHOGEN_NODE_SIZE,
@@ -53,12 +51,10 @@ const ROLE_NODE_SIZES: Record<NodeLabel, number> = {
 const PLASMID_HARBORS_WIDTH = 3
 const HARBORS_WIDTH = 2
 const DEFAULT_RELATIONSHIP_WIDTH = 1
-const COMPACT_RELATIONSHIP_WIDTH = 1
 
 /** Presentation controls for converting a domain node to an NVL node. */
 export interface NvlNodeOptions {
   selectedNodeId?: string | null
-  compact?: boolean
   /** Fixed layout coordinates; when provided the NVL node is emitted as pinned at this position. */
   pinPosition?: { x: number; y: number }
   /** Reduce the node's alpha when it is outside the active hover neighborhood. */
@@ -67,7 +63,6 @@ export interface NvlNodeOptions {
 
 /** Presentation controls for converting a domain relationship to NVL. */
 export interface NvlRelationshipOptions {
-  compact?: boolean
   /** Reduce the relationship's alpha when it is outside the active hover neighborhood. */
   dimmed?: boolean
 }
@@ -102,13 +97,12 @@ export function toHarborsPrevalence(rel: GraphRel): HarborsPrevalence {
 
 /**
  * Maps domain identity and priority metadata to NVL captions, colors, sizes, icons, and
- * selection. Non-compact sizes are role-based (pathogens and drug classes dominate, genes stay
- * small); compact sizes are fixed for Atlas thumbnails. A `pinPosition` pins the node at that
- * position.
+ * selection. Sizes are role-based (pathogens and drug classes dominate, genes stay small).
+ * A `pinPosition` pins the node at that position.
  */
 export function toNvlNode(
   node: GraphNode,
-  { selectedNodeId = null, compact = false, pinPosition, dimmed = false }: NvlNodeOptions = {},
+  { selectedNodeId = null, pinPosition, dimmed = false }: NvlNodeOptions = {},
 ): Node {
   const name = node.properties.name
   const isNonPriorityPathogen = node.label === 'Pathogen' && node.properties.isPriority === false
@@ -118,14 +112,8 @@ export function toNvlNode(
     id: node.id,
     color: dimmed ? dimNvlColor(color) : color,
     icon: NODE_ICONS[node.label],
-    ...(compact ? {} : { caption: typeof name === 'string' ? name : node.id }),
-    size: compact
-      ? isNonPriorityPathogen
-        ? COMPACT_NON_PRIORITY_NODE_SIZE
-        : COMPACT_NODE_SIZE
-      : isNonPriorityPathogen
-        ? NON_PRIORITY_PATHOGEN_NODE_SIZE
-        : ROLE_NODE_SIZES[node.label],
+    caption: typeof name === 'string' ? name : node.id,
+    size: isNonPriorityPathogen ? NON_PRIORITY_PATHOGEN_NODE_SIZE : ROLE_NODE_SIZES[node.label],
     selected: node.id === selectedNodeId,
     ...(pinPosition ? { x: pinPosition.x, y: pinPosition.y, pinned: true } : {}),
   }
@@ -133,12 +121,12 @@ export function toNvlNode(
 
 /**
  * Maps a domain relationship to NVL, highlighting HARBORS edges with positive plasmid
- * prevalence under the active filters. Compact mode omits captions and normalizes width.
+ * prevalence under the active filters.
  */
 export function toNvlRelationship(
   rel: GraphRel,
   filters: QueryFilters,
-  { compact = false, dimmed = false }: NvlRelationshipOptions = {},
+  { dimmed = false }: NvlRelationshipOptions = {},
 ): Relationship {
   const plasmidBorne = rel.type === 'HARBORS' && isPlasmidBorne(toHarborsPrevalence(rel), filters)
   const color = plasmidBorne
@@ -152,14 +140,12 @@ export function toNvlRelationship(
     from: rel.from,
     to: rel.to,
     type: rel.type,
-    ...(compact ? {} : { caption: plasmidBorne ? `${rel.type} (plasmid)` : rel.type }),
+    caption: plasmidBorne ? `${rel.type} (plasmid)` : rel.type,
     color: dimmed ? dimNvlColor(color) : color,
-    width: compact
-      ? COMPACT_RELATIONSHIP_WIDTH
-      : plasmidBorne
-        ? PLASMID_HARBORS_WIDTH
-        : rel.type === 'HARBORS'
-          ? HARBORS_WIDTH
-          : DEFAULT_RELATIONSHIP_WIDTH,
+    width: plasmidBorne
+      ? PLASMID_HARBORS_WIDTH
+      : rel.type === 'HARBORS'
+        ? HARBORS_WIDTH
+        : DEFAULT_RELATIONSHIP_WIDTH,
   }
 }

@@ -136,7 +136,7 @@ describe('hydrateDatabase with the fixture', () => {
     await expectFixtureCounts()
   })
 
-  it('round-trips every node property without additions', async () => {
+  it('round-trips non-null node properties and omits null ontology text', async () => {
     for (const pathogen of fixture.pathogens) {
       expect(await nodeProperties(pathogen.id, 'Pathogen')).toEqual(pathogen)
     }
@@ -144,7 +144,7 @@ describe('hydrateDatabase with the fixture', () => {
     for (const gene of fixture.genes) {
       const { models, ...scalars } = gene
       expect(await nodeProperties(gene.id, 'ResistanceGene')).toEqual({
-        ...scalars,
+        ...Object.fromEntries(Object.entries(scalars).filter(([, value]) => value !== null)),
         modelIds: models.map((model) => model.modelId),
         modelNames: models.map((model) => model.modelName),
         modelTypes: models.map((model) => model.modelType ?? ''),
@@ -152,12 +152,23 @@ describe('hydrateDatabase with the fixture', () => {
     }
 
     for (const drugClass of fixture.drugClasses) {
-      expect(await nodeProperties(drugClass.id, 'DrugClass')).toEqual(drugClass)
+      expect(await nodeProperties(drugClass.id, 'DrugClass')).toEqual(
+        Object.fromEntries(Object.entries(drugClass).filter(([, value]) => value !== null)),
+      )
     }
 
     for (const mechanism of fixture.mechanisms) {
-      expect(await nodeProperties(mechanism.id, 'Mechanism')).toEqual(mechanism)
+      expect(await nodeProperties(mechanism.id, 'Mechanism')).toEqual(
+        Object.fromEntries(Object.entries(mechanism).filter(([, value]) => value !== null)),
+      )
     }
+
+    const carbapenem = await nodeProperties('drug_carbapenem', 'DrugClass')
+    expect(carbapenem.description).toBe('A broad-spectrum beta-lactam antibiotic class.')
+    expect(carbapenem.aroAccession).toBe('ARO:0000002')
+    const oxa = await nodeProperties('gene_aro3000002', 'ResistanceGene')
+    expect(oxa).not.toHaveProperty('description')
+    expect(Object.values(oxa)).not.toContain('null')
   })
 
   it('round-trips every relationship property and omits null prevalence values', async () => {

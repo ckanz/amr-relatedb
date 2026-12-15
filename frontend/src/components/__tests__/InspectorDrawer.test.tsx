@@ -164,6 +164,64 @@ describe('InspectorDrawer content', () => {
     expect(screen.getByText('Mobile resistance (plasmid-borne)')).toBeDefined()
   })
 
+  it('shows a trimmed prose description at the top without duplicating its property row', async () => {
+    const describedDetails: NodeDetails = {
+      ...details,
+      node: {
+        ...details.node,
+        properties: {
+          ...details.node.properties,
+          description: '  KPC-2 hydrolyzes carbapenem antibiotics.  ',
+        },
+      },
+    }
+    const { container } = renderDrawer(successfulLoaders(describedDetails))
+
+    const summary = await screen.findByLabelText('Description')
+    expect(summary.textContent).toBe('KPC-2 hydrolyzes carbapenem antibiotics.')
+    expect(container.querySelector('.inspector-tab-content')?.firstElementChild).toBe(summary)
+    expect(screen.queryByRole('row', { name: /Description/ })).toBeNull()
+  })
+
+  it('omits empty descriptions from both the summary and properties', async () => {
+    const blankDetails: NodeDetails = {
+      ...details,
+      node: {
+        ...details.node,
+        properties: { ...details.node.properties, description: '  \n ' },
+      },
+    }
+    renderDrawer(successfulLoaders(blankDetails))
+
+    await screen.findByRole('row', { name: 'Gene family KPC' })
+    expect(screen.queryByLabelText('Description')).toBeNull()
+    expect(screen.queryByRole('row', { name: /Description/ })).toBeNull()
+  })
+
+  it.each(['DrugClass', 'Mechanism'] as const)(
+    'links %s ARO accessions to CARD automatically',
+    async (label) => {
+      const node: GraphNode = {
+        id: `${label}-1`,
+        label,
+        properties: { name: 'CARD term', aroAccession: 'ARO:0000102' },
+      }
+      renderDrawer(
+        successfulLoaders({
+          node,
+          neighborCounts: {},
+          harbors: { total: 0, matching: 0, plasmidBorne: 0 },
+        }),
+        { node },
+      )
+
+      const link = await screen.findByRole('link', {
+        name: /ARO:0000102.*opens in new tab/,
+      })
+      expect(link).toHaveProperty('href', 'https://card.mcmaster.ca/aro/0000102')
+    },
+  )
+
   it('renders the priority badge for a priority pathogen', async () => {
     const pathogen: GraphNode = {
       id: 'pathogen-1',

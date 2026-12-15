@@ -80,8 +80,14 @@ function makeNodes(count: number): GraphNode[] {
   return Array.from({ length: count }, (_, index) => makeNode(`node-${index + 1}`))
 }
 
-function makeRel(id: string, type: string, from: string, to: string): GraphRel {
-  return { id, type, from, to, properties: {} }
+function makeRel(
+  id: string,
+  type: string,
+  from: string,
+  to: string,
+  properties: Record<string, unknown> = {},
+): GraphRel {
+  return { id, type, from, to, properties }
 }
 
 function makeProps(overrides: Partial<GraphCanvasProps> = {}): GraphCanvasProps {
@@ -691,7 +697,11 @@ describe('GraphCanvas backdrop wiring', () => {
     beginPath: vi.fn(),
     moveTo: vi.fn(),
     lineTo: vi.fn(),
+    quadraticCurveTo: vi.fn(),
+    closePath: vi.fn(),
     stroke: vi.fn(),
+    fill: vi.fn(),
+    fillRect: vi.fn(),
     strokeText: vi.fn(),
     fillText: vi.fn(),
     font: '',
@@ -709,6 +719,7 @@ describe('GraphCanvas backdrop wiring', () => {
     context.setTransform.mockClear()
     context.stroke.mockClear()
     context.strokeText.mockClear()
+    context.fill.mockClear()
     context.fillText.mockClear()
     // jsdom cannot produce a 2D context; substitute a recording fake for this suite.
     HTMLCanvasElement.prototype.getContext = ((contextId: unknown) =>
@@ -847,6 +858,65 @@ describe('GraphCanvas backdrop wiring', () => {
 
     settleLayout()
     expect(context.fillText.mock.calls.map(([name]) => name)).toEqual(['p1', 'p2'])
+  })
+
+  it('derives enriched landmark cards from visible relationships and active filters', () => {
+    const graphState = makeGraphState(
+      [
+        makeNode('p1', 'Pathogen', {
+          isPriority: true,
+          geneCount: 2,
+          drugClassCount: 1,
+          plasmidGeneCount: 1,
+        }),
+        makeNode('g1', 'ResistanceGene', { shortName: 'KPC-2' }),
+        makeNode('d1', 'DrugClass'),
+      ],
+      {
+        relationships: new Map([
+          ['h1', makeRel('h1', 'HARBORS', 'p1', 'g1', {
+            perfectPct: 11.5,
+            perfectPlasmidPct: 5,
+            strictVariantPct: 20,
+            strictVariantPlasmidPct: 0,
+          })],
+          ['c1', makeRel('c1', 'CONFERS_RESISTANCE_TO', 'g1', 'd1')],
+        ]),
+      },
+    )
+    nvlMocks.getNodePositions.mockReturnValue([
+      { id: 'p1', x: 0, y: 0, size: 38 },
+      { id: 'g1', x: 100, y: 0, size: 16 },
+      { id: 'd1', x: 200, y: 0, size: 24 },
+    ])
+    const props = makeProps({
+      graphState,
+      filters: makeDefaultFilters({ priorityOnly: false, minPrevalence: 0 }),
+    })
+    const { rerender } = render(<GraphCanvas {...props} />)
+    giveCanvasSize(800, 600)
+    settleLayout()
+
+    const initialTexts = context.fillText.mock.calls.map(([text]) => text)
+    expect(context.fill).toHaveBeenCalled()
+    expect(initialTexts).toContain('WHO Priority · 1/2 genes · 1 drug class')
+    expect(initialTexts).toContain('Plasmid: 100% · 1/1 HARBORS')
+    expect(initialTexts).toContain('Signature: KPC-2 (11.5%)')
+
+    context.fillText.mockClear()
+    rerender(
+      <GraphCanvas
+        {...props}
+        filters={{ ...props.filters, includeStrictVariants: true }}
+        displayOptions={{ ...props.displayOptions, showDrugClasses: false }}
+      />,
+    )
+    flushFrame()
+
+    const updatedTexts = context.fillText.mock.calls.map(([text]) => text)
+    expect(updatedTexts).toContain('WHO Priority · 1/2 genes · 0/1 drug classes')
+    expect(updatedTexts).toContain('Plasmid: 0% · 0/1 HARBORS')
+    expect(updatedTexts).toContain('Signature: KPC-2 (20.0%)')
   })
 
   it('repaints the backdrop through the NVL pan and zoom callbacks', () => {

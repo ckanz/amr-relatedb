@@ -16,6 +16,7 @@ import { makeDefaultFilters } from '../../test/componentTestUtils'
 import { installMatchMedia, type MatchMediaMock } from '../../test/matchMediaMock'
 import { GraphKey } from '../../components/graph/GraphKey'
 import { GraphBackdrop } from '../../components/graph/GraphBackdrop'
+import { useVisibleGraph } from '../../hooks/useVisibleGraph'
 import { computePathogenPinMap } from '../../graph/pathogenAnchors'
 import { collectBackdropLandmarks } from '../../graph/pathogenBackdrop'
 import { McpWidget } from '../../mcp-widget'
@@ -38,7 +39,6 @@ const hostMocks = vi.hoisted(() => ({
   // Stable readers, like the real canvas's memoized callbacks: re-renders alone
   // (e.g. a theme class change) must not be what repaints the backdrop.
   getViewport: () => ({ ...hostMocks.viewport }),
-  relationships: [] as never[],
 }))
 
 vi.mock('@modelcontextprotocol/ext-apps/react', () => ({
@@ -56,15 +56,29 @@ vi.mock('../../components/GraphCanvas', () => ({
     // Mirror the real canvas: pinned pathogens become mural landmarks painted
     // behind the NVL container, using the production anchor and landmark code.
     // Memoized like the real canvas, so a re-render alone never repaints the backdrop.
-    const { nodes } = props.graphState
+    const { nodes, relationships } = props.graphState
+    const { nodes: visibleNodes, relationships: visibleRelationships } = useVisibleGraph(
+      nodes,
+      relationships,
+      props.filters,
+      props.displayOptions,
+      props.protectedNodeIds,
+    )
     const forceDirected = props.layout === 'forceDirected'
+    const pinMap = useMemo(
+      () => computePathogenPinMap(Array.from(visibleNodes.values()), forceDirected),
+      [visibleNodes, forceDirected],
+    )
     const landmarks = useMemo(
-      () =>
-        collectBackdropLandmarks(
-          nodes,
-          computePathogenPinMap(Array.from(nodes.values()), forceDirected),
-        ),
-      [nodes, forceDirected],
+      () => collectBackdropLandmarks(visibleNodes, pinMap, visibleRelationships, props.filters),
+      [visibleNodes, pinMap, visibleRelationships, props.filters],
+    )
+    const backdropRelationships = useMemo(
+      () => Array.from(visibleRelationships.values(), (relationship) => ({
+        source: relationship.from,
+        target: relationship.to,
+      })),
+      [visibleRelationships],
     )
     // NVL positions once the layout settles: the pinned pathogens sit on their anchors.
     const getNodes = useCallback(
@@ -85,7 +99,7 @@ vi.mock('../../components/GraphCanvas', () => ({
             landmarks={landmarks}
             getViewport={hostMocks.getViewport}
             getNodes={getNodes}
-            relationships={hostMocks.relationships}
+            relationships={backdropRelationships}
             placementKey={placementKey}
           />
         </div>
@@ -253,7 +267,11 @@ const fakeMuralContext = () => ({
   beginPath: vi.fn(),
   moveTo: vi.fn(),
   lineTo: vi.fn(),
+  quadraticCurveTo: vi.fn(),
+  closePath: vi.fn(),
   stroke: vi.fn(),
+  fill: vi.fn(),
+  fillRect: vi.fn(),
   strokeText: vi.fn(),
   fillText: vi.fn(),
   font: '',
@@ -313,6 +331,24 @@ function muralToolResult(names: readonly string[]) {
       elapsedMs: 5,
     },
   }
+}
+
+/** Expected compact title/subtitle content for the shared comparison fixture. */
+function expectedCompactMural(names: readonly string[]): string[] {
+  return names.flatMap((name) => [
+    name,
+    'WHO Priority · 1 gene · 0 drug classes · 0% plasmid',
+  ])
+}
+
+/** Expected rounded field-card content for the shared comparison fixture. */
+function expectedFieldCardMural(names: readonly string[]): string[] {
+  return names.flatMap((name) => [
+    name,
+    'WHO Priority · 1 gene · 0 drug classes',
+    'Plasmid: 0% · 0/1 HARBORS',
+    'Signature: none in active view',
+  ])
 }
 
 beforeEach(() => {
@@ -633,16 +669,9 @@ describe('MCP widget', () => {
     expect(muralContext.clearRect).toHaveBeenCalledWith(0, 0, 720, 560)
     expect(muralContext.stroke).toHaveBeenCalled()
     // Landmarks keep the pin map's deterministic name order.
-    expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual([
-      'Citrobacter freundii',
-      'Enterococcus faecium',
-      'Escherichia coli',
-      'Klebsiella pneumoniae',
-      'Pseudomonas aeruginosa',
-      'Salmonella enterica',
-      'Staphylococcus aureus',
-      'Streptococcus pneumoniae',
-    ])
+    expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(
+      expectedCompactMural(names),
+    )
   })
 
   it('pins pathway results force-directed without a layout hint, like the app', () => {
@@ -658,7 +687,10 @@ describe('MCP widget', () => {
     const canvas = muralCanvas()
     giveMuralSize(canvas, 640, 480)
     hostMocks.backdropHandle?.settle()
-    expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(names)
+    expect(muralContext.fill).toHaveBeenCalled()
+    expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(
+      expectedFieldCardMural(names),
+    )
   })
 
   it('repaints the backdrop with the updated viewport when the graph is panned and zoomed', () => {
@@ -670,7 +702,7 @@ describe('MCP widget', () => {
     const canvas = muralCanvas()
     giveMuralSize(canvas, 640, 480)
     hostMocks.backdropHandle?.settle()
-    expect(muralContext.fillText).toHaveBeenCalledTimes(names.length)
+    expect(muralContext.fillText).toHaveBeenCalledTimes(names.length * 4)
     muralContext.fillText.mockClear()
     muralContext.clearRect.mockClear()
 
@@ -679,7 +711,9 @@ describe('MCP widget', () => {
     // The repaint reads the new viewport: the backdrop is cleared and every name is
     // painted again, so the widget's map canvas moves exactly with the graph.
     expect(muralContext.clearRect).toHaveBeenCalledWith(0, 0, 640, 480)
-    expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(names)
+    expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(
+      expectedFieldCardMural(names),
+    )
   })
 })
 
@@ -768,7 +802,9 @@ describe('MCP widget backdrop parity', () => {
     act(() => hostMocks.backdropHandle?.settle())
 
     expect(muralContext.stroke).toHaveBeenCalled()
-    expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(names)
+    expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(
+      expectedFieldCardMural(names),
+    )
   })
 
   it('repaints the backdrop at the new size when the host resizes the widget', () => {
@@ -789,7 +825,9 @@ describe('MCP widget backdrop parity', () => {
     expect(canvas.width).toBe(960)
     expect(canvas.height).toBe(640)
     expect(muralContext.clearRect).toHaveBeenCalledWith(0, 0, 960, 640)
-    expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(names)
+    expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(
+      expectedFieldCardMural(names),
+    )
   })
 
   it('repaints the backdrop with the new theme colours when the host switches theme', async () => {

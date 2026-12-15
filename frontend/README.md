@@ -15,10 +15,10 @@ npm run dev
 
 ## App vs. MCP widget
 
-The app's Canvas tab and the MCP widget (`dist-mcp/mcp-widget.html`) mount the same shared explorer shell (`useExplorerState` + `ExplorerCanvas` → `GraphWorkspace`), so filters, the layout rule, display-option handling, protected nodes, the canvas overlays (graph key/legend, minimap, controls, hover tooltip), and theming behave identically. Exactly three differences are allowed:
+The app's full-bleed canvas and the MCP widget (`dist-mcp/mcp-widget.html`) mount the same shared explorer shell (`useExplorerState` + `ExplorerCanvas` → `GraphWorkspace`), so filters, the layout rule, display-option handling, protected nodes, the canvas overlays (graph key/legend, minimap, controls, hover tooltip, resistome field cards), and theming behave identically. Exactly three differences are allowed:
 
 1. **Data source** — the app queries the in-browser Relate WASM database (`expandNodeNeighborhood`, `relateInspectorLoaders`); the widget replays MCP tool-result snapshots and calls the host's `expand_node` tool for expansions.
-2. **Chrome** — the app adds the top navigation bar, the explorer sidebar (pathogen toggles and quick views), the workspace heading, the Atlas view, and the hydration overlays; the widget renders only the canvas. Canvas overlays are shared and appear in both.
+2. **Chrome** — the app adds the top navigation bar, the explorer sidebar (pathogen/antibiotic focus and comparison plus quick views), and the hydration overlays; the widget renders only the canvas. Canvas overlays are shared and appear in both.
 3. **Theme source** — the app resolves saved choice → system → dark; the widget resolves the host's theme → system → dark.
 
 Parity is guarded by `src/mcp/__tests__/explorerParity.test.tsx`, which renders both entry points with the same graph and asserts identical `GraphWorkspace` props apart from the documented data-source fields (`expansion` internals, `loaders`, `emptyStateDescription`, `as`).
@@ -40,7 +40,8 @@ Parity is guarded by `src/mcp/__tests__/explorerParity.test.tsx`, which renders 
 
 When testing UI changes locally (`npm run dev` or `npm run preview`):
 
-1. **Canvas & Pathogens:** App hydrates to 100% and opens on a single pinned pathogen hub. Adding 2–6 bacteria via **+ Compare** arranges them in poles/rings with shared resistance genes pulled between them.
-2. **Layer Pills & Layouts:** Toggling **Antibiotics**, **How it resists**, and **Spreadable only** updates the visible graph immediately without losing selections, and switching between Force-directed, Hierarchical, and Circular layouts re-fits cleanly.
-3. **Inspector & Expansion:** Clicking a node opens the right-hand Inspector (with CARD ARO links on genes and prevalence breakdowns); its **Expand neighbors** button expands the node's 1-hop neighborhood.
-4. **Atlas & Theme:** Switching to **Atlas** renders paginated mini-graph cards that open in Canvas when clicked; light/dark theme toggle persists across reloads.
+1. **Canvas & Pathogens:** App hydrates to 100% and opens on a single pinned pathogen hub. Adding bacteria via **+ Compare** arranges them in poles/rings with shared resistance genes pulled between them; zooming in reveals CARD resistome field cards.
+2. **Antibiotics:** Switch the sidebar to **Antibiotics**, then focus one drug class or use **+ Compare** to pin every connected pathogen on the same outer ring with shared genes and selected classes inside.
+3. **Layer Pills & Layouts:** Toggling **Antibiotics**, **How it resists**, and **Spreadable only** updates the visible graph immediately without losing selections, and switching between Force-directed, Hierarchical, and Circular layouts re-fits cleanly.
+4. **Inspector & Expansion:** Clicking a node opens the right-hand Inspector (with official CARD descriptions, ARO links, and prevalence breakdowns); its **Expand neighbors** button expands the node's 1-hop neighborhood.
+5. **Theme:** The light/dark theme toggle persists across reloads.

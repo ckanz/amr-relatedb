@@ -92,9 +92,6 @@ vi.mock('../components/GraphCanvas', () => ({
 vi.mock('../components/InspectorDrawer', () => ({
   default: () => <div data-testid="inspector-drawer" />,
 }))
-vi.mock('../components/AtlasView', () => ({
-  default: () => <div data-testid="atlas-view" />,
-}))
 
 const SEED: AmrSeed = {
   metadata: {
@@ -153,6 +150,10 @@ describe('App hydration and query composition', () => {
     render(<App />)
 
     expect(screen.getByText('Loading CARD data…')).toBeDefined()
+    expect(document.querySelector('.app-main')?.children).toHaveLength(1)
+    expect(document.querySelector('.app-main')?.firstElementChild?.className).toBe(
+      'app-canvas-region',
+    )
     expect(screen.getByTestId('top-nav').getAttribute('data-disabled')).toBe('true')
     expect(screen.getByTestId('explorer-sidebar').getAttribute('data-disabled')).toBe('true')
     expect(screen.getByTestId('graph-canvas').getAttribute('data-ready')).toBe('false')

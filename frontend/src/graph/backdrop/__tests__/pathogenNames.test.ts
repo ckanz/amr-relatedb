@@ -4,6 +4,7 @@ import {
   BACKDROP_WORLD_FONT_SIZE,
   estimateLabelWidth,
   type BackdropLandmark,
+  type BackdropResistome,
   type BackdropViewport,
 } from '../../pathogenBackdrop'
 import { BACKDROP_LABEL_ALPHA_FLOOR } from '../labelLegibility'
@@ -18,9 +19,26 @@ import {
   BACKDROP_MIN_HALO_WIDTH_PX,
   computeBackdropNames,
   pathogenNamesLayer,
+  refreshBackdropNameDecoration,
 } from '../pathogenNames'
 
 const landmark: BackdropLandmark = { id: 'p1', name: 'Klebsiella pneumoniae', x: 0, y: 0 }
+
+const richResistome = (overrides: Partial<BackdropResistome> = {}): BackdropResistome => ({
+  hasResistomeData: true,
+  isPriority: true,
+  priorityLabel: 'WHO Priority',
+  visibleGeneCount: 1,
+  totalGeneCount: 2,
+  visibleDrugClassCount: 1,
+  totalDrugClassCount: 1,
+  visibleHarborsCount: 1,
+  visiblePlasmidCount: 1,
+  totalPlasmidGeneCount: 1,
+  plasmidPercentage: 100,
+  signatureGenes: [{ id: 'g1', name: 'KPC-2', prevalence: 11.5 }],
+  ...overrides,
+})
 
 const viewport: BackdropViewport = {
   zoom: 1,
@@ -210,5 +228,54 @@ describe('computeBackdropNames', () => {
     )
 
     expect(name.alpha).toBeCloseTo(BACKDROP_LABEL_ALPHA_FLOOR)
+  })
+
+  it('carries measured field-card bounds and ample angular space into painting', () => {
+    const rich = { ...landmark, resistome: richResistome() }
+    const [name] = computeBackdropNames(
+      [rich],
+      nodes([['p1', 0, 0, BACKDROP_DEFAULT_NODE_WORLD_RADIUS]]),
+      [],
+      estimateLabelWidth,
+    )
+
+    expect(name.landmark).toBe(rich)
+    expect(name.ampleAngularSpace).toBe(true)
+    expect(name.decoration).toBeDefined()
+    expect(name.decoration?.width).toBeGreaterThanOrEqual(name.decoration?.card.width ?? 0)
+    expect(name.decoration?.height).toBeGreaterThanOrEqual(name.decoration?.card.height ?? 0)
+    expect(name.decoration?.card.signatureLines).toEqual(['Signature: KPC-2 (11.5%)'])
+  })
+
+  it('refreshes only decoration while preserving the settled placement and angular metadata', () => {
+    const rich = { ...landmark, resistome: richResistome() }
+    const [settled] = computeBackdropNames(
+      [rich],
+      nodes([['p1', 0, 0, BACKDROP_DEFAULT_NODE_WORLD_RADIUS]]),
+      [],
+      estimateLabelWidth,
+    )
+    const updated = {
+      ...rich,
+      resistome: richResistome({ visibleGeneCount: 2, totalGeneCount: 2 }),
+    }
+
+    const refreshed = refreshBackdropNameDecoration(settled, updated, estimateLabelWidth)
+
+    expect(refreshed).not.toBe(settled)
+    expect(refreshed.x).toBe(settled.x)
+    expect(refreshed.y).toBe(settled.y)
+    expect(refreshed.fontSize).toBe(settled.fontSize)
+    expect(refreshed.ampleAngularSpace).toBe(settled.ampleAngularSpace)
+    expect(refreshed.landmark).toBe(updated)
+    expect(refreshed.decoration?.subtitle).toContain('2 genes')
+    expect(refreshed.decoration).not.toBe(settled.decoration)
+
+    const legacy = refreshBackdropNameDecoration(
+      refreshed,
+      { ...updated, resistome: undefined },
+      estimateLabelWidth,
+    )
+    expect(legacy.decoration).toBeUndefined()
   })
 })

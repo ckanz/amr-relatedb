@@ -131,10 +131,10 @@ export function GraphCanvas({
     () => computePathogenPinMap(Array.from(visibleNodes.values()), layout === 'forceDirected'),
     [visibleNodes, layout],
   )
-  // Pinned pathogens become map landmarks: their names are painted on the backdrop.
+  // Pinned pathogens become map landmarks with metadata from the same visible subgraph.
   const backdropLandmarks = useMemo(
-    () => collectBackdropLandmarks(visibleNodes, pinMap),
-    [visibleNodes, pinMap],
+    () => collectBackdropLandmarks(visibleNodes, pinMap, visibleRelationships, filters),
+    [visibleNodes, pinMap, visibleRelationships, filters],
   )
   // The backdrop's cluster assignment runs over the visible relationships.
   const clusterRelationships = useMemo<BackdropRelationship[]>(

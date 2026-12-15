@@ -130,7 +130,7 @@ describe('toNvlNode', () => {
     })
   })
 
-  it('sizes nodes by role so anchors dominate compact resistance-gene bridges', () => {
+  it('sizes nodes by role so anchors dominate resistance-gene bridges', () => {
     const node = (label: GraphNode['label']): GraphNode => ({
       id: `${label}_1`,
       label,
@@ -144,24 +144,6 @@ describe('toNvlNode', () => {
     expect(toNvlNode(node('DrugClass')).size).toBe(30)
     expect(toNvlNode(node('Mechanism')).size).toBe(24)
     expect(toNvlNode({ ...priorityPathogen, properties: { name: 'X' } }).size).toBe(38)
-  })
-
-  it('keeps compact sizes independent of node role', () => {
-    const drugClass: GraphNode = {
-      id: 'dc',
-      label: 'DrugClass',
-      properties: {},
-    }
-    const mechanism: GraphNode = {
-      id: 'm',
-      label: 'Mechanism',
-      properties: {},
-    }
-
-    expect(toNvlNode(priorityPathogen, { compact: true }).size).toBe(15)
-    expect(toNvlNode(drugClass, { compact: true }).size).toBe(15)
-    expect(toNvlNode(mechanism, { compact: true }).size).toBe(15)
-    expect(toNvlNode(nonPriorityPathogen, { compact: true }).size).toBe(10)
   })
 
   it('pins the node only when a pin position is provided', () => {
@@ -200,24 +182,6 @@ describe('toNvlNode', () => {
     expect(toNvlNode(priorityPathogen, { selectedNodeId: nonPriorityPathogen.id }).selected).toBe(
       false,
     )
-  })
-
-  it('omits the caption and shrinks the node in compact mode', () => {
-    expect(toNvlNode(nonPriorityPathogen, { compact: true })).toEqual({
-      id: nonPriorityPathogen.id,
-      color: NON_PRIORITY_PATHOGEN_COLOR,
-      icon: NODE_ICONS.Pathogen,
-      size: 10,
-      selected: false,
-    })
-    expect(toNvlNode(resistanceGene, { compact: true })).toEqual({
-      id: resistanceGene.id,
-      color: LABEL_COLORS.ResistanceGene,
-      icon: NODE_ICONS.ResistanceGene,
-      size: 15,
-      selected: false,
-    })
-    expect('caption' in toNvlNode(resistanceGene, { compact: true })).toBe(false)
   })
 
   it('attaches a distinct black SVG data-URL icon per label', () => {
@@ -282,26 +246,6 @@ describe('toNvlRelationship', () => {
       width: 1,
       caption: 'CONFERS_RESISTANCE',
     })
-  })
-
-  it('omits captions and uses width 1 in compact mode without changing colors', () => {
-    expect(toNvlRelationship(plasmidHarbors, filters(), { compact: true })).toEqual({
-      id: plasmidHarbors.id,
-      from: plasmidHarbors.from,
-      to: plasmidHarbors.to,
-      type: 'HARBORS',
-      color: PLASMID_HARBORS_COLOR,
-      width: 1,
-    })
-    expect(toNvlRelationship(confersResistance, filters(), { compact: true })).toEqual({
-      id: confersResistance.id,
-      from: confersResistance.from,
-      to: confersResistance.to,
-      type: 'CONFERS_RESISTANCE',
-      color: DEFAULT_RELATIONSHIP_COLOR,
-      width: 1,
-    })
-    expect('caption' in toNvlRelationship(plasmidHarbors, filters(), { compact: true })).toBe(false)
   })
 })
 

@@ -20,19 +20,25 @@
       "id": "path_klebsiella_pneumoniae",
       "name": "Klebsiella pneumoniae",
       "isPriority": true,
-      "geneCount": 1
+      "geneCount": 1,
+      "drugClassCount": 3,
+      "plasmidGeneCount": 1
     },
     {
       "id": "path_escherichia_coli",
       "name": "Escherichia coli",
       "isPriority": true,
-      "geneCount": 2
+      "geneCount": 2,
+      "drugClassCount": 3,
+      "plasmidGeneCount": 1
     },
     {
       "id": "path_citrobacter_freundii",
       "name": "Citrobacter freundii",
       "isPriority": false,
-      "geneCount": 1
+      "geneCount": 1,
+      "drugClassCount": 1,
+      "plasmidGeneCount": 0
     }
   ],
   "genes": [
@@ -40,6 +46,7 @@
       "id": "gene_aro3002312",
       "aroAccession": "ARO:3002312",
       "name": "KPC-2",
+      "description": "KPC-2 is a carbapenem-hydrolyzing beta-lactamase.",
       "geneFamily": "KPC beta-lactamase",
       "cvtermId": "38712",
       "shortName": "KPC-2",
@@ -55,6 +62,7 @@
       "id": "gene_aro3000002",
       "aroAccession": "ARO:3000002",
       "name": "OXA-48",
+      "description": null,
       "geneFamily": "OXA beta-lactamase",
       "cvtermId": "30002",
       "shortName": "OXA-48",
@@ -75,6 +83,7 @@
       "id": "gene_aro3000003",
       "aroAccession": "ARO:3000003",
       "name": "NDM-1",
+      "description": "NDM-1 hydrolyzes a broad range of beta-lactam antibiotics.",
       "geneFamily": "NDM beta-lactamase",
       "cvtermId": "30003",
       "shortName": "NDM-1",
@@ -84,6 +93,7 @@
       "id": "gene_aro3000004",
       "aroAccession": "ARO:3000004",
       "name": "SHV-1",
+      "description": null,
       "geneFamily": "SHV beta-lactamase",
       "cvtermId": "30004",
       "shortName": "SHV-1",
@@ -97,13 +107,38 @@
     }
   ],
   "drugClasses": [
-    { "id": "drug_carbapenem", "name": "carbapenem" },
-    { "id": "drug_cephalosporin", "name": "cephalosporin" },
-    { "id": "drug_monobactam", "name": "monobactam" }
+    {
+      "id": "drug_carbapenem",
+      "name": "carbapenem",
+      "aroAccession": "ARO:0000002",
+      "description": "A broad-spectrum beta-lactam antibiotic class."
+    },
+    {
+      "id": "drug_cephalosporin",
+      "name": "cephalosporin",
+      "aroAccession": "ARO:0000003",
+      "description": null
+    },
+    {
+      "id": "drug_monobactam",
+      "name": "monobactam",
+      "aroAccession": null,
+      "description": null
+    }
   ],
   "mechanisms": [
-    { "id": "mech_antibiotic_efflux", "name": "antibiotic efflux" },
-    { "id": "mech_antibiotic_inactivation", "name": "antibiotic inactivation" }
+    {
+      "id": "mech_antibiotic_efflux",
+      "name": "antibiotic efflux",
+      "aroAccession": "ARO:0000102",
+      "description": "Resistance through active transport of antibiotics out of the cell."
+    },
+    {
+      "id": "mech_antibiotic_inactivation",
+      "name": "antibiotic inactivation",
+      "aroAccession": "ARO:0000100",
+      "description": null
+    }
   ],
   "harbors": [
     {

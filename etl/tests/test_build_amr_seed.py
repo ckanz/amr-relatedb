@@ -8,6 +8,8 @@ import build_amr_seed
 
 FIXTURE = Path(__file__).parent / "fixtures" / "aro_index.tsv"
 PREVALENCE_FIXTURE = Path(__file__).parent / "fixtures" / "card_prevalence.txt"
+CARD_FIXTURE = Path(__file__).parent / "fixtures" / "card.json"
+ARO_ONTOLOGY_FIXTURE = Path(__file__).parent / "fixtures" / "aro.json"
 
 
 def parse_fixture():
@@ -457,11 +459,14 @@ def test_prevalence_collections_have_deterministic_order():
     )
 
 
-def make_raw_dir(tmp_path):
+def make_raw_dir(tmp_path, include_ontology=False):
     raw_dir = tmp_path / "raw_data"
     raw_dir.mkdir()
     (raw_dir / "aro_index.tsv").write_bytes(FIXTURE.read_bytes())
     (raw_dir / "card_prevalence.txt").write_bytes(PREVALENCE_FIXTURE.read_bytes())
+    if include_ontology:
+        (raw_dir / "card.json").write_bytes(CARD_FIXTURE.read_bytes())
+        (raw_dir / "aro.json").write_bytes(ARO_ONTOLOGY_FIXTURE.read_bytes())
     (raw_dir / "version.json").write_text(
         json.dumps(
             {
@@ -508,6 +513,176 @@ def test_build_seed_preserves_orphans_and_all_normalized_entities(tmp_path):
     assert gene_by_accession(seed, "ARO:3002312")["models"][0]["modelType"] == (
         "protein homolog model"
     )
+
+
+def test_optional_ontology_files_default_all_new_text_fields_to_none(tmp_path):
+    seed = build_amr_seed.build_seed(make_raw_dir(tmp_path))
+
+    assert all(gene["description"] is None for gene in seed["genes"])
+    for collection in ("drugClasses", "mechanisms"):
+        assert all(node["aroAccession"] is None for node in seed[collection])
+        assert all(node["description"] is None for node in seed[collection])
+
+
+def test_card_and_aro_fixtures_enrich_genes_drug_classes_and_mechanisms(tmp_path):
+    seed = build_amr_seed.build_seed(make_raw_dir(tmp_path, include_ontology=True))
+
+    assert gene_by_accession(seed, "ARO:3000001")["description"] == (
+        "An example transferase that reduces antibiotic activity."
+    )
+    assert gene_by_accession(seed, "ARO:3002312")["description"] == (
+        "KPC-2 is a carbapenem-hydrolyzing beta-lactamase."
+    )
+    assert gene_by_accession(seed, "ARO:3007000")["description"] is None
+
+    drugs = {node["name"]: node for node in seed["drugClasses"]}
+    assert drugs["carbapenem"] == {
+        "id": "drug_carbapenem",
+        "name": "carbapenem",
+        "aroAccession": "ARO:0000002",
+        "description": "CARD category description for carbapenem.",
+    }
+    mechanisms = {node["name"]: node for node in seed["mechanisms"]}
+    assert mechanisms["antibiotic efflux"] == {
+        "id": "mech_antibiotic_efflux",
+        "name": "antibiotic efflux",
+        "aroAccession": "ARO:0000102",
+        "description": "CARD category description of antibiotic efflux.",
+    }
+    assert drugs["aminoglycoside"]["description"] == (
+        "A class of antibiotics that inhibits bacterial protein synthesis."
+    )
+
+
+def test_card_accessions_survive_without_aro_definitions(tmp_path):
+    raw_dir = make_raw_dir(tmp_path)
+    (raw_dir / "card.json").write_bytes(CARD_FIXTURE.read_bytes())
+
+    seed = build_amr_seed.build_seed(raw_dir)
+
+    carbapenem = next(
+        node for node in seed["drugClasses"] if node["name"] == "carbapenem"
+    )
+    assert carbapenem["aroAccession"] == "ARO:0000002"
+    assert carbapenem["description"] == "CARD category description for carbapenem."
+    cephalosporin = next(
+        node for node in seed["drugClasses"] if node["name"] == "cephalosporin"
+    )
+    assert cephalosporin["aroAccession"] == "ARO:0000003"
+    assert cephalosporin["description"] is None
+    assert gene_by_accession(seed, "ARO:3002312")["description"] is not None
+
+
+def test_aro_record_list_supplies_fallbacks_without_overriding_card(tmp_path):
+    raw_dir = make_raw_dir(tmp_path)
+    (raw_dir / "card.json").write_bytes(CARD_FIXTURE.read_bytes())
+    (raw_dir / "aro.json").write_text(
+        json.dumps(
+            [
+                {
+                    "accession": "0000003",
+                    "name": "cephalosporin",
+                    "description": "Definition from an ARO record list.",
+                    "cvterm_id": "3",
+                },
+                {
+                    "accession": "3002312",
+                    "name": "KPC-2",
+                    "description": "This must not override card.json.",
+                    "cvterm_id": "38712",
+                },
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    seed = build_amr_seed.build_seed(raw_dir)
+
+    cephalosporin = next(
+        node for node in seed["drugClasses"] if node["name"] == "cephalosporin"
+    )
+    assert cephalosporin["description"] == "Definition from an ARO record list."
+    assert gene_by_accession(seed, "ARO:3002312")["description"] == (
+        "KPC-2 is a carbapenem-hydrolyzing beta-lactamase."
+    )
+
+
+def test_category_cvterm_id_is_not_used_as_an_accession(tmp_path):
+    raw_dir = make_raw_dir(tmp_path)
+    (raw_dir / "card.json").write_text(
+        json.dumps(
+            {
+                "1": {
+                    "ARO_accession": "3000001",
+                    "ARO_description": "CARD gene description.",
+                    "ARO_category": {
+                        "drug": {
+                            "category_aro_cvterm_id": "9999999",
+                            "category_aro_class_name": "Drug Class",
+                            "category_aro_name": "aminoglycoside",
+                            "category_aro_description": "CARD category description.",
+                        }
+                    },
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    seed = build_amr_seed.build_seed(raw_dir)
+
+    aminoglycoside = next(
+        node for node in seed["drugClasses"] if node["name"] == "aminoglycoside"
+    )
+    assert aminoglycoside["aroAccession"] is None
+    assert aminoglycoside["description"] == "CARD category description."
+
+
+def test_conflicting_duplicate_gene_descriptions_fail(tmp_path):
+    raw_dir = make_raw_dir(tmp_path)
+    card = json.loads(CARD_FIXTURE.read_text(encoding="utf-8"))
+    card["11"] = {
+        "ARO_accession": "ARO:3000001",
+        "ARO_description": "A conflicting description.",
+    }
+    (raw_dir / "card.json").write_text(json.dumps(card), encoding="utf-8")
+
+    with pytest.raises(build_amr_seed.BuildError, match="ARO:3000001"):
+        build_amr_seed.build_seed(raw_dir)
+
+
+def test_conflicting_duplicate_category_accessions_fail(tmp_path):
+    raw_dir = make_raw_dir(tmp_path)
+    card = json.loads(CARD_FIXTURE.read_text(encoding="utf-8"))
+    card["101"] = {
+        "ARO_accession": "3002312",
+        "ARO_description": "KPC-2 is a carbapenem-hydrolyzing beta-lactamase.",
+        "ARO_category": {
+            "drug": {
+                "category_aro_accession": "9999999",
+                "category_aro_class_name": "Drug Class",
+                "category_aro_name": "carbapenem",
+            }
+        },
+    }
+    (raw_dir / "card.json").write_text(json.dumps(card), encoding="utf-8")
+
+    with pytest.raises(build_amr_seed.BuildError, match="carbapenem"):
+        build_amr_seed.build_seed(raw_dir)
+
+
+def test_pathogen_resistome_counts_use_distinct_reachable_nodes(tmp_path):
+    seed = build_amr_seed.build_seed(make_raw_dir(tmp_path))
+    pathogens = {node["id"]: node for node in seed["pathogens"]}
+
+    assert pathogens["path_klebsiella_pneumoniae"]["drugClassCount"] == 5
+    assert pathogens["path_klebsiella_pneumoniae"]["plasmidGeneCount"] == 2
+    assert pathogens["path_staphylococcus_aureus"]["drugClassCount"] == 1
+    assert pathogens["path_staphylococcus_aureus"]["plasmidGeneCount"] == 1
+    assert pathogens["path_acinetobacter_nosocomialis"]["drugClassCount"] == 1
+    assert pathogens["path_acinetobacter_nosocomialis"]["plasmidGeneCount"] == 1
+    assert pathogens["path_unknown_only_pathogen"]["drugClassCount"] == 0
+    assert pathogens["path_unknown_only_pathogen"]["plasmidGeneCount"] == 0
 
 
 def test_build_seed_metadata_priorities_gene_counts_and_pair_counts(tmp_path):

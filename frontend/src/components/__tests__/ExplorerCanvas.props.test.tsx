@@ -3,17 +3,12 @@ import '../../test/setupDom'
 
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useMemo } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../../App'
 import { relateInspectorLoaders } from '../../db/inspectorLoaders'
 import { getDefaultLandingPathogen } from '../../db/pathogenQueries'
-import type { AtlasHubSummary } from '../../db/atlasQueries'
-import { executeActiveQuery, getProtectedNodeIds, type ActiveQuery } from '../../queryPresets'
+import { executeActiveQuery, type ActiveQuery } from '../../queryPresets'
 import type { GraphWorkspaceProps } from '../../components/GraphWorkspace'
-import { useExplorerState, type ExplorerDataSource } from '../../hooks/useExplorerState'
-import { useQueryRunner } from '../../hooks/useQueryRunner'
-import ExplorerCanvas from '../../components/ExplorerCanvas'
 import {
   DEFAULT_GRAPH_DISPLAY_OPTIONS,
   EXPLORER_QUERY_FILTERS,
@@ -79,6 +74,18 @@ vi.mock('../../components/ExplorerSidebar', () => ({
       </button>
       <button
         type="button"
+        onClick={() =>
+          onQueryChange({
+            type: 'drugClasses',
+            drugClassIds: ['drug-a', 'drug-b'],
+            drugClassNames: ['Drug A', 'Drug B'],
+          })
+        }
+      >
+        load antibiotic compare
+      </button>
+      <button
+        type="button"
         onClick={() => onQueryChange({ type: 'preset', presetId: 'superbug-hubs' })}
       >
         load quick view
@@ -88,19 +95,6 @@ vi.mock('../../components/ExplorerSidebar', () => ({
         onClick={() => onQueryChange({ type: 'preset', presetId: 'efflux-pumps' })}
       >
         load efflux pumps
-      </button>
-      <button
-        type="button"
-        onClick={() =>
-          onQueryChange({
-            type: 'browseHub',
-            nodeId: 'browse-hub-1',
-            label: 'Pathogen',
-            name: 'Hub',
-          })
-        }
-      >
-        load browse hub
       </button>
     </div>
   ),
@@ -171,7 +165,7 @@ async function clickButton(name: string): Promise<void> {
   await userEvent.setup().click(screen.getByRole('button', { name }))
 }
 
-describe('App Canvas tab GraphWorkspace props', () => {
+describe('App GraphWorkspace props', () => {
   it('keeps the shell-owned props for pathogen compare queries', async () => {
     vi.mocked(executeActiveQuery).mockImplementation(async (query: ActiveQuery) =>
       query.type === 'pathogens'
@@ -191,6 +185,28 @@ describe('App Canvas tab GraphWorkspace props', () => {
     // The compared pathogens are protected, matching the widget's server hint.
     expect(latestProps().protectedNodeIds).toEqual(['path-a', 'path-b'])
     expect(latestProps().loaders).toBe(relateInspectorLoaders)
+  })
+
+  it('protects compared antibiotics and keeps the pathogen-ring layout', async () => {
+    vi.mocked(executeActiveQuery).mockImplementation(async (query: ActiveQuery) =>
+      query.type === 'drugClasses'
+        ? resultOf(
+            graphOf(
+              ...query.drugClassIds.map((id) => makeNode(id, 'DrugClass')),
+              makeNode('path-a'),
+              makeNode('path-b'),
+            ),
+          )
+        : LANDING_RESULT,
+    )
+    render(<App />)
+    await expectNodes(LANDING.id)
+
+    await clickButton('load antibiotic compare')
+    await expectNodes('drug-a', 'drug-b', 'path-a', 'path-b')
+
+    expect(latestProps().layout).toBe('forceDirected')
+    expect(latestProps().protectedNodeIds).toEqual(['drug-a', 'drug-b'])
   })
 
   it('keeps the shell-owned props for preset and quick-view queries', async () => {
@@ -233,22 +249,6 @@ describe('App Canvas tab GraphWorkspace props', () => {
     expect(latestProps().protectedNodeIds).toEqual([])
   })
 
-  it('keeps the shell-owned props for browse-hub queries, including the circular layout rule', async () => {
-    vi.mocked(executeActiveQuery).mockImplementation(async (query: ActiveQuery) =>
-      query.type === 'browseHub'
-        ? resultOf(graphOf(makeNode(query.nodeId), makeNode('gene-1', 'ResistanceGene')))
-        : LANDING_RESULT,
-    )
-    render(<App />)
-    await expectNodes(LANDING.id)
-
-    await clickButton('load browse hub')
-    await expectNodes('browse-hub-1', 'gene-1')
-
-    expect(latestProps().layout).toBe('circular')
-    expect(latestProps().protectedNodeIds).toEqual(['browse-hub-1'])
-  })
-
   it('persists user layout picks and layer toggles across queries', async () => {
     vi.mocked(executeActiveQuery).mockImplementation(async (query: ActiveQuery) =>
       query.type === 'pathogens'
@@ -281,62 +281,5 @@ describe('App Canvas tab GraphWorkspace props', () => {
       ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
       showMechanisms: true,
     })
-  })
-})
-
-describe('flag-hidden Atlas hub selection through the shell', () => {
-  /** Mirrors App's composition so the unreachable Atlas handoff can still be exercised. */
-  function ShellHarness() {
-    const explorer = useExplorerState({
-      dataSource: {
-        fetchNeighborhood: vi.fn(),
-        loaders: relateInspectorLoaders,
-      } satisfies ExplorerDataSource,
-    })
-    const queryRunner = useQueryRunner({
-      isReady: true,
-      filters: explorer.filters,
-      graphState: explorer.graphState,
-      layout: explorer.layoutController,
-    })
-    const protectedNodeIds = useMemo(
-      () => getProtectedNodeIds(queryRunner.activeQuery),
-      [queryRunner.activeQuery],
-    )
-    const hub: AtlasHubSummary = {
-      id: 'atlas-hub-1',
-      name: 'Atlas Hub',
-      label: 'Pathogen',
-      isPriority: true,
-      geneCount: 2,
-      plasmidBorneCount: 1,
-      plasmidSharePct: 50,
-    }
-
-    return (
-      <div>
-        <button type="button" onClick={() => queryRunner.handleSelectHub(hub)}>
-          select atlas hub
-        </button>
-        <ExplorerCanvas explorer={explorer} isReady protectedNodeIds={protectedNodeIds} />
-      </div>
-    )
-  }
-
-  it('keeps the shell-owned props for hub queries selected from Atlas', async () => {
-    vi.mocked(executeActiveQuery).mockImplementation(async (query: ActiveQuery) =>
-      query.type === 'hub' ? resultOf(graphOf(makeNode(query.hubId))) : LANDING_RESULT,
-    )
-    render(<ShellHarness />)
-    await waitFor(() => expect(mocks.graphWorkspaceProps.length).toBeGreaterThan(0))
-
-    await clickButton('select atlas hub')
-    await expectNodes('atlas-hub-1')
-
-    expect(latestProps().filters).toBe(EXPLORER_QUERY_FILTERS)
-    expect(latestProps().layout).toBe('forceDirected')
-    expect(latestProps().displayOptions).toEqual(DEFAULT_GRAPH_DISPLAY_OPTIONS)
-    expect(latestProps().protectedNodeIds).toEqual(['atlas-hub-1'])
-    expect(latestProps().loaders).toBe(relateInspectorLoaders)
   })
 })

@@ -2,7 +2,11 @@ import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, type Ref 
 import type { BackdropLandmark } from '../../graph/pathogenBackdrop'
 import { BACKDROP_DEFAULT_INK, estimateLabelWidth } from '../../graph/pathogenBackdrop'
 import type { BackdropRelationship } from '../../graph/backdrop/namePlacement'
-import { backdropNameFont, computeBackdropNames } from '../../graph/backdrop/pathogenNames'
+import {
+  backdropNameFont,
+  computeBackdropNames,
+  refreshBackdropNameDecoration,
+} from '../../graph/backdrop/pathogenNames'
 import {
   createBackdropLayers,
   paintBackdropLayers,
@@ -86,6 +90,22 @@ function now(): number {
   return typeof performance !== 'undefined' && typeof performance.now === 'function'
     ? performance.now()
     : Date.now()
+}
+
+/** Measures backdrop text on the canvas, with a deterministic fallback in jsdom. */
+function measureCanvasText(
+  context: CanvasRenderingContext2D | null,
+  text: string,
+  fontSize: number,
+): number {
+  if (context !== null && typeof context.measureText === 'function') {
+    context.font = backdropNameFont(fontSize)
+    const measured = context.measureText(text).width
+    if (Number.isFinite(measured) && measured > 0) {
+      return measured
+    }
+  }
+  return estimateLabelWidth(text, fontSize)
 }
 
 /**
@@ -189,15 +209,33 @@ export function GraphBackdrop({
       background: resolveBackdropBackground(canvas),
     }
 
-    // Names belong to the map they were placed for. Hidden pathogens hide their name,
-    // but nothing else about the names changes with visibility.
+    // Names belong to the map they were placed for. Hidden pathogens hide their label;
+    // filter changes refresh its metadata imperatively without moving the settled box.
     const { landmarks: currentLandmarks, placementKey: currentKey } = latestRef.current
     const placement = placementRef.current
     let names: BackdropName[] = []
     let namesOpacity = 1
     if (placement !== null && placement.key === currentKey) {
-      const visible = new Set(currentLandmarks.map((landmark) => landmark.id))
-      names = placement.names.filter((name) => visible.has(name.id))
+      const visible = new Map(currentLandmarks.map((landmark) => [landmark.id, landmark]))
+      const visibleNames: BackdropName[] = []
+      for (let index = 0; index < placement.names.length; index += 1) {
+        const name = placement.names[index]
+        const landmark = visible.get(name.id)
+        if (landmark === undefined) {
+          // Keep the settled placement so a temporarily hidden landmark can reappear.
+          continue
+        }
+        if (name.landmark !== landmark) {
+          // Cache the refreshed object: later pan/zoom frames reuse it without measuring.
+          placement.names[index] = refreshBackdropNameDecoration(
+            name,
+            landmark,
+            (text, fontSize) => measureCanvasText(context, text, fontSize),
+          )
+        }
+        visibleNames.push(placement.names[index])
+      }
+      names = visibleNames
       if (latestRef.current.requestRepaint !== undefined) {
         namesOpacity = Math.min(1, Math.max(0, (now() - placement.placedAt) / BACKDROP_NAME_FADE_IN_MS))
       }
@@ -241,16 +279,8 @@ export function GraphBackdrop({
     }
 
     const context = canvasRef.current?.getContext('2d') ?? null
-    const measure = (name: string, fontSize: number): number => {
-      if (context !== null && typeof context.measureText === 'function') {
-        context.font = backdropNameFont(fontSize)
-        const measured = context.measureText(name).width
-        if (Number.isFinite(measured) && measured > 0) {
-          return measured
-        }
-      }
-      return estimateLabelWidth(name, fontSize)
-    }
+    const measure = (name: string, fontSize: number): number =>
+      measureCanvasText(context, name, fontSize)
 
     placementRef.current = {
       key,

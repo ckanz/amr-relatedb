@@ -55,6 +55,30 @@ def test_wire_node_and_relationship_reject_malformed_values():
     )
 
 
+def test_wire_node_restores_null_ontology_text_without_string_coercion():
+    drug = wire_node(
+        {
+            "id": 1,
+            "labels": ["DrugClass"],
+            "properties": {"id": "drug", "name": "carbapenem"},
+        }
+    )
+    gene = wire_node(
+        {
+            "id": 2,
+            "labels": ["ResistanceGene"],
+            "properties": {"id": "gene", "description": "CARD definition"},
+        }
+    )
+
+    assert drug is not None
+    assert drug["properties"]["aroAccession"] is None
+    assert drug["properties"]["description"] is None
+    assert "null" not in drug["properties"].values()
+    assert gene is not None
+    assert gene["properties"]["description"] == "CARD definition"
+
+
 def test_wire_relationship_restores_null_harbors_prevalence_fields():
     relationship = wire_relationship(
         {

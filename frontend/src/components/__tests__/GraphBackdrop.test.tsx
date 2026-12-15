@@ -2,8 +2,9 @@
 import '../../test/setupDom'
 
 import { cleanup, render } from '@testing-library/react'
+import { Profiler } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BackdropLandmark } from '../../graph/pathogenBackdrop'
+import type { BackdropLandmark, BackdropResistome } from '../../graph/pathogenBackdrop'
 import type { BackdropNodeSnapshot } from '../../graph/backdrop/pipeline'
 import type { BackdropRelationship } from '../../graph/backdrop/namePlacement'
 import {
@@ -23,15 +24,49 @@ const settledNodes = new Map<string, BackdropNodeSnapshot>([
   ['p2', { x: 380, y: 0, radius: 38 }],
 ])
 
+const resistome = (overrides: Partial<BackdropResistome> = {}): BackdropResistome => ({
+  hasResistomeData: true,
+  isPriority: true,
+  priorityLabel: 'WHO Priority',
+  visibleGeneCount: 1,
+  totalGeneCount: 2,
+  visibleDrugClassCount: 1,
+  totalDrugClassCount: 1,
+  visibleHarborsCount: 2,
+  visiblePlasmidCount: 1,
+  totalPlasmidGeneCount: 1,
+  plasmidPercentage: 50,
+  signatureGenes: [{ id: 'g1', name: 'KPC-2', prevalence: 11.5 }],
+  ...overrides,
+})
+
+const richLandmark = (overrides: Partial<BackdropLandmark> = {}): BackdropLandmark => ({
+  id: 'p1',
+  name: 'Klebsiella pneumoniae',
+  x: 0,
+  y: 0,
+  resistome: resistome(),
+  ...overrides,
+})
+
+const singleSettledNode = new Map<string, BackdropNodeSnapshot>([
+  ['p1', { x: 0, y: 0, radius: 38 }],
+])
+
 const fakeContext = () => ({
   clearRect: vi.fn(),
   setTransform: vi.fn(),
   beginPath: vi.fn(),
   moveTo: vi.fn(),
   lineTo: vi.fn(),
+  quadraticCurveTo: vi.fn(),
+  closePath: vi.fn(),
   stroke: vi.fn(),
+  fill: vi.fn(),
+  fillRect: vi.fn(),
   strokeText: vi.fn(),
   fillText: vi.fn(),
+  measureText: vi.fn(() => ({ width: 0 })),
   font: '',
   textAlign: '',
   textBaseline: '',
@@ -59,7 +94,11 @@ afterEach(() => {
 
 type Props = Omit<GraphBackdropProps, 'ref'>
 
-function renderBackdrop(getViewport: NvlViewportReader, overrides: Partial<Props> = {}) {
+function renderBackdrop(
+  getViewport: NvlViewportReader,
+  overrides: Partial<Props> = {},
+  onRender?: () => void,
+) {
   let handle: GraphBackdropHandle | null = null
   const props: Props = {
     landmarks,
@@ -69,14 +108,19 @@ function renderBackdrop(getViewport: NvlViewportReader, overrides: Partial<Props
     placementKey: 'map-1',
     ...overrides,
   }
-  const element = (next: Props) => (
-    <GraphBackdrop
-      ref={(latest) => {
-        handle = latest
-      }}
-      {...next}
-    />
-  )
+  const element = (next: Props) => {
+    const backdrop = (
+      <GraphBackdrop
+        ref={(latest) => {
+          handle = latest
+        }}
+        {...next}
+      />
+    )
+    return onRender === undefined
+      ? backdrop
+      : <Profiler id="graph-backdrop" onRender={onRender}>{backdrop}</Profiler>
+  }
   const { container, rerender } = render(element(props))
   const canvas = container.querySelector<HTMLCanvasElement>('canvas.graph-backdrop')
   if (canvas === null) {
@@ -135,6 +179,135 @@ describe('GraphBackdrop', () => {
     handle()?.settle()
 
     expect(paintedNames()).toEqual(['Klebsiella pneumoniae', 'Escherichia coli'])
+  })
+
+  it('paints a structured field card at detail zoom and a one-line subtitle at overview zoom', () => {
+    let viewport = { zoom: 1, panX: 0, panY: 0 }
+    const { canvas, handle } = renderBackdrop(() => viewport, {
+      landmarks: [richLandmark()],
+      getNodes: () => singleSettledNode,
+    })
+    giveSize(canvas, 800, 600)
+
+    handle()?.settle()
+
+    expect(context.fill).toHaveBeenCalled()
+    expect(paintedNames()).toEqual([
+      'Klebsiella pneumoniae',
+      'WHO Priority · 1/2 genes · 1 drug class',
+      'Plasmid: 50% · 1/2 HARBORS',
+      'Signature: KPC-2 (11.5%)',
+    ])
+
+    context.fill.mockClear()
+    context.fillText.mockClear()
+    viewport = { zoom: 0.4, panX: 0, panY: 0 }
+    handle()?.repaint()
+
+    expect(context.fill).not.toHaveBeenCalled()
+    expect(paintedNames()).toEqual([
+      'Klebsiella pneumoniae',
+      'WHO Priority · 1/2 genes · 1 drug class · 50% plasmid',
+    ])
+  })
+
+  it('applies semantic zoom thresholds in CSS pixels at high device pixel ratios', () => {
+    const originalRatio = window.devicePixelRatio
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 2 })
+    try {
+      let viewport = { zoom: 0.8, panX: 0, panY: 0 }
+      const { canvas, handle } = renderBackdrop(() => viewport, {
+        landmarks: [richLandmark()],
+        getNodes: () => singleSettledNode,
+      })
+      giveSize(canvas, 800, 600)
+
+      handle()?.settle()
+      // 0.8 device-pixel zoom / DPR 2 = 0.4 CSS zoom: compact overview.
+      expect(context.fill).not.toHaveBeenCalled()
+      expect(paintedNames()).toEqual([
+        'Klebsiella pneumoniae',
+        'WHO Priority · 1/2 genes · 1 drug class · 50% plasmid',
+      ])
+
+      context.fillText.mockClear()
+      viewport = { zoom: 1.8, panX: 0, panY: 0 }
+      handle()?.repaint()
+      // 1.8 / 2 = 0.9 CSS zoom: detailed rounded field card.
+      expect(context.fill).toHaveBeenCalled()
+      expect(paintedNames()).toContain('Signature: KPC-2 (11.5%)')
+    } finally {
+      Object.defineProperty(window, 'devicePixelRatio', {
+        configurable: true,
+        value: originalRatio,
+      })
+    }
+  })
+
+  it('ellipsizes multiline field-card content and keeps zero-edge fallbacks informative', () => {
+    const zeroEdge = resistome({
+      visibleGeneCount: 0,
+      totalGeneCount: 42,
+      visibleDrugClassCount: 0,
+      totalDrugClassCount: 9,
+      visibleHarborsCount: 0,
+      visiblePlasmidCount: 0,
+      totalPlasmidGeneCount: 16,
+      plasmidPercentage: (16 / 42) * 100,
+      signatureGenes: [],
+    })
+    const { canvas, handle } = renderBackdrop(() => ({ zoom: 1, panX: 0, panY: 0 }), {
+      landmarks: [richLandmark({
+        name: 'An exceptionally long pathogen name that wraps across multiple field-card lines',
+        resistome: zeroEdge,
+      })],
+      getNodes: () => singleSettledNode,
+    })
+    giveSize(canvas, 800, 600)
+
+    handle()?.settle()
+
+    const texts = paintedNames()
+    expect(texts.some((text) => text.endsWith('…'))).toBe(true)
+    expect(texts).toContain('WHO Priority · 0/42 genes · 0/9 drug classes')
+    expect(texts).toContain('Plasmid: 38% · 16/42 genes')
+    expect(texts).toContain('Signature: none in active view')
+  })
+
+  it('refreshes metadata once without moving the card or rendering on later pan/zoom', () => {
+    const initial = richLandmark()
+    const onRender = vi.fn()
+    const { canvas, handle, rerender } = renderBackdrop(
+      () => ({ zoom: 1, panX: 0, panY: 0 }),
+      {
+        landmarks: [initial],
+        getNodes: () => singleSettledNode,
+      },
+      onRender,
+    )
+    giveSize(canvas, 800, 600)
+    handle()?.settle()
+    const before = paintedPosition('Klebsiella pneumoniae')
+    onRender.mockClear()
+
+    rerender({
+      landmarks: [richLandmark({
+        resistome: resistome({ visibleGeneCount: 2, totalGeneCount: 2 }),
+      })],
+    })
+
+    expect(onRender).toHaveBeenCalledTimes(1)
+    expect(paintedNames()).toContain('WHO Priority · 2 genes · 1 drug class')
+    expect(paintedPosition('Klebsiella pneumoniae')).toEqual(before)
+
+    // The refreshed decoration is cached back into the settled placement. Later
+    // imperative frames neither re-measure text nor cause a React render.
+    context.measureText.mockClear()
+    onRender.mockClear()
+    handle()?.repaint({ zoom: 2, panX: 100, panY: 50 })
+    handle()?.repaint({ zoom: 1, panX: 0, panY: 0 })
+    expect(context.measureText).not.toHaveBeenCalled()
+    expect(onRender).not.toHaveBeenCalled()
   })
 
   it('never moves names on its own: later settles, node moves, and visibility keep them', () => {

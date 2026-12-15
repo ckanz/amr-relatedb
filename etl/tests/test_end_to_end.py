@@ -12,7 +12,8 @@ import pytest
 ETL_DIR = Path(__file__).resolve().parent.parent
 SCRIPT = ETL_DIR / "build_amr_seed.py"
 FIXTURES = Path(__file__).parent / "fixtures"
-INPUT_FILES = ("aro_index.tsv", "card_prevalence.txt", "version.json")
+REQUIRED_INPUT_FILES = ("aro_index.tsv", "card_prevalence.txt", "version.json")
+INPUT_FILES = REQUIRED_INPUT_FILES + ("card.json", "aro.json")
 NODE_COLLECTIONS = ("pathogens", "genes", "drugClasses", "mechanisms")
 EDGE_COLLECTIONS = ("harbors", "confersResistance", "usesMechanism")
 HARBORS_FIELDS = {
@@ -109,18 +110,26 @@ def assert_output_schema(seed):
     )
 
     expected_node_keys = {
-        "pathogens": {"id", "name", "isPriority", "geneCount"},
+        "pathogens": {
+            "id",
+            "name",
+            "isPriority",
+            "geneCount",
+            "drugClassCount",
+            "plasmidGeneCount",
+        },
         "genes": {
             "id",
             "aroAccession",
             "name",
+            "description",
             "geneFamily",
             "cvtermId",
             "shortName",
             "models",
         },
-        "drugClasses": {"id", "name"},
-        "mechanisms": {"id", "name"},
+        "drugClasses": {"id", "name", "aroAccession", "description"},
+        "mechanisms": {"id", "name", "aroAccession", "description"},
     }
     for collection, expected_keys in expected_node_keys.items():
         for node in seed[collection]:
@@ -225,6 +234,45 @@ def test_output_is_lossless_against_independent_csv_reference(tmp_path):
                 assert edge[prefix + suffix] == expected
 
 
+def test_enriched_cli_output_uses_card_text_and_aro_fallbacks(tmp_path):
+    seed = build_fixture_seed(tmp_path)
+
+    kpc = next(
+        gene for gene in seed["genes"] if gene["aroAccession"] == "ARO:3002312"
+    )
+    carbapenem = next(
+        node for node in seed["drugClasses"] if node["name"] == "carbapenem"
+    )
+    aminoglycoside = next(
+        node for node in seed["drugClasses"] if node["name"] == "aminoglycoside"
+    )
+    efflux = next(
+        node for node in seed["mechanisms"] if node["name"] == "antibiotic efflux"
+    )
+    assert kpc["description"] == "KPC-2 is a carbapenem-hydrolyzing beta-lactamase."
+    assert carbapenem["aroAccession"] == "ARO:0000002"
+    assert carbapenem["description"] == "CARD category description for carbapenem."
+    assert aminoglycoside["description"] == (
+        "A class of antibiotics that inhibits bacterial protein synthesis."
+    )
+    assert efflux["description"] == "CARD category description of antibiotic efflux."
+
+
+def test_optional_ontology_files_can_be_absent(tmp_path):
+    raw_dir = make_raw_dir(tmp_path)
+    (raw_dir / "card.json").unlink()
+    (raw_dir / "aro.json").unlink()
+    output = tmp_path / "amr_seed.json"
+
+    result = run_cli(raw_dir, output)
+
+    assert result.returncode == 0, result.stderr
+    seed = json.loads(output.read_text(encoding="utf-8"))
+    assert all(gene["description"] is None for gene in seed["genes"])
+    assert all(node["description"] is None for node in seed["drugClasses"])
+    assert all(node["aroAccession"] is None for node in seed["mechanisms"])
+
+
 def test_repeated_cli_runs_produce_byte_identical_output(tmp_path):
     raw_dir = make_raw_dir(tmp_path)
     first_output = tmp_path / "first.json"
@@ -238,7 +286,7 @@ def test_repeated_cli_runs_produce_byte_identical_output(tmp_path):
     assert first_output.read_bytes() == second_output.read_bytes()
 
 
-@pytest.mark.parametrize("missing_file", INPUT_FILES)
+@pytest.mark.parametrize("missing_file", REQUIRED_INPUT_FILES)
 def test_missing_required_input_fails_and_names_the_file(tmp_path, missing_file):
     raw_dir = make_raw_dir(tmp_path)
     (raw_dir / missing_file).unlink()

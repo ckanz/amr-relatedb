@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useReducer, useState } from 'react'
-import type { AtlasHubSummary } from '../db/atlasQueries'
 import { getDefaultLandingPathogen } from '../db/pathogenQueries'
-import type { ViewMode } from '../components/TopNavBar'
 import { DEFAULT_ACTIVE_QUERY, executeActiveQuery, type ActiveQuery } from '../queryPresets'
 import { DEFAULT_QUERY_FILTERS, type LayoutMode, type QueryFilters } from '../types/amr'
 import type { ExplorerLayoutController } from './useExplorerState'
@@ -58,32 +56,29 @@ interface UseQueryRunnerOptions {
 
 /**
  * Layout suggested for a query kind, applied through the shared rule unless the user
- * pinned a layout. Hub browses render circular; pathogen views render force-directed.
+ * pinned a layout. Pathogen and antibiotic views render force-directed so every
+ * connected pathogen joins the pinned outer ring.
  */
 export function suggestedLayoutForQuery(query: ActiveQuery): LayoutMode | null {
-  if (query.type === 'browseHub') {
-    return 'circular'
-  }
-  if (query.type === 'pathogens') {
+  if (query.type === 'pathogens' || query.type === 'drugClasses') {
     return 'forceDirected'
   }
   return null
 }
 
 /**
- * Executes the active query and owns its UI status, view, and hub selection. Layout is
- * delegated to the shared explorer rule: until the user pins a layout, each query applies
- * its suggested default (`suggestedLayoutForQuery`).
+ * Executes the active query and owns its UI status. Layout is delegated to the shared
+ * explorer rule: until the user pins a layout, each query applies its suggested default
+ * (`suggestedLayoutForQuery`).
  *
  * Until the user picks a query, the first ready render resolves the default landing pathogen
- * and focuses it (instead of the multi-hub preset). `activeQuery` is `null` while that
+ * and focuses it (instead of the curated fallback preset). `activeQuery` is `null` while that
  * resolution is pending, and `DEFAULT_ACTIVE_QUERY` when no pathogen can be resolved.
  */
 export function useQueryRunner({ isReady, filters, graphState, layout }: UseQueryRunnerOptions) {
   const [chosenQuery, setChosenQuery] = useState<ActiveQuery | null>(null)
   const [queryUi, dispatchQueryUi] = useReducer(queryUiReducer, INITIAL_QUERY_UI)
-  const [viewMode, setViewMode] = useState<ViewMode>('canvas')
-  const { replace, setSelectedNodeId } = graphState
+  const { replace } = graphState
   const activeQuery = chosenQuery
 
   useEffect(() => {
@@ -128,15 +123,6 @@ export function useQueryRunner({ isReady, filters, graphState, layout }: UseQuer
       .then((result) => {
         if (active) {
           replace(result.data)
-          const hubNodeId =
-            chosenQuery.type === 'hub'
-              ? chosenQuery.hubId
-              : chosenQuery.type === 'browseHub'
-                ? chosenQuery.nodeId
-                : null
-          if (hubNodeId !== null && result.data.nodes.some((node) => node.id === hubNodeId)) {
-            setSelectedNodeId(hubNodeId)
-          }
           dispatchQueryUi({
             type: 'success',
             elapsedMs: result.elapsedMs,
@@ -156,27 +142,14 @@ export function useQueryRunner({ isReady, filters, graphState, layout }: UseQuer
     return () => {
       active = false
     }
-  }, [chosenQuery, filters, isReady, replace, setSelectedNodeId])
+  }, [chosenQuery, filters, isReady, replace])
 
   const handleQueryChange = useCallback(
     (query: ActiveQuery) => {
       layout.applySuggested(suggestedLayoutForQuery(query))
       setChosenQuery(query)
-      setViewMode('canvas')
     },
     [layout],
-  )
-
-  const handleSelectHub = useCallback(
-    (summary: AtlasHubSummary) => {
-      handleQueryChange({
-        type: 'hub',
-        hubId: summary.id,
-        hubName: summary.name,
-        dimension: summary.label,
-      })
-    },
-    [handleQueryChange],
   )
 
   const recordQueryElapsed = useCallback((queryElapsedMs: number) => {
@@ -190,10 +163,7 @@ export function useQueryRunner({ isReady, filters, graphState, layout }: UseQuer
   return {
     activeQuery,
     queryUi,
-    viewMode,
-    setViewMode,
     handleQueryChange,
-    handleSelectHub,
     recordQueryElapsed,
     dismissQueryError,
   }

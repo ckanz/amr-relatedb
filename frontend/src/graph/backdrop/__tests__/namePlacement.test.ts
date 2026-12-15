@@ -261,6 +261,61 @@ describe('placeNames', () => {
     },
   )
 
+  it('uses full field-card bounds for radial clearance and collision pushing', () => {
+    const scenario = ringScenario(2, 380)
+    const labelSizes = new Map(
+      scenario.landmarks.map((landmark) => [
+        landmark.id,
+        { width: 720, height: 240, angularWidth: 420 },
+      ]),
+    )
+
+    const placed = placeNames(
+      scenario.landmarks,
+      new Map(),
+      measureByLength,
+      64,
+      labelSizes,
+    )
+    const compact = placeNames(scenario.landmarks, new Map(), measureByLength)
+
+    expect(placed).toHaveLength(2)
+    expect(placed.every((label) => label.ampleAngularSpace)).toBe(true)
+    const boxes = placed.map((label) => ({
+      left: label.x - label.width / 2 - BACKDROP_LABEL_PADDING / 2,
+      right: label.x + label.width / 2 + BACKDROP_LABEL_PADDING / 2,
+      top: label.y - label.height / 2 - BACKDROP_LABEL_PADDING / 2,
+      bottom: label.y + label.height / 2 + BACKDROP_LABEL_PADDING / 2,
+    }))
+    expect(overlaps(boxes[0], boxes[1])).toBe(false)
+    for (let index = 0; index < placed.length; index += 1) {
+      const landmark = scenario.landmarks[index]
+      const cardDistance = Math.hypot(placed[index].x - landmark.x, placed[index].y - landmark.y)
+      const compactDistance = Math.hypot(compact[index].x - landmark.x, compact[index].y - landmark.y)
+      expect(cardDistance).toBeGreaterThan(compactDistance)
+      for (const position of scenario.positions.values()) {
+        expect(circleOverlapsBox(position.x, position.y, position.radius ?? 38, boxes[index])).toBe(false)
+      }
+    }
+  })
+
+  it('marks tight pinned sectors as unsuitable for automatic field cards', () => {
+    const landmarks: BackdropLandmark[] = [
+      { id: 'p1', name: 'One', x: -100, y: 0 },
+      { id: 'p2', name: 'Two', x: 100, y: 0 },
+    ]
+    const labelSizes = new Map(
+      landmarks.map((landmark) => [
+        landmark.id,
+        { width: 420, height: 200, angularWidth: 420 },
+      ]),
+    )
+
+    const placed = placeNames(landmarks, new Map(), measureByLength, 64, labelSizes)
+
+    expect(placed.map((label) => label.ampleAngularSpace)).toEqual([false, false])
+  })
+
   it('uses the given world font size for every name', () => {
     const scenario = ringScenario(3)
 

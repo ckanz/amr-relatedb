@@ -1,5 +1,4 @@
-import { getFullHubSubgraph, type AtlasDimension } from './db/atlasQueries'
-import { getHubSubgraph, type BrowseDimension } from './db/browseQueries'
+import { getDrugClassFocusSubgraph } from './db/drugClassQueries'
 import {
   expandNodeNeighborhood,
   getSuperbugHubs,
@@ -7,13 +6,11 @@ import {
   type GraphQueryResult,
 } from './db/queries'
 import { getPathogenFocusSubgraph } from './db/pathogenQueries'
-import { queryLimits } from './db/queryLimits'
 import type { QueryFilters } from './types/amr'
 
 /** Curated query definitions displayed by the preset picker, in display order. */
 export const PRESET_QUERIES = [
   { id: 'superbug-hubs', label: 'Superbug Hubs' },
-  { id: 'carbapenem-resistance', label: 'Carbapenem Resistance', term: 'carbapenem' },
   {
     id: 'efflux-pumps',
     label: 'Efflux Pumps',
@@ -25,13 +22,12 @@ export const PRESET_QUERIES = [
 /** Literal identifiers derived from the curated preset definitions. */
 export type PresetId = (typeof PRESET_QUERIES)[number]['id']
 
-/** Discriminated query intent shared by navigation, execution, and view headings. */
+/** Discriminated query intent shared by navigation and execution. */
 export type ActiveQuery =
   | { type: 'search'; term: string }
   | { type: 'preset'; presetId: PresetId }
-  | { type: 'hub'; hubId: string; hubName: string; dimension: AtlasDimension }
-  | { type: 'browseHub'; nodeId: string; label: BrowseDimension; name: string }
   | { type: 'pathogens'; pathogenIds: string[]; pathogenNames: string[] }
+  | { type: 'drugClasses'; drugClassIds: string[]; drugClassNames: string[] }
 
 /**
  * Fallback landing view. The app normally lands on a focused pathogen (see
@@ -40,14 +36,6 @@ export type ActiveQuery =
 export const DEFAULT_ACTIVE_QUERY: ActiveQuery = {
   type: 'preset',
   presetId: 'superbug-hubs',
-}
-
-/**
- * Atlas card handoffs keep their historical 100-row preview for the numbered
- * tiers, but the Max tier deliberately loads the full filtered neighborhood.
- */
-function hubHandoffLimit(filters: QueryFilters): number {
-  return filters.maxNodes === 'max' ? queryLimits(filters.maxNodes).expansion : 100
 }
 
 /** Dispatches any active query to its corresponding database operation. */
@@ -59,53 +47,37 @@ export async function executeActiveQuery(
     return searchSubgraph(query.term, filters)
   }
 
-  if (query.type === 'hub') {
-    const startedAt = performance.now()
-    const limit = hubHandoffLimit(filters)
-    const data = await getFullHubSubgraph(query.hubId, query.dimension, filters, limit)
-    return {
-      data,
-      truncated: data.rels.length === limit,
-      elapsedMs: performance.now() - startedAt,
-    }
-  }
-
-  if (query.type === 'browseHub') {
-    return getHubSubgraph(query.nodeId, query.label, filters)
-  }
-
   if (query.type === 'pathogens') {
     return getPathogenFocusSubgraph(query.pathogenIds, filters)
+  }
+
+  if (query.type === 'drugClasses') {
+    return getDrugClassFocusSubgraph(query.drugClassIds, filters)
   }
 
   switch (query.presetId) {
     case 'superbug-hubs':
       return getSuperbugHubs(filters)
-    case 'carbapenem-resistance':
-      return searchSubgraph('carbapenem', filters)
     case 'efflux-pumps':
       return expandNodeNeighborhood('mech_antibiotic_efflux', 'Mechanism', filters)
   }
 }
 
 /**
- * IDs of the nodes a query is "about" (an Atlas or Browse hub, the efflux
- * preset's mechanism, or the focused/compared pathogens) so display-layer
- * toggles never hide the subject of the current view. The MCP server sends the
- * same IDs as its `protectedNodeIds` hint, keeping both entry points identical.
+ * IDs of the nodes a query is "about" (the efflux preset's mechanism or the
+ * focused/compared pathogens and antibiotics) so display-layer toggles never hide
+ * the subject of the current view. The MCP server sends the same IDs as its `protectedNodeIds`
+ * hint, keeping both entry points identical.
  */
 export function getProtectedNodeIds(query: ActiveQuery | null): string[] {
   if (query === null) {
     return []
   }
-  if (query.type === 'hub') {
-    return [query.hubId]
-  }
-  if (query.type === 'browseHub') {
-    return [query.nodeId]
-  }
   if (query.type === 'pathogens') {
     return query.pathogenIds
+  }
+  if (query.type === 'drugClasses') {
+    return query.drugClassIds
   }
   if (query.type === 'preset' && query.presetId === 'efflux-pumps') {
     return ['mech_antibiotic_efflux']
@@ -113,16 +85,10 @@ export function getProtectedNodeIds(query: ActiveQuery | null): string[] {
   return []
 }
 
-/** Builds the workspace heading from query-specific names, terms, or preset labels. */
+/** Builds a compact active-view label from query-specific names, terms, or preset labels. */
 export function getActiveViewTitle(query: ActiveQuery): string {
   if (query.type === 'search') {
     return `Search: ${query.term}`
-  }
-  if (query.type === 'hub') {
-    return `Hub: ${query.hubName}`
-  }
-  if (query.type === 'browseHub') {
-    return `Hub: ${query.name}`
   }
   if (query.type === 'pathogens') {
     const [first, second] = query.pathogenNames
@@ -133,6 +99,16 @@ export function getActiveViewTitle(query: ActiveQuery): string {
       return `Compare: ${first} vs. ${second}`
     }
     return `Compare: ${query.pathogenNames.length} Pathogens`
+  }
+  if (query.type === 'drugClasses') {
+    const [first, second] = query.drugClassNames
+    if (query.drugClassNames.length === 1) {
+      return `Antibiotic: ${first}`
+    }
+    if (query.drugClassNames.length === 2) {
+      return `Compare: ${first} vs. ${second}`
+    }
+    return `Compare: ${query.drugClassNames.length} Antibiotics`
   }
   return PRESET_QUERIES.find((preset) => preset.id === query.presetId)?.label ?? 'Graph view'
 }
