@@ -101,6 +101,23 @@ def _gene_id(accession):
     return f"gene_aro{match.group(1)}"
 
 
+def _normalize_aro_accession(value):
+    """Return an ARO accession in CARD's canonical ARO:XXXXXXX form."""
+    if value is None:
+        return None
+    match = re.fullmatch(r"(?:ARO:)?(\d+)", str(value).strip(), re.IGNORECASE)
+    if match is None:
+        return None
+    return f"ARO:{match.group(1).zfill(7)}"
+
+
+def _optional_text(value):
+    if not isinstance(value, str):
+        return None
+    value = value.strip()
+    return value or None
+
+
 def _trimmed(row, column):
     return (row.get(column) or "").strip()
 
@@ -389,6 +406,128 @@ def _read_version_metadata(raw_dir):
     return {field: version[field] for field in VERSION_FIELDS}
 
 
+def _read_optional_json(raw_dir, filename, default):
+    path = Path(raw_dir) / filename
+    if not path.is_file():
+        return default
+    with path.open("r", encoding="utf-8") as source:
+        return json.load(source)
+
+
+def _ontology_metadata(raw_dir):
+    """Read optional CARD model annotations and ARO term definitions."""
+    card = _read_optional_json(raw_dir, "card.json", {})
+    aro = _read_optional_json(raw_dir, "aro.json", [])
+    if not isinstance(card, dict):
+        raise BuildError("card.json must contain a JSON object")
+    if not isinstance(aro, list):
+        raise BuildError("aro.json must contain a JSON array")
+
+    aro_descriptions = {}
+    for term in aro:
+        if not isinstance(term, dict):
+            continue
+        accession = _normalize_aro_accession(term.get("accession"))
+        description = _optional_text(term.get("description"))
+        if accession is not None and description is not None:
+            aro_descriptions[accession] = description
+
+    gene_descriptions = {}
+    categories = {"Drug Class": {}, "Resistance Mechanism": {}}
+    for model_id in sorted(card, key=str):
+        model = card[model_id]
+        if not isinstance(model, dict):
+            continue
+        accession = _normalize_aro_accession(model.get("ARO_accession"))
+        if accession is not None:
+            gene_descriptions[accession] = _optional_text(
+                model.get("ARO_description")
+            )
+
+        model_categories = model.get("ARO_category") or {}
+        if not isinstance(model_categories, dict):
+            raise BuildError(f"ARO_category for model {model_id} must be an object")
+        for category_id in sorted(model_categories, key=str):
+            category = model_categories[category_id]
+            if not isinstance(category, dict):
+                continue
+            class_name = category.get("category_aro_class_name")
+            if class_name not in categories:
+                continue
+            name = _optional_text(category.get("category_aro_name"))
+            category_accession = _normalize_aro_accession(
+                category.get("category_aro_accession")
+            )
+            if name is None or category_accession is None:
+                continue
+            description = aro_descriptions.get(category_accession)
+            if description is None:
+                description = _optional_text(
+                    category.get("category_aro_description")
+                )
+            annotation = {
+                "aroAccession": category_accession,
+                "description": description,
+            }
+            previous = categories[class_name].get(name)
+            if (
+                previous is not None
+                and previous["aroAccession"] != category_accession
+            ):
+                raise BuildError(
+                    f"Conflicting ARO accessions for {class_name} {name!r}: "
+                    f"{previous['aroAccession']} and {category_accession}"
+                )
+            if previous is None or (
+                previous["description"] is None and description is not None
+            ):
+                categories[class_name][name] = annotation
+
+    return gene_descriptions, categories
+
+
+def _enrich_ontology(seed, raw_dir):
+    gene_descriptions, categories = _ontology_metadata(raw_dir)
+    for gene in seed["genes"]:
+        accession = _normalize_aro_accession(gene["aroAccession"])
+        gene["description"] = gene_descriptions.get(accession)
+    for collection, class_name in (
+        ("drugClasses", "Drug Class"),
+        ("mechanisms", "Resistance Mechanism"),
+    ):
+        for node in seed[collection]:
+            annotation = categories[class_name].get(
+                node["name"], {"aroAccession": None, "description": None}
+            )
+            node.update(annotation)
+
+
+def _add_pathogen_resistome_stats(seed):
+    """Compute pathogen totals exclusively from the normalized seed edges."""
+    drug_classes_by_gene = {}
+    for edge in seed["confersResistance"]:
+        drug_classes_by_gene.setdefault(edge["from"], set()).add(edge["to"])
+
+    drug_classes_by_pathogen = {node["id"]: set() for node in seed["pathogens"]}
+    plasmid_genes_by_pathogen = {node["id"]: set() for node in seed["pathogens"]}
+    for edge in seed["harbors"]:
+        pathogen_id = edge["from"]
+        gene_id = edge["to"]
+        drug_classes_by_pathogen[pathogen_id].update(
+            drug_classes_by_gene.get(gene_id, set())
+        )
+        if any(
+            edge.get(field) is not None and edge[field] > 0
+            for field in ("perfectPlasmidPct", "strictVariantPlasmidPct")
+        ):
+            plasmid_genes_by_pathogen[pathogen_id].add(gene_id)
+
+    for pathogen in seed["pathogens"]:
+        pathogen_id = pathogen["id"]
+        pathogen["drugClassCount"] = len(drug_classes_by_pathogen[pathogen_id])
+        pathogen["plasmidGeneCount"] = len(plasmid_genes_by_pathogen[pathogen_id])
+
+
 def build_seed(raw_dir=DEFAULT_RAW_DIR):
     """Build the full, validated AMR seed object from raw CARD files."""
     raw_dir = Path(raw_dir)
@@ -419,6 +558,8 @@ def build_seed(raw_dir=DEFAULT_RAW_DIR):
         "confersResistance": aro["confersResistance"],
         "usesMechanism": aro["usesMechanism"],
     }
+    _enrich_ontology(seed, raw_dir)
+    _add_pathogen_resistome_stats(seed)
     seed["metadata"]["counts"] = {
         collection: len(seed[collection])
         for collection in NODE_COLLECTIONS + EDGE_COLLECTIONS

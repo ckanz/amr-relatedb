@@ -26,6 +26,10 @@ interface CountRow {
   count: number
 }
 
+function withoutNulls(properties: object): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(properties).filter(([, value]) => value !== null))
+}
+
 async function count(query: string): Promise<number> {
   const result = await runCypher<CountRow>(query)
   const value = result.rows[0]?.count
@@ -136,15 +140,15 @@ describe('hydrateDatabase with the fixture', () => {
     await expectFixtureCounts()
   })
 
-  it('round-trips every node property without additions', async () => {
+  it('round-trips every non-null node property and omits null ontology text', async () => {
     for (const pathogen of fixture.pathogens) {
-      expect(await nodeProperties(pathogen.id, 'Pathogen')).toEqual(pathogen)
+      expect(await nodeProperties(pathogen.id, 'Pathogen')).toEqual(withoutNulls(pathogen))
     }
 
     for (const gene of fixture.genes) {
       const { models, ...scalars } = gene
       expect(await nodeProperties(gene.id, 'ResistanceGene')).toEqual({
-        ...scalars,
+        ...withoutNulls(scalars),
         modelIds: models.map((model) => model.modelId),
         modelNames: models.map((model) => model.modelName),
         modelTypes: models.map((model) => model.modelType ?? ''),
@@ -152,12 +156,35 @@ describe('hydrateDatabase with the fixture', () => {
     }
 
     for (const drugClass of fixture.drugClasses) {
-      expect(await nodeProperties(drugClass.id, 'DrugClass')).toEqual(drugClass)
+      expect(await nodeProperties(drugClass.id, 'DrugClass')).toEqual(withoutNulls(drugClass))
     }
 
     for (const mechanism of fixture.mechanisms) {
-      expect(await nodeProperties(mechanism.id, 'Mechanism')).toEqual(mechanism)
+      expect(await nodeProperties(mechanism.id, 'Mechanism')).toEqual(withoutNulls(mechanism))
     }
+  })
+
+  it('stores pathogen resistome totals and CARD ontology annotations', async () => {
+    expect(await nodeProperties('path_klebsiella_pneumoniae', 'Pathogen')).toMatchObject({
+      drugClassCount: 3,
+      plasmidGeneCount: 1,
+    })
+    expect(await nodeProperties('gene_aro3002312', 'ResistanceGene')).toMatchObject({
+      description: 'KPC-2 is a carbapenem-hydrolyzing class A beta-lactamase.',
+    })
+    expect(await nodeProperties('drug_carbapenem', 'DrugClass')).toMatchObject({
+      aroAccession: 'ARO:0000020',
+      description: 'Carbapenems are broad-spectrum beta-lactam antibiotics.',
+    })
+    expect(await nodeProperties('mech_antibiotic_efflux', 'Mechanism')).toMatchObject({
+      aroAccession: 'ARO:0010000',
+      description: 'Antibiotic efflux removes antibacterial drugs from the cell.',
+    })
+
+    const monobactam = await nodeProperties('drug_monobactam', 'DrugClass')
+    expect(monobactam).not.toHaveProperty('aroAccession')
+    expect(monobactam).not.toHaveProperty('description')
+    expect(Object.values(monobactam)).not.toContain('null')
   })
 
   it('round-trips every relationship property and omits null prevalence values', async () => {

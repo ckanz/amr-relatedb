@@ -18,7 +18,9 @@ NODE_STATEMENTS = {
         MERGE (n:Pathogen {id: row.id})
         SET n.name = row.name,
             n.isPriority = row.isPriority,
-            n.geneCount = row.geneCount
+            n.geneCount = row.geneCount,
+            n.drugClassCount = row.drugClassCount,
+            n.plasmidGeneCount = row.plasmidGeneCount
     """,
     "genes": """
         UNWIND $batch AS row
@@ -28,6 +30,7 @@ NODE_STATEMENTS = {
             n.geneFamily = row.geneFamily,
             n.cvtermId = row.cvtermId,
             n.shortName = row.shortName,
+            n.description = row.description,
             n.modelIds = row.modelIds,
             n.modelNames = row.modelNames,
             n.modelTypes = row.modelTypes
@@ -35,12 +38,16 @@ NODE_STATEMENTS = {
     "drugClasses": """
         UNWIND $batch AS row
         MERGE (n:DrugClass {id: row.id})
-        SET n.name = row.name
+        SET n.name = row.name,
+            n.aroAccession = row.aroAccession,
+            n.description = row.description
     """,
     "mechanisms": """
         UNWIND $batch AS row
         MERGE (n:Mechanism {id: row.id})
-        SET n.name = row.name
+        SET n.name = row.name,
+            n.aroAccession = row.aroAccession,
+            n.description = row.description
     """,
 }
 
@@ -106,6 +113,7 @@ def gene_rows(genes):
                 "geneFamily": gene["geneFamily"],
                 "cvtermId": gene["cvtermId"],
                 "shortName": gene["shortName"],
+                "description": gene.get("description"),
                 "modelIds": [model["modelId"] for model in gene["models"]],
                 "modelNames": [model["modelName"] for model in gene["models"]],
                 "modelTypes": [

@@ -109,7 +109,14 @@ def assert_output_schema(seed):
     )
 
     expected_node_keys = {
-        "pathogens": {"id", "name", "isPriority", "geneCount"},
+        "pathogens": {
+            "id",
+            "name",
+            "isPriority",
+            "geneCount",
+            "drugClassCount",
+            "plasmidGeneCount",
+        },
         "genes": {
             "id",
             "aroAccession",
@@ -118,9 +125,10 @@ def assert_output_schema(seed):
             "cvtermId",
             "shortName",
             "models",
+            "description",
         },
-        "drugClasses": {"id", "name"},
-        "mechanisms": {"id", "name"},
+        "drugClasses": {"id", "name", "aroAccession", "description"},
+        "mechanisms": {"id", "name", "aroAccession", "description"},
     }
     for collection, expected_keys in expected_node_keys.items():
         for node in seed[collection]:

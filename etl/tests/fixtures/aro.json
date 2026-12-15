@@ -1,0 +1,20 @@
+[
+  {
+    "accession": "ARO:0000032",
+    "name": "cephalosporin",
+    "description": "Cephalosporins are beta-lactam antibiotics defined by the ARO fixture.",
+    "cvterm_id": "35951"
+  },
+  {
+    "accession": "ARO:0001004",
+    "name": "antibiotic inactivation",
+    "description": "Antibiotic inactivation is enzymatic inactivation of an antibiotic to confer resistance.",
+    "cvterm_id": "36000"
+  },
+  {
+    "accession": "ARO:3002312",
+    "name": "KPC-2",
+    "description": "The gene description comes from card.json rather than this term definition.",
+    "cvterm_id": "38712"
+  }
+]

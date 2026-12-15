@@ -6,8 +6,9 @@ import pytest
 
 import build_amr_seed
 
-FIXTURE = Path(__file__).parent / "fixtures" / "aro_index.tsv"
-PREVALENCE_FIXTURE = Path(__file__).parent / "fixtures" / "card_prevalence.txt"
+FIXTURES = Path(__file__).parent / "fixtures"
+FIXTURE = FIXTURES / "aro_index.tsv"
+PREVALENCE_FIXTURE = FIXTURES / "card_prevalence.txt"
 
 
 def parse_fixture():
@@ -457,11 +458,14 @@ def test_prevalence_collections_have_deterministic_order():
     )
 
 
-def make_raw_dir(tmp_path):
+def make_raw_dir(tmp_path, with_ontology=False):
     raw_dir = tmp_path / "raw_data"
     raw_dir.mkdir()
     (raw_dir / "aro_index.tsv").write_bytes(FIXTURE.read_bytes())
     (raw_dir / "card_prevalence.txt").write_bytes(PREVALENCE_FIXTURE.read_bytes())
+    if with_ontology:
+        for filename in ("card.json", "aro.json"):
+            (raw_dir / filename).write_bytes((FIXTURES / filename).read_bytes())
     (raw_dir / "version.json").write_text(
         json.dumps(
             {
@@ -508,6 +512,126 @@ def test_build_seed_preserves_orphans_and_all_normalized_entities(tmp_path):
     assert gene_by_accession(seed, "ARO:3002312")["models"][0]["modelType"] == (
         "protein homolog model"
     )
+
+
+def test_build_seed_defaults_optional_ontology_fields_to_null(tmp_path):
+    seed = build_amr_seed.build_seed(make_raw_dir(tmp_path))
+
+    assert all(gene["description"] is None for gene in seed["genes"])
+    for collection in ("drugClasses", "mechanisms"):
+        assert all(node["aroAccession"] is None for node in seed[collection])
+        assert all(node["description"] is None for node in seed[collection])
+
+
+def test_build_seed_enriches_genes_and_categories_from_card_and_aro(tmp_path):
+    seed = build_amr_seed.build_seed(make_raw_dir(tmp_path, with_ontology=True))
+
+    assert gene_by_accession(seed, "ARO:3000001")["description"] == (
+        "Example transferase is a representative CARD resistance determinant."
+    )
+    assert gene_by_accession(seed, "ARO:3002312")["description"] == (
+        "KPC-2 is a carbapenem-hydrolyzing class A beta-lactamase."
+    )
+    assert gene_by_accession(seed, "ARO:3004000")["description"] is None
+
+    drug_classes = {node["name"]: node for node in seed["drugClasses"]}
+    assert drug_classes["cephalosporin"] == {
+        "id": "drug_cephalosporin",
+        "name": "cephalosporin",
+        "aroAccession": "ARO:0000032",
+        "description": (
+            "Cephalosporins are beta-lactam antibiotics defined by the ARO fixture."
+        ),
+    }
+    assert drug_classes["carbapenem"]["aroAccession"] == "ARO:0000020"
+    assert drug_classes["carbapenem"]["description"] == (
+        "Carbapenem description supplied by CARD categories."
+    )
+    assert drug_classes["monobactam"]["aroAccession"] is None
+    assert drug_classes["monobactam"]["description"] is None
+
+    mechanisms = {node["name"]: node for node in seed["mechanisms"]}
+    assert mechanisms["antibiotic inactivation"]["aroAccession"] == "ARO:0001004"
+    assert mechanisms["antibiotic inactivation"]["description"] == (
+        "Antibiotic inactivation is enzymatic inactivation of an antibiotic "
+        "to confer resistance."
+    )
+    assert mechanisms["antibiotic efflux"]["aroAccession"] is None
+    assert mechanisms["antibiotic efflux"]["description"] is None
+
+
+def test_build_seed_uses_card_category_descriptions_when_aro_is_absent(tmp_path):
+    raw_dir = make_raw_dir(tmp_path)
+    (raw_dir / "card.json").write_bytes((FIXTURES / "card.json").read_bytes())
+
+    seed = build_amr_seed.build_seed(raw_dir)
+
+    assert gene_by_accession(seed, "ARO:3002312")["description"] == (
+        "KPC-2 is a carbapenem-hydrolyzing class A beta-lactamase."
+    )
+    drug_classes = {node["name"]: node for node in seed["drugClasses"]}
+    assert drug_classes["cephalosporin"]["aroAccession"] == "ARO:0000032"
+    assert drug_classes["cephalosporin"]["description"] == (
+        "Cephalosporin description supplied by CARD categories."
+    )
+    mechanisms = {node["name"]: node for node in seed["mechanisms"]}
+    assert mechanisms["antibiotic inactivation"]["description"] == (
+        "CARD's fallback inactivation description."
+    )
+
+
+def test_pathogen_resistome_stats_are_distinct_and_derived_from_edges(tmp_path):
+    seed = build_amr_seed.build_seed(make_raw_dir(tmp_path))
+    pathogens = {node["id"]: node for node in seed["pathogens"]}
+
+    assert pathogens["path_klebsiella_pneumoniae"]["drugClassCount"] == 5
+    assert pathogens["path_klebsiella_pneumoniae"]["plasmidGeneCount"] == 2
+    assert pathogens["path_staphylococcus_aureus"]["drugClassCount"] == 1
+    assert pathogens["path_staphylococcus_aureus"]["plasmidGeneCount"] == 1
+    assert pathogens["path_acinetobacter_nosocomialis"]["drugClassCount"] == 1
+    assert pathogens["path_acinetobacter_nosocomialis"]["plasmidGeneCount"] == 1
+    assert pathogens["path_unknown_only_pathogen"]["drugClassCount"] == 0
+    assert pathogens["path_unknown_only_pathogen"]["plasmidGeneCount"] == 0
+
+    # Duplicate reachable edges: distinct totals must not move.
+    seed["confersResistance"].append(
+        {"from": "gene_aro3002312", "to": "drug_carbapenem"}
+    )
+    seed["harbors"].append(
+        dict(harbors_edge(seed, "path_klebsiella_pneumoniae", "gene_aro3002312"))
+    )
+    build_amr_seed._add_pathogen_resistome_stats(seed)
+    assert pathogens["path_klebsiella_pneumoniae"]["drugClassCount"] == 5
+    assert pathogens["path_klebsiella_pneumoniae"]["plasmidGeneCount"] == 2
+
+
+def test_pathogen_stats_exclude_zero_null_and_negative_plasmid_percentages():
+    seed = {
+        "pathogens": [{"id": "path_example"}],
+        "harbors": [
+            {
+                "from": "path_example",
+                "to": "gene_zero",
+                "perfectPlasmidPct": 0.0,
+                "strictVariantPlasmidPct": None,
+            },
+            {
+                "from": "path_example",
+                "to": "gene_negative",
+                "perfectPlasmidPct": None,
+                "strictVariantPlasmidPct": -1.0,
+            },
+        ],
+        "confersResistance": [
+            {"from": "gene_zero", "to": "drug_shared"},
+            {"from": "gene_negative", "to": "drug_shared"},
+        ],
+    }
+
+    build_amr_seed._add_pathogen_resistome_stats(seed)
+
+    assert seed["pathogens"][0]["drugClassCount"] == 1
+    assert seed["pathogens"][0]["plasmidGeneCount"] == 0
 
 
 def test_build_seed_metadata_priorities_gene_counts_and_pair_counts(tmp_path):

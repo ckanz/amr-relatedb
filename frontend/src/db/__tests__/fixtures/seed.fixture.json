@@ -20,19 +20,25 @@
       "id": "path_klebsiella_pneumoniae",
       "name": "Klebsiella pneumoniae",
       "isPriority": true,
-      "geneCount": 1
+      "geneCount": 1,
+      "drugClassCount": 3,
+      "plasmidGeneCount": 1
     },
     {
       "id": "path_escherichia_coli",
       "name": "Escherichia coli",
       "isPriority": true,
-      "geneCount": 2
+      "geneCount": 2,
+      "drugClassCount": 3,
+      "plasmidGeneCount": 1
     },
     {
       "id": "path_citrobacter_freundii",
       "name": "Citrobacter freundii",
       "isPriority": false,
-      "geneCount": 1
+      "geneCount": 1,
+      "drugClassCount": 1,
+      "plasmidGeneCount": 0
     }
   ],
   "genes": [
@@ -43,6 +49,7 @@
       "geneFamily": "KPC beta-lactamase",
       "cvtermId": "38712",
       "shortName": "KPC-2",
+      "description": "KPC-2 is a carbapenem-hydrolyzing class A beta-lactamase.",
       "models": [
         {
           "modelId": "1653",
@@ -58,6 +65,7 @@
       "geneFamily": "OXA beta-lactamase",
       "cvtermId": "30002",
       "shortName": "OXA-48",
+      "description": null,
       "models": [
         {
           "modelId": "11",
@@ -78,6 +86,7 @@
       "geneFamily": "NDM beta-lactamase",
       "cvtermId": "30003",
       "shortName": "NDM-1",
+      "description": "NDM-1 is a metallo-beta-lactamase that hydrolyzes carbapenems.",
       "models": []
     },
     {
@@ -87,6 +96,7 @@
       "geneFamily": "SHV beta-lactamase",
       "cvtermId": "30004",
       "shortName": "SHV-1",
+      "description": null,
       "models": [
         {
           "modelId": "14",
@@ -97,13 +107,38 @@
     }
   ],
   "drugClasses": [
-    { "id": "drug_carbapenem", "name": "carbapenem" },
-    { "id": "drug_cephalosporin", "name": "cephalosporin" },
-    { "id": "drug_monobactam", "name": "monobactam" }
+    {
+      "id": "drug_carbapenem",
+      "name": "carbapenem",
+      "aroAccession": "ARO:0000020",
+      "description": "Carbapenems are broad-spectrum beta-lactam antibiotics."
+    },
+    {
+      "id": "drug_cephalosporin",
+      "name": "cephalosporin",
+      "aroAccession": "ARO:0000032",
+      "description": "Cephalosporins are a class of beta-lactam antibiotics."
+    },
+    {
+      "id": "drug_monobactam",
+      "name": "monobactam",
+      "aroAccession": null,
+      "description": null
+    }
   ],
   "mechanisms": [
-    { "id": "mech_antibiotic_efflux", "name": "antibiotic efflux" },
-    { "id": "mech_antibiotic_inactivation", "name": "antibiotic inactivation" }
+    {
+      "id": "mech_antibiotic_efflux",
+      "name": "antibiotic efflux",
+      "aroAccession": "ARO:0010000",
+      "description": "Antibiotic efflux removes antibacterial drugs from the cell."
+    },
+    {
+      "id": "mech_antibiotic_inactivation",
+      "name": "antibiotic inactivation",
+      "aroAccession": "ARO:0001004",
+      "description": null
+    }
   ],
   "harbors": [
     {

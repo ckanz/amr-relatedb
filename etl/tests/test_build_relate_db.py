@@ -94,6 +94,50 @@ def test_build_is_self_contained_read_only_and_force_replaces(tmp_path, capsys):
         ).fetchone()
         assert kpc2["perfectPct"] == 11.5
         assert kpc2["strictVariantPct"] == 12.5
+
+        pathogen = connection.execute(
+            """
+            MATCH (n:Pathogen {id: 'path_klebsiella_pneumoniae'})
+            RETURN n.drugClassCount AS drugClassCount,
+                   n.plasmidGeneCount AS plasmidGeneCount
+            """
+        ).fetchone()
+        assert pathogen["drugClassCount"] == 3
+        assert pathogen["plasmidGeneCount"] == 1
+        gene = connection.execute(
+            """
+            MATCH (n:ResistanceGene {id: 'gene_aro3002312'})
+            RETURN n.description AS description
+            """
+        ).fetchone()
+        assert gene["description"] == (
+            "KPC-2 is a carbapenem-hydrolyzing class A beta-lactamase."
+        )
+        drug_class = connection.execute(
+            """
+            MATCH (n:DrugClass {id: 'drug_carbapenem'})
+            RETURN n.aroAccession AS aroAccession, n.description AS description
+            """
+        ).fetchone()
+        assert drug_class["aroAccession"] == "ARO:0000020"
+        assert drug_class["description"] == (
+            "Carbapenems are broad-spectrum beta-lactam antibiotics."
+        )
+        mechanism = connection.execute(
+            """
+            MATCH (n:Mechanism {id: 'mech_antibiotic_efflux'})
+            RETURN n.aroAccession AS aroAccession, n.description AS description
+            """
+        ).fetchone()
+        assert mechanism["aroAccession"] == "ARO:0010000"
+        assert mechanism["description"] == (
+            "Antibiotic efflux removes antibacterial drugs from the cell."
+        )
+        null_text = connection.execute(
+            "MATCH (n:DrugClass {id: 'drug_monobactam'}) RETURN n AS node"
+        ).fetchone()["node"]
+        assert "aroAccession" not in null_text.properties
+        assert "description" not in null_text.properties
         with pytest.raises(relate.Error):
             connection.execute("CREATE (n:Pathogen {id: 'not_allowed'})")
 

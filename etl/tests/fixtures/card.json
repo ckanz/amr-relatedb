@@ -1,0 +1,57 @@
+{
+  "_version": "4.0.2-fixture",
+  "10": {
+    "model_id": "10",
+    "model_name": "Example transferase model 10",
+    "ARO_accession": "3000001",
+    "ARO_name": "Example transferase",
+    "ARO_description": "Example transferase is a representative CARD resistance determinant.",
+    "ARO_category": {
+      "30010": {
+        "category_aro_accession": "0000029",
+        "category_aro_name": "aminoglycoside",
+        "category_aro_description": "Aminoglycosides are a class of antibacterial drugs.",
+        "category_aro_class_name": "Drug Class"
+      },
+      "30011": {
+        "category_aro_accession": "1004",
+        "category_aro_name": "antibiotic inactivation",
+        "category_aro_description": "CARD's fallback inactivation description.",
+        "category_aro_class_name": "Resistance Mechanism"
+      },
+      "30012": {
+        "category_aro_accession": "3000000",
+        "category_aro_name": "Example family",
+        "category_aro_description": "This gene-family category is not a DrugClass node.",
+        "category_aro_class_name": "AMR Gene Family"
+      }
+    }
+  },
+  "100": {
+    "model_id": "100",
+    "model_name": "KPC-2 model",
+    "ARO_accession": "ARO:3002312",
+    "ARO_name": "KPC-2",
+    "ARO_description": "KPC-2 is a carbapenem-hydrolyzing class A beta-lactamase.",
+    "ARO_category": {
+      "30100": {
+        "category_aro_accession": "0000020",
+        "category_aro_name": "carbapenem",
+        "category_aro_description": "Carbapenem description supplied by CARD categories.",
+        "category_aro_class_name": "Drug Class"
+      },
+      "30101": {
+        "category_aro_accession": "0000032",
+        "category_aro_name": "cephalosporin",
+        "category_aro_description": "Cephalosporin description supplied by CARD categories.",
+        "category_aro_class_name": "Drug Class"
+      },
+      "30102": {
+        "category_aro_accession": "0001004",
+        "category_aro_name": "antibiotic inactivation",
+        "category_aro_description": "CARD's fallback inactivation description.",
+        "category_aro_class_name": "Resistance Mechanism"
+      }
+    }
+  }
+}

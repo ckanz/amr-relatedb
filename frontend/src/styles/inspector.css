@@ -39,6 +39,12 @@
   gap: 0.75rem;
 }
 
+.inspector-description p {
+  margin: 0;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
 .inspector-stat-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -224,6 +224,35 @@ describe('NodeHoverTooltip', () => {
     ).toBeDefined()
   })
 
+  it('shows a trimmed description preview alongside the connection summary', () => {
+    const base = VISIBLE_NODES.get('gene-1') as GraphNode
+    const description = 'KPC is a beta-lactamase associated with carbapenem resistance.'
+    const node: GraphNode = {
+      ...base,
+      properties: { ...base.properties, description: `  ${description}\n` },
+    }
+
+    const { container } = render(<NodeHoverTooltip {...makeProps({ node })} />)
+
+    const preview = screen.getByText(description)
+    expect(preview.classList.contains('node-hover-tooltip-description')).toBe(true)
+    expect(container.querySelectorAll('.node-hover-tooltip-description')).toHaveLength(1)
+    expect(screen.getByText('3 direct connections')).toBeDefined()
+  })
+
+  it.each([undefined, null, '', '   '])('omits an empty description preview (%j)', (description) => {
+    const base = VISIBLE_NODES.get('gene-1') as GraphNode
+    const node: GraphNode = {
+      ...base,
+      properties: { ...base.properties, description },
+    }
+
+    const { container } = render(<NodeHoverTooltip {...makeProps({ node })} />)
+
+    expect(container.querySelector('.node-hover-tooltip-description')).toBeNull()
+    expect(screen.getByText('3 direct connections')).toBeDefined()
+  })
+
   it('switches the prevalence line to strict-variant measurements under those filters', () => {
     render(
       <NodeHoverTooltip
@@ -307,11 +336,15 @@ describe('NodeHoverTooltip', () => {
     }
   })
 
-  it('is styled as a non-interactive fixed overlay without preview CSS', () => {
+  it('is non-interactive and clamps descriptions to two lines without preview CSS', () => {
     const canvasCss = readFileSync(resolve(process.cwd(), 'src/styles/canvas.css'), 'utf8')
 
     expect(canvasCss).toMatch(/\.node-hover-tooltip\s*\{[^}]*position:\s*fixed;/)
     expect(canvasCss).toMatch(/\.node-hover-tooltip\s*\{[^}]*pointer-events:\s*none;/)
+    expect(canvasCss).toMatch(/\.node-hover-tooltip-description\s*\{[^}]*overflow:\s*hidden;/)
+    expect(canvasCss).toMatch(
+      /\.node-hover-tooltip-description\s*\{[^}]*-webkit-line-clamp:\s*2;/,
+    )
     expect(canvasCss).not.toMatch(/node-hover-tooltip-preview/)
   })
 })

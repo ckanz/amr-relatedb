@@ -84,6 +84,11 @@ export function NodeHoverTooltip({
     typeof node.properties.name === 'string' && node.properties.name !== ''
       ? node.properties.name
       : node.id
+  const descriptionValue = node.properties.description
+  const description =
+    typeof descriptionValue === 'string' && descriptionValue.trim() !== ''
+      ? descriptionValue.trim()
+      : null
   const showsPrevalence =
     (node.label === 'ResistanceGene' || node.label === 'Pathogen') && context.harborsCount > 0
   const prevalenceMode = filters.includeStrictVariants ? 'strict-variant' : 'perfect-match'
@@ -103,6 +108,8 @@ export function NodeHoverTooltip({
           {node.label}
         </GraphLabel>
       </span>
+
+      {description !== null && <p className="node-hover-tooltip-description">{description}</p>}
 
       {context.totalConnections === 0 ? (
         <p className="node-hover-tooltip-summary">No direct connections in the current view</p>

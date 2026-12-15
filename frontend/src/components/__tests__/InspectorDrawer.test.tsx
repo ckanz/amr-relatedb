@@ -164,11 +164,84 @@ describe('InspectorDrawer content', () => {
     expect(screen.getByText('Mobile resistance (plasmid-borne)')).toBeDefined()
   })
 
+  it('shows a trimmed prose description at the top of Overview without a duplicate row', async () => {
+    const description =
+      'KPC-2 is a carbapenem-hydrolyzing beta-lactamase with broad resistance impact.'
+    const describedDetails: NodeDetails = {
+      ...details,
+      node: {
+        ...details.node,
+        properties: { ...details.node.properties, description: `  ${description}\n` },
+      },
+    }
+
+    renderDrawer(successfulLoaders(describedDetails))
+
+    const descriptionBlock = await screen.findByLabelText('Description')
+    expect(descriptionBlock.textContent).toBe(description)
+    const connections = screen.getByLabelText('Connection summary')
+    expect(descriptionBlock.compareDocumentPosition(connections)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    expect(screen.queryByRole('row', { name: /Description/ })).toBeNull()
+  })
+
+  it.each([undefined, null, '', '   '])(
+    'omits the description block and row for empty value %j',
+    async (description) => {
+      const nodeDetails: NodeDetails = {
+        ...details,
+        node: {
+          ...details.node,
+          properties: { ...details.node.properties, description },
+        },
+      }
+
+      renderDrawer(successfulLoaders(nodeDetails))
+
+      expect(await screen.findByRole('row', { name: 'Gene family KPC' })).toBeDefined()
+      expect(screen.queryByLabelText('Description')).toBeNull()
+      expect(screen.queryByRole('row', { name: /Description/ })).toBeNull()
+    },
+  )
+
+  it.each([
+    ['DrugClass' as const, 'ARO:0000020', '0000020'],
+    ['Mechanism' as const, 'ARO:0001004', '0001004'],
+  ])('renders %s ARO accessions as CARD links', async (label, aroAccession, numericId) => {
+    const node: GraphNode = {
+      id: `${label}-1`,
+      label,
+      properties: { name: 'Example ontology term', aroAccession },
+    }
+
+    renderDrawer(
+      successfulLoaders({
+        node,
+        neighborCounts: {},
+        harbors: { total: 0, matching: 0, plasmidBorne: 0 },
+      }),
+      { node },
+    )
+
+    const link = await screen.findByRole('link', {
+      name: new RegExp(`${aroAccession}.*opens in new tab`),
+    })
+    expect(link).toHaveProperty('href', `https://card.mcmaster.ca/aro/${numericId}`)
+    expect(link).toHaveProperty('target', '_blank')
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+  })
+
   it('renders the priority badge for a priority pathogen', async () => {
     const pathogen: GraphNode = {
       id: 'pathogen-1',
       label: 'Pathogen',
-      properties: { name: 'Klebsiella pneumoniae', isPriority: true },
+      properties: {
+        name: 'Klebsiella pneumoniae',
+        isPriority: true,
+        drugClassCount: 5,
+        plasmidGeneCount: 2,
+      },
     }
     const pathogenDetails: NodeDetails = {
       node: pathogen,
@@ -178,6 +251,8 @@ describe('InspectorDrawer content', () => {
     const { container } = renderDrawer(successfulLoaders(pathogenDetails), { node: pathogen })
 
     expect(await screen.findByRole('heading', { name: 'Klebsiella pneumoniae' })).toBeDefined()
+    expect(screen.getByRole('row', { name: 'Drug Class Count 5' })).toBeDefined()
+    expect(screen.getByRole('row', { name: 'Plasmid Gene Count 2' })).toBeDefined()
     const badges = container.querySelector('.inspector-badges')
     expect(badges).not.toBeNull()
     if (badges !== null) {

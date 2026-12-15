@@ -13,6 +13,11 @@ from typing import Any
 
 
 NODE_LABELS = frozenset({"Pathogen", "ResistanceGene", "DrugClass", "Mechanism"})
+NULLABLE_NODE_PROPERTIES = {
+    "ResistanceGene": ("description",),
+    "DrugClass": ("aroAccession", "description"),
+    "Mechanism": ("aroAccession", "description"),
+}
 HARBORS_PREVALENCE_PROPERTIES = tuple(
     f"{criterion}{suffix}"
     for criterion in ("perfect", "strictVariant")
@@ -61,11 +66,17 @@ def wire_node(value: Any) -> dict[str, Any] | None:
         return None
     if not isinstance(properties, Mapping):
         return None
+    normalized_properties = dict(properties)
+    for label in labels:
+        for name in NULLABLE_NODE_PROPERTIES.get(label, ()):
+            # Native Relate omits null properties. Restore real nulls without
+            # coercing absent ontology text to empty strings or "null".
+            normalized_properties.setdefault(name, None)
     return {
         "id": internal_id,
         "kind": "node",
         "labels": list(labels),
-        "properties": dict(properties),
+        "properties": normalized_properties,
     }
 
 

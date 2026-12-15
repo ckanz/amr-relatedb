@@ -55,6 +55,40 @@ def test_wire_node_and_relationship_reject_malformed_values():
     )
 
 
+def test_wire_node_restores_nullable_ontology_fields_without_string_coercion():
+    expected_fields = {
+        "ResistanceGene": ("description",),
+        "DrugClass": ("aroAccession", "description"),
+        "Mechanism": ("aroAccession", "description"),
+    }
+    for label, names in expected_fields.items():
+        node = wire_node(
+            {"id": 1, "labels": [label], "properties": {"id": "domain"}}
+        )
+        assert node is not None
+        for name in names:
+            assert name in node["properties"]
+            assert node["properties"][name] is None
+        assert "null" not in node["properties"].values()
+
+    populated = wire_node(
+        {
+            "id": 2,
+            "labels": ["DrugClass"],
+            "properties": {
+                "id": "drug_carbapenem",
+                "aroAccession": "ARO:0000020",
+                "description": "Carbapenems are beta-lactam antibiotics.",
+            },
+        }
+    )
+    assert populated is not None
+    assert populated["properties"]["aroAccession"] == "ARO:0000020"
+    assert populated["properties"]["description"] == (
+        "Carbapenems are beta-lactam antibiotics."
+    )
+
+
 def test_wire_relationship_restores_null_harbors_prevalence_fields():
     relationship = wire_relationship(
         {

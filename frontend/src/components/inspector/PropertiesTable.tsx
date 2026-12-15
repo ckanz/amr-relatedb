@@ -43,7 +43,7 @@ function renderPropertyValue(key: string, value: unknown) {
 export function PropertiesTable({ node }: { node: GraphNode }) {
   const isGene = node.label === 'ResistanceGene'
   const propertyEntries = Object.entries(node.properties).filter(
-    ([key]) => !(isGene && MODEL_PROPERTY_KEYS.has(key)),
+    ([key]) => key !== 'description' && !(isGene && MODEL_PROPERTY_KEYS.has(key)),
   )
   const models = isGene ? getGeneModels(node.properties) : []
 

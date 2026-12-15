@@ -285,11 +285,21 @@
 }
 
 .node-hover-tooltip-summary,
-.node-hover-tooltip-prevalence {
+.node-hover-tooltip-prevalence,
+.node-hover-tooltip-description {
   margin: 0;
   color: var(--theme-color-neutral-text-default);
   font-size: 0.75rem;
   line-height: 1.4;
+}
+
+.node-hover-tooltip-description {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
 }
 
 .node-hover-tooltip-prevalence {

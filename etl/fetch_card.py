@@ -18,6 +18,75 @@ DEFAULT_RAW_DIR = Path(__file__).resolve().parent / "raw_data"
 TIMEOUT_SECONDS = 60
 
 
+def _download_broadstreet(raw_dir, force=False):
+    """Extract all available Broad Street inputs in one streaming tar pass."""
+    raw_dir = Path(raw_dir)
+    required = ("aro_index.tsv", "card.json")
+    optional = ("aro.json",)
+    pending = {
+        member: raw_dir / member
+        for member in required + optional
+        if force or not (raw_dir / member).exists()
+    }
+    for member in required + optional:
+        output = raw_dir / member
+        if member not in pending:
+            print(f"Using existing {output}")
+
+    # An absent optional member must not trigger a download on every invocation.
+    if not any(member in pending for member in required):
+        return False
+
+    partials = {
+        member: output.with_name(output.name + ".part")
+        for member, output in pending.items()
+    }
+    for partial in partials.values():
+        partial.unlink(missing_ok=True)
+    extracted = set()
+    try:
+        raw_dir.mkdir(parents=True, exist_ok=True)
+        with urllib.request.urlopen(
+            BROADSTREET_URL, timeout=TIMEOUT_SECONDS
+        ) as response:
+            with tarfile.open(fileobj=response, mode="r|bz2") as archive:
+                for entry in archive:
+                    member = Path(entry.name).name
+                    if (
+                        not entry.isfile()
+                        or member not in pending
+                        or member in extracted
+                    ):
+                        continue
+                    source = archive.extractfile(entry)
+                    if source is None:
+                        raise RuntimeError(
+                            f"Could not read {member} from {BROADSTREET_URL}"
+                        )
+                    with source, partials[member].open("wb") as target:
+                        shutil.copyfileobj(source, target)
+                    extracted.add(member)
+
+        missing = [
+            member
+            for member in required
+            if member in pending and member not in extracted
+        ]
+        if missing:
+            raise RuntimeError(
+                f"{', '.join(missing)} not found in {BROADSTREET_URL}"
+            )
+        for member in required + optional:
+            if member in extracted:
+                partials[member].replace(pending[member])
+                print(f"Extracted {pending[member]}")
+    except BaseException:
+        for partial in partials.values():
+            partial.unlink(missing_ok=True)
+        raise
+    return bool(extracted)
+
+
 def _download(url, member, output, transform=None, force=False):
     """Stream one archive member into ``output`` through a ``.part`` file."""
     output = Path(output)
@@ -64,12 +133,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     try:
-        downloaded = _download(
-            BROADSTREET_URL,
-            "aro_index.tsv",
-            args.raw_dir / "aro_index.tsv",
-            force=args.force,
-        )
+        downloaded = _download_broadstreet(args.raw_dir, force=args.force)
         downloaded = _download(
             PREVALENCE_URL,
             "card_prevalence.txt.gz",
