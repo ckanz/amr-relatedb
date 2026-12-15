@@ -153,7 +153,10 @@ export function InspectorDrawer({ filters, graphState, expansion, loaders }: Ins
                   <div className="inspector-tab-content">
                     {description !== null && (
                       <>
-                        <section className="inspector-section" aria-label="Description">
+                        <section
+                          className="inspector-section inspector-description"
+                          aria-label="Description"
+                        >
                           <Typography as="p" variant="body-medium">
                             {description}
                           </Typography>
