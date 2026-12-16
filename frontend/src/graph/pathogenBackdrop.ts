@@ -657,103 +657,11 @@ function paintHaloedText(
   ctx.fillText(text, x, y)
 }
 
-function roundedCardPath(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  radius: number,
-): boolean {
-  if (
-    typeof ctx.beginPath !== 'function' ||
-    typeof ctx.moveTo !== 'function' ||
-    typeof ctx.lineTo !== 'function' ||
-    typeof ctx.quadraticCurveTo !== 'function'
-  ) {
-    return false
-  }
-  const right = x + width
-  const bottom = y + height
-  const corner = Math.min(radius, width / 2, height / 2)
-  ctx.beginPath()
-  ctx.moveTo(x + corner, y)
-  ctx.lineTo(right - corner, y)
-  ctx.quadraticCurveTo(right, y, right, y + corner)
-  ctx.lineTo(right, bottom - corner)
-  ctx.quadraticCurveTo(right, bottom, right - corner, bottom)
-  ctx.lineTo(x + corner, bottom)
-  ctx.quadraticCurveTo(x, bottom, x, bottom - corner)
-  ctx.lineTo(x, y + corner)
-  ctx.quadraticCurveTo(x, y, x + corner, y)
-  ctx.closePath()
-  return true
-}
-
-function paintFieldCard(
-  context: PathogenBackdropPaintContext,
-  name: BackdropPaintName,
-  decoration: BackdropLandmarkDecoration,
-  alpha: number,
-): void {
-  const { ctx, viewport } = context
-  const cssZoom = viewport.zoom / viewport.devicePixelRatio
-  const centre = layoutToClientPosition(name.x, name.y, viewport)
-  const { card } = decoration
-  const width = card.width * cssZoom
-  const height = card.height * cssZoom
-  const left = centre.x - width / 2
-  const top = centre.y - height / 2
-  const radius = 14 * cssZoom
-
-  if (roundedCardPath(ctx, left, top, width, height, radius)) {
-    ctx.globalAlpha = alpha * 0.82
-    ctx.fillStyle = context.background
-    ctx.fill()
-    ctx.globalAlpha = alpha * 0.35
-    ctx.strokeStyle = context.ink
-    ctx.lineWidth = Math.max(1, cssZoom)
-    ctx.stroke()
-  } else if (typeof ctx.fillRect === 'function') {
-    ctx.globalAlpha = alpha * 0.82
-    ctx.fillStyle = context.background
-    ctx.fillRect(left, top, width, height)
-  }
-
-  ctx.textAlign = 'left'
-  ctx.textBaseline = 'middle'
-  ctx.fillStyle = context.ink
-  ctx.globalAlpha = Math.min(1, alpha * 1.45)
-  const textX = left + card.padding * cssZoom
-  let lineTop = top + card.padding * cssZoom
-  const titleLineHeight = CARD_TITLE_LINE_HEIGHT * cssZoom
-  const bodyLineHeight = CARD_BODY_LINE_HEIGHT * cssZoom
-  const sectionGap = CARD_SECTION_GAP * cssZoom
-  ctx.font = `600 ${BACKDROP_CARD_TITLE_FONT_SIZE * cssZoom}px sans-serif`
-  for (const line of card.titleLines) {
-    ctx.fillText(line, textX, lineTop + titleLineHeight / 2)
-    lineTop += titleLineHeight
-  }
-  lineTop += (CARD_TITLE_MAX_LINES - card.titleLines.length) * titleLineHeight + sectionGap
-
-  ctx.font = `400 ${BACKDROP_CARD_BODY_FONT_SIZE * cssZoom}px sans-serif`
-  ctx.fillText(card.breadthLine, textX, lineTop + bodyLineHeight / 2)
-  lineTop += bodyLineHeight + sectionGap
-  ctx.fillText(card.plasmidLine, textX, lineTop + bodyLineHeight / 2)
-  lineTop += bodyLineHeight + sectionGap
-  for (const line of card.signatureLines) {
-    ctx.fillText(line, textX, lineTop + bodyLineHeight / 2)
-    lineTop += bodyLineHeight
-  }
-  // A later legacy or compact label in the same ordered layer remains centred.
-  ctx.textAlign = 'center'
-}
-
 /**
- * Paints pathogen landmarks with cartographic semantic zoom. Compact mode draws a haloed
- * title and crisp one-line resistome subtitle; field-card mode draws a translucent,
- * theme-aware rounded plaque with multiline name, breadth, plasmid, and signature text.
- * This is the compatibility entry point used by the ordered `graph/backdrop` layer pipeline.
+ * Paints every pathogen landmark as the same haloed large title at every zoom level.
+ * Titles keep their settled world-space positions and scale with the viewport, even when
+ * that takes them outside the visible canvas. Resistome metadata remains available for
+ * placement, but never replaces the title with a smaller semantic-zoom card or subtitle.
  */
 export function paintPathogenBackdrop(context: PathogenBackdropPaintContext): void {
   const { ctx, viewport, names, namesOpacity } = context
@@ -771,43 +679,8 @@ export function paintPathogenBackdrop(context: PathogenBackdropPaintContext): vo
     if (titleFontSize < 4) {
       continue
     }
-    const alpha = baseAlpha * name.alpha
-    const landmark = name.landmark
-    if (landmark?.resistome?.hasResistomeData !== true) {
-      const centre = layoutToClientPosition(name.x, name.y, viewport)
-      paintHaloedText(context, name.text, centre.x, centre.y, titleFontSize, alpha)
-      continue
-    }
-    const decoration = name.decoration ?? decorateBackdropLandmark(landmark, estimateLabelWidth)
-    const mode = backdropSemanticMode(
-      viewport,
-      names.length,
-      name.ampleAngularSpace ?? names.length <= BACKDROP_FIELD_CARD_PATHOGEN_LIMIT,
-    )
-    if (mode === 'field-card') {
-      paintFieldCard(context, name, decoration, alpha)
-      continue
-    }
-
-    const title = layoutToClientPosition(
-      name.x,
-      name.y + decoration.compactTitleY,
-      viewport,
-    )
-    paintHaloedText(context, landmark.name, title.x, title.y, titleFontSize, alpha)
-    const subtitle = layoutToClientPosition(
-      name.x,
-      name.y + decoration.compactSubtitleY,
-      viewport,
-    )
-    paintHaloedText(
-      context,
-      decoration.subtitle,
-      subtitle.x,
-      subtitle.y,
-      BACKDROP_SUBTITLE_FONT_SIZE * cssZoom,
-      alpha * 0.9,
-    )
+    const centre = layoutToClientPosition(name.x, name.y, viewport)
+    paintHaloedText(context, name.text, centre.x, centre.y, titleFontSize, baseAlpha * name.alpha)
   }
   ctx.globalAlpha = 1
 }

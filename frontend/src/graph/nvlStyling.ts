@@ -19,7 +19,7 @@ export const HARBORS_COLOR = '#607D8B'
 /** Highlight color for HARBORS relationships with plasmid prevalence. */
 export const PLASMID_HARBORS_COLOR = '#8E24AA'
 /** Alpha applied to nodes and relationships outside the active hover neighborhood. */
-export const HOVER_DIM_OPACITY = 0.5
+export const HOVER_DIM_OPACITY = 0.7
 
 /**
  * Converts an NVL hex color to an equivalent translucent color for hover de-emphasis.

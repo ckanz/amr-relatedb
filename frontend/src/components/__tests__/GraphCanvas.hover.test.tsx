@@ -336,8 +336,8 @@ describe('GraphCanvas hover neighborhood highlighting', () => {
     expect(highlighted.get('pathogen-1')?.color).toBe('#E53935')
     expect(highlighted.get('drug-1')?.color).toBe('#1E88E5')
     expect(highlighted.get('mechanism-1')?.color).toBe('#00897B')
-    expect(highlighted.get('gene-2')?.color).toBe('rgba(251, 140, 0, 0.5)')
-    expect(highlighted.get('drug-2')?.color).toBe('rgba(30, 136, 229, 0.5)')
+    expect(highlighted.get('gene-2')?.color).toBe('rgba(251, 140, 0, 0.7)')
+    expect(highlighted.get('drug-2')?.color).toBe('rgba(30, 136, 229, 0.7)')
 
     // Relationships inside the hovered connection keep their color; the rest fade
     // with the nodes.
@@ -345,8 +345,8 @@ describe('GraphCanvas hover neighborhood highlighting', () => {
     expect(highlightedRels.get('harbors-1')?.color).toBe('#607D8B')
     expect(highlightedRels.get('confers-1')?.color).toBe('#90A4AE')
     expect(highlightedRels.get('uses-1')?.color).toBe('#90A4AE')
-    expect(highlightedRels.get('harbors-2')?.color).toBe('rgba(96, 125, 139, 0.5)')
-    expect(highlightedRels.get('confers-2')?.color).toBe('rgba(144, 164, 174, 0.5)')
+    expect(highlightedRels.get('harbors-2')?.color).toBe('rgba(96, 125, 139, 0.7)')
+    expect(highlightedRels.get('confers-2')?.color).toBe('rgba(144, 164, 174, 0.7)')
 
     hover(undefined)
 

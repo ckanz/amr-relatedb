@@ -525,17 +525,21 @@ describe('GraphCanvas layouts', () => {
     expect(nvlMocks.fit).toHaveBeenCalledWith(['node-1', 'node-2'])
   })
 
-  it('zooms relative to the current NVL scale', async () => {
+  it('zooms relative to the current NVL scale without zooming in past level 2', async () => {
     const user = userEvent.setup()
-    nvlMocks.getScale.mockReturnValue(2)
+    nvlMocks.getScale.mockReturnValue(1.5)
     renderCanvas()
+    expect(latestNvlOptions().maxZoom).toBe(2)
 
+    await user.click(screen.getByRole('button', { name: 'Zoom in' }))
+    nvlMocks.getScale.mockReturnValue(2)
     await user.click(screen.getByRole('button', { name: 'Zoom in' }))
     nvlMocks.getScale.mockReturnValue(4)
     await user.click(screen.getByRole('button', { name: 'Zoom out' }))
 
-    expect(nvlMocks.setZoom).toHaveBeenNthCalledWith(1, 2.4)
-    expect(nvlMocks.setZoom).toHaveBeenNthCalledWith(2, 4 / 1.2)
+    expect(nvlMocks.setZoom).toHaveBeenNthCalledWith(1, 1.5 * 1.2)
+    expect(nvlMocks.setZoom).toHaveBeenNthCalledWith(2, 2)
+    expect(nvlMocks.setZoom).toHaveBeenNthCalledWith(3, 4 / 1.2)
   })
 
   it('invalidates expansion, clears the graph, and resets rendering errors', async () => {
@@ -921,7 +925,7 @@ describe('GraphCanvas backdrop wiring', () => {
     expect(paintedName('p1')).toBeDefined()
   })
 
-  it('derives enriched landmark cards from visible relationships and active filters', () => {
+  it('keeps large landmark titles when visible relationships and active filters change', () => {
     const graphState = makeGraphState(
       [
         makeNode('p1', 'Pathogen', {
@@ -959,10 +963,8 @@ describe('GraphCanvas backdrop wiring', () => {
     settleLayout()
 
     const initialTexts = context.fillText.mock.calls.map(([text]) => text)
-    expect(context.fill).toHaveBeenCalled()
-    expect(initialTexts).toContain('WHO Priority · 1/2 genes · 1 drug class')
-    expect(initialTexts).toContain('Plasmid: 100% · 1/1 HARBORS')
-    expect(initialTexts).toContain('Signature: KPC-2 (11.5%)')
+    expect(context.fill).not.toHaveBeenCalled()
+    expect(initialTexts).toEqual(['p1'])
 
     context.fillText.mockClear()
     nvlMocks.getNodePositions.mockReturnValue([
@@ -979,9 +981,7 @@ describe('GraphCanvas backdrop wiring', () => {
     settleLayout()
 
     const updatedTexts = context.fillText.mock.calls.map(([text]) => text)
-    expect(updatedTexts).toContain('WHO Priority · 1/2 genes · 0/1 drug classes')
-    expect(updatedTexts).toContain('Plasmid: 0% · 0/1 HARBORS')
-    expect(updatedTexts).toContain('Signature: KPC-2 (20.0%)')
+    expect(updatedTexts).toEqual(['p1'])
   })
 
   it('repaints the backdrop through the NVL pan and zoom callbacks', () => {
@@ -1037,6 +1037,23 @@ describe('GraphCanvas backdrop wiring', () => {
     // The name sits centred under the pathogen at the origin, so at 2x zoom with
     // panX = 100 it projects to x = (0 - 100) * 2 + 400 = 200.
     expect(paintedName('p1').x).toBeCloseTo(200)
+  })
+
+  it('clamps callback zoom to level 2 so the backdrop does not jitter at the limit', () => {
+    nvlMocks.getNodePositions.mockReturnValue(singlePinnedPositions)
+    renderCanvas({ graphState: singlePinnedGraph() })
+    giveCanvasSize(800, 600)
+    nvlMocks.getScale.mockReturnValue(2)
+    nvlMocks.getPan.mockReturnValue({ x: 0, y: 0 })
+    settleLayout()
+    const before = paintedName('p1')
+    const font = context.font
+
+    interact('onZoomAndPan', 2.4, 0, 0)
+    flushFrame()
+
+    expect(paintedName('p1')).toEqual(before)
+    expect(context.font).toBe(font)
   })
 
   it('uses the callback pan together with the current NVL scale', () => {

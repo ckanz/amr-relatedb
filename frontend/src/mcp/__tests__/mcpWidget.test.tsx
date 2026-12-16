@@ -334,22 +334,9 @@ function muralToolResult(names: readonly string[]) {
   }
 }
 
-/** Expected compact title/subtitle content for the shared comparison fixture. */
-function expectedCompactMural(names: readonly string[]): string[] {
-  return names.flatMap((name) => [
-    name,
-    'WHO Priority · 1 gene · 0 drug classes · 0% plasmid',
-  ])
-}
-
-/** Expected rounded field-card content for the shared comparison fixture. */
-function expectedFieldCardMural(names: readonly string[]): string[] {
-  return names.flatMap((name) => [
-    name,
-    'WHO Priority · 1 gene · 0 drug classes',
-    'Plasmid: 0% · 0/1 HARBORS',
-    'Signature: none in active view',
-  ])
+/** Expected stable large-title content for the shared comparison fixture. */
+function expectedMural(names: readonly string[]): string[] {
+  return [...names]
 }
 
 beforeEach(() => {
@@ -672,7 +659,7 @@ describe('MCP widget', () => {
     expect(muralContext.stroke).toHaveBeenCalled()
     // Landmarks keep the pin map's deterministic name order.
     expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(
-      expectedCompactMural(names),
+      expectedMural(names),
     )
   })
 
@@ -689,9 +676,9 @@ describe('MCP widget', () => {
     const canvas = muralCanvas()
     giveMuralSize(canvas, 640, 480)
     hostMocks.backdropHandle?.settle()
-    expect(muralContext.fill).toHaveBeenCalled()
+    expect(muralContext.fill).not.toHaveBeenCalled()
     expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(
-      expectedFieldCardMural(names),
+      expectedMural(names),
     )
   })
 
@@ -704,7 +691,7 @@ describe('MCP widget', () => {
     const canvas = muralCanvas()
     giveMuralSize(canvas, 640, 480)
     hostMocks.backdropHandle?.settle()
-    expect(muralContext.fillText).toHaveBeenCalledTimes(names.length * 4)
+    expect(muralContext.fillText).toHaveBeenCalledTimes(names.length)
     muralContext.fillText.mockClear()
     muralContext.clearRect.mockClear()
 
@@ -714,7 +701,7 @@ describe('MCP widget', () => {
     // painted again, so the widget's map canvas moves exactly with the graph.
     expect(muralContext.clearRect).toHaveBeenCalledWith(0, 0, 640, 480)
     expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(
-      expectedFieldCardMural(names),
+      expectedMural(names),
     )
   })
 })
@@ -805,7 +792,7 @@ describe('MCP widget backdrop parity', () => {
 
     expect(muralContext.stroke).toHaveBeenCalled()
     expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(
-      expectedFieldCardMural(names),
+      expectedMural(names),
     )
   })
 
@@ -828,7 +815,7 @@ describe('MCP widget backdrop parity', () => {
     expect(canvas.height).toBe(640)
     expect(muralContext.clearRect).toHaveBeenCalledWith(0, 0, 960, 640)
     expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(
-      expectedFieldCardMural(names),
+      expectedMural(names),
     )
   })
 

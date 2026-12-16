@@ -140,6 +140,7 @@ function giveSize(canvas: HTMLCanvasElement, width: number, height: number): voi
 }
 
 const paintedNames = () => context.fillText.mock.calls.map(([text]) => text as string)
+const paintedFontSize = () => Number(context.font.match(/ ([\d.]+)px/)?.[1])
 const paintedPosition = (name: string) => {
   const call = (context.fillText.mock.calls as unknown as Array<[string, number, number]>).find(
     ([text]) => text === name,
@@ -181,7 +182,7 @@ describe('GraphBackdrop', () => {
     expect(paintedNames()).toEqual(['Klebsiella pneumoniae', 'Escherichia coli'])
   })
 
-  it('paints a structured field card at detail zoom and a one-line subtitle at overview zoom', () => {
+  it('keeps the same large pathogen title without switching to cards or subtitles', () => {
     let viewport = { zoom: 1, panX: 0, panY: 0 }
     const { canvas, handle } = renderBackdrop(() => viewport, {
       landmarks: [richLandmark()],
@@ -191,27 +192,20 @@ describe('GraphBackdrop', () => {
 
     handle()?.settle()
 
-    expect(context.fill).toHaveBeenCalled()
-    expect(paintedNames()).toEqual([
-      'Klebsiella pneumoniae',
-      'WHO Priority · 1/2 genes · 1 drug class',
-      'Plasmid: 50% · 1/2 HARBORS',
-      'Signature: KPC-2 (11.5%)',
-    ])
+    expect(context.fill).not.toHaveBeenCalled()
+    expect(paintedNames()).toEqual(['Klebsiella pneumoniae'])
+    expect(paintedFontSize()).toBe(64)
 
-    context.fill.mockClear()
     context.fillText.mockClear()
-    viewport = { zoom: 0.4, panX: 0, panY: 0 }
+    viewport = { zoom: 2, panX: 0, panY: 0 }
     handle()?.repaint()
 
     expect(context.fill).not.toHaveBeenCalled()
-    expect(paintedNames()).toEqual([
-      'Klebsiella pneumoniae',
-      'WHO Priority · 1/2 genes · 1 drug class · 50% plasmid',
-    ])
+    expect(paintedNames()).toEqual(['Klebsiella pneumoniae'])
+    expect(paintedFontSize()).toBe(128)
   })
 
-  it('applies semantic zoom thresholds in CSS pixels at high device pixel ratios', () => {
+  it('keeps large titles at high device pixel ratios without semantic cards', () => {
     const originalRatio = window.devicePixelRatio
     Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 2 })
     try {
@@ -223,19 +217,16 @@ describe('GraphBackdrop', () => {
       giveSize(canvas, 800, 600)
 
       handle()?.settle()
-      // 0.8 device-pixel zoom / DPR 2 = 0.4 CSS zoom: compact overview.
       expect(context.fill).not.toHaveBeenCalled()
-      expect(paintedNames()).toEqual([
-        'Klebsiella pneumoniae',
-        'WHO Priority · 1/2 genes · 1 drug class · 50% plasmid',
-      ])
+      expect(paintedNames()).toEqual(['Klebsiella pneumoniae'])
+      expect(paintedFontSize()).toBeCloseTo(25.6)
 
       context.fillText.mockClear()
       viewport = { zoom: 1.8, panX: 0, panY: 0 }
       handle()?.repaint()
-      // 1.8 / 2 = 0.9 CSS zoom: detailed rounded field card.
-      expect(context.fill).toHaveBeenCalled()
-      expect(paintedNames()).toContain('Signature: KPC-2 (11.5%)')
+      expect(context.fill).not.toHaveBeenCalled()
+      expect(paintedNames()).toEqual(['Klebsiella pneumoniae'])
+      expect(paintedFontSize()).toBeCloseTo(57.6)
     } finally {
       Object.defineProperty(window, 'devicePixelRatio', {
         configurable: true,
@@ -244,7 +235,8 @@ describe('GraphBackdrop', () => {
     }
   })
 
-  it('ellipsizes multiline field-card content and keeps zero-edge fallbacks informative', () => {
+  it('paints long pathogen names in full without wrapping or card metadata', () => {
+    const fullName = 'An exceptionally long pathogen name that remains one large canvas label'
     const zeroEdge = resistome({
       visibleGeneCount: 0,
       totalGeneCount: 42,
@@ -257,24 +249,18 @@ describe('GraphBackdrop', () => {
       signatureGenes: [],
     })
     const { canvas, handle } = renderBackdrop(() => ({ zoom: 1, panX: 0, panY: 0 }), {
-      landmarks: [richLandmark({
-        name: 'An exceptionally long pathogen name that wraps across multiple field-card lines',
-        resistome: zeroEdge,
-      })],
+      landmarks: [richLandmark({ name: fullName, resistome: zeroEdge })],
       getNodes: () => singleSettledNode,
     })
     giveSize(canvas, 800, 600)
 
     handle()?.settle()
 
-    const texts = paintedNames()
-    expect(texts.some((text) => text.endsWith('…'))).toBe(true)
-    expect(texts).toContain('WHO Priority · 0/42 genes · 0/9 drug classes')
-    expect(texts).toContain('Plasmid: 38% · 16/42 genes')
-    expect(texts).toContain('Signature: none in active view')
+    expect(context.fill).not.toHaveBeenCalled()
+    expect(paintedNames()).toEqual([fullName])
   })
 
-  it('refreshes metadata once without moving the card or rendering on later pan/zoom', () => {
+  it('refreshes metadata once without moving the large title or rendering on later pan/zoom', () => {
     const initial = richLandmark()
     const onRender = vi.fn()
     const { canvas, handle, rerender } = renderBackdrop(
@@ -297,7 +283,7 @@ describe('GraphBackdrop', () => {
     })
 
     expect(onRender).toHaveBeenCalledTimes(1)
-    expect(paintedNames()).toContain('WHO Priority · 2 genes · 1 drug class')
+    expect(paintedNames()).toEqual(['Klebsiella pneumoniae', 'Klebsiella pneumoniae'])
     expect(paintedPosition('Klebsiella pneumoniae')).toEqual(before)
 
     // The refreshed decoration is cached back into the settled placement. Later

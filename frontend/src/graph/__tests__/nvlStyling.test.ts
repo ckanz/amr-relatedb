@@ -169,11 +169,11 @@ describe('toNvlNode', () => {
   })
 
   it('dims a node with alpha while preserving its role color', () => {
-    expect(toNvlNode(priorityPathogen, { dimmed: true }).color).toBe('rgba(229, 57, 53, 0.5)')
+    expect(toNvlNode(priorityPathogen, { dimmed: true }).color).toBe('rgba(229, 57, 53, 0.7)')
     expect(toNvlNode(nonPriorityPathogen, { dimmed: true }).color).toBe(
-      'rgba(239, 154, 154, 0.5)',
+      'rgba(239, 154, 154, 0.7)',
     )
-    expect(toNvlNode(resistanceGene, { dimmed: true }).color).toBe('rgba(251, 140, 0, 0.5)')
+    expect(toNvlNode(resistanceGene, { dimmed: true }).color).toBe('rgba(251, 140, 0, 0.7)')
   })
 
   it('marks only the selected node as selected', () => {
@@ -206,11 +206,11 @@ describe('toNvlNode', () => {
 describe('toNvlRelationship', () => {
   it('dims a relationship with alpha while keeping its color and width', () => {
     expect(toNvlRelationship(plasmidHarbors, filters(), { dimmed: true })).toMatchObject({
-      color: 'rgba(142, 36, 170, 0.5)',
+      color: 'rgba(142, 36, 170, 0.7)',
       width: 3,
     })
     expect(toNvlRelationship(nonPlasmidHarbors, filters(), { dimmed: true }).color).toBe(
-      'rgba(96, 125, 139, 0.5)',
+      'rgba(96, 125, 139, 0.7)',
     )
   })
 

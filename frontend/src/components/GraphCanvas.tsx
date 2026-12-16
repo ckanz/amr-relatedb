@@ -21,7 +21,7 @@ import {
 } from '../graph/backdrop/repaintScheduler'
 import { getHoverHighlightNodeIds, NODE_HOVER_DEBOUNCE_MS } from '../graph/nodeHover'
 import { toNvlNode, toNvlRelationship } from '../graph/nvlStyling'
-import { useGraphLayout } from '../hooks/useGraphLayout'
+import { GRAPH_MAX_ZOOM, useGraphLayout } from '../hooks/useGraphLayout'
 import { useVisibleGraph } from '../hooks/useVisibleGraph'
 import type { GraphStateApi } from '../hooks/useGraphState'
 import type { NodeExpansionApi } from '../hooks/useNodeExpansion'
@@ -394,7 +394,9 @@ export function GraphCanvas({
       },
       onZoomAndPan: (zoom, panX, panY) => {
         hideNodeHover()
-        repaintBackdrop({ zoom, panX, panY })
+        // NVL reports the requested zoom before applying maxZoom. Clamp the override
+        // so the backdrop cannot paint a frame beyond the nodes' capped viewport.
+        repaintBackdrop({ zoom: Math.min(zoom, GRAPH_MAX_ZOOM), panX, panY })
       },
       onHover: handleNodeHover,
     }),
@@ -414,7 +416,8 @@ export function GraphCanvas({
       // depend on the viewport scale.
       const scale = nvlRef.current?.getScale()
       if (nvlRef.current !== null && scale !== undefined) {
-        nvlRef.current.setZoom(scale * factor)
+        const nextZoom = factor > 1 ? Math.min(GRAPH_MAX_ZOOM, scale * factor) : scale * factor
+        nvlRef.current.setZoom(nextZoom)
         // `setZoom` animates the viewport; follow it frame by frame.
         beginZoomTransitionFollow()
       }
