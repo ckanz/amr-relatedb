@@ -68,7 +68,8 @@ export interface ClusterNodePosition {
  *   by layout distance, and exact distance ties keep the first claim in BFS order;
  * - nodes unreachable from any landmark are ignored (absent from the result).
  *
- * Landmarks themselves are never members. Runs in O(nodes + relationships).
+ * Landmarks themselves are never members. Single-owner components run in
+ * O(nodes + relationships); equal-hop ties retain additional landmark claims.
  *
  * @returns A map from non-pathogen node id to its landmark (pathogen) node id.
  */
@@ -102,11 +103,12 @@ export function assignClusters(
     landmarkId: string
   }
   const claims = new Map<string, Claim>()
-  // Landmark each reached node spreads claims for (its own id for the landmarks).
-  const owners = new Map<string, string>()
+  // All landmark claims tied at each node's shortest hop depth. Keeping every tied
+  // claimant lets descendants resolve their own geometric tie independently.
+  const owners = new Map<string, string[]>()
   for (const landmark of landmarks) {
     if (nodePositions.has(landmark.id)) {
-      owners.set(landmark.id, landmark.id)
+      owners.set(landmark.id, [landmark.id])
     }
   }
   const anchors = new Map<string, { x: number; y: number }>()
@@ -118,42 +120,57 @@ export function assignClusters(
   let level = 0
   while (frontier.length > 0) {
     level += 1
-    // Claims discovered at this hop level, resolved to the nearest landmark.
-    const levelClaims = new Map<string, { landmarkId: string; distance: number }>()
+    // Claims discovered at this hop level, retaining the nearest distance from
+    // each landmark and the insertion order used for exact-distance ties.
+    const levelClaims = new Map<string, Map<string, number>>()
     const nextMarked = new Set<string>()
     const next: string[] = []
     for (const nodeId of frontier) {
-      const landmarkId = owners.get(nodeId)
-      if (landmarkId === undefined) {
+      const claimantIds = owners.get(nodeId)
+      if (claimantIds === undefined) {
         continue
       }
-      const anchor = anchors.get(landmarkId)
-      if (anchor === undefined) {
-        continue
-      }
-      for (const neighbour of adjacency.get(nodeId) ?? []) {
-        // Other pathogens are landmarks of their own: never traverse or claim them.
-        if (owners.has(neighbour) || landmarkIds.has(neighbour)) {
+      for (const landmarkId of claimantIds) {
+        const anchor = anchors.get(landmarkId)
+        if (anchor === undefined) {
           continue
         }
-        const position = nodePositions.get(neighbour)
-        if (position === undefined) {
-          continue
-        }
-        const distance = Math.hypot(position.x - anchor.x, position.y - anchor.y)
-        const existing = levelClaims.get(neighbour)
-        if (existing === undefined || distance < existing.distance) {
-          levelClaims.set(neighbour, { landmarkId, distance })
-        }
-        if (!nextMarked.has(neighbour)) {
-          nextMarked.add(neighbour)
-          next.push(neighbour)
+        for (const neighbour of adjacency.get(nodeId) ?? []) {
+          // Other pathogens are landmarks of their own: never traverse or claim them.
+          if (owners.has(neighbour) || landmarkIds.has(neighbour)) {
+            continue
+          }
+          const position = nodePositions.get(neighbour)
+          if (position === undefined) {
+            continue
+          }
+          const distance = Math.hypot(position.x - anchor.x, position.y - anchor.y)
+          const claimsForNode = levelClaims.get(neighbour) ?? new Map<string, number>()
+          const existing = claimsForNode.get(landmarkId)
+          if (existing === undefined || distance < existing) {
+            claimsForNode.set(landmarkId, distance)
+          }
+          levelClaims.set(neighbour, claimsForNode)
+          if (!nextMarked.has(neighbour)) {
+            nextMarked.add(neighbour)
+            next.push(neighbour)
+          }
         }
       }
     }
-    for (const [nodeId, claim] of levelClaims) {
-      claims.set(nodeId, { hops: level, landmarkId: claim.landmarkId })
-      owners.set(nodeId, claim.landmarkId)
+    for (const [nodeId, claimsForNode] of levelClaims) {
+      let landmarkId: string | undefined
+      let nearest = Number.POSITIVE_INFINITY
+      for (const [claimantId, distance] of claimsForNode) {
+        if (distance < nearest) {
+          landmarkId = claimantId
+          nearest = distance
+        }
+      }
+      if (landmarkId !== undefined) {
+        claims.set(nodeId, { hops: level, landmarkId })
+        owners.set(nodeId, [...claimsForNode.keys()])
+      }
     }
     frontier = next
   }
@@ -408,6 +425,7 @@ function boxOverlapsExtent(box: LabelBox, extent: ClusterExtent, nodeRadius: num
  * @param measure Text measurer `(name, fontSize) => width`, in the same units.
  * @param fontSize World font size shared by every name.
  * @param labelSizes Optional semantic label/card bounds; omitted entries use the plain name box.
+ * @param unassignedNodes Visible nodes not represented by a cluster extent, also avoided.
  * @returns One placement per landmark: label centre, font size, bounds, and angular capacity.
  */
 export function placeNames(
@@ -416,6 +434,7 @@ export function placeNames(
   measure: (name: string, fontSize: number) => number,
   fontSize: number = BACKDROP_WORLD_FONT_SIZE,
   labelSizes?: ReadonlyMap<string, BackdropLabelSize>,
+  unassignedNodes: ReadonlyArray<ClusterNodePosition> = [],
 ): PlacedName[] {
   const nodeRadius = BACKDROP_DEFAULT_NODE_WORLD_RADIUS
   const entries = landmarks.map((landmark) => ({
@@ -445,6 +464,12 @@ export function placeNames(
     const accepts = (box: LabelBox): boolean => {
       if (boxOverlapsExtent(box, extent, nodeRadius)) {
         return false
+      }
+      for (const node of unassignedNodes) {
+        const radius = node.radius ?? nodeRadius
+        if (distanceToBoxSquared(node.x, node.y, box) < radius * radius) {
+          return false
+        }
       }
       for (const other of entries) {
         if (other === entry) {

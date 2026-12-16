@@ -131,7 +131,7 @@ export function McpWidget() {
     capabilities: {},
     onAppCreated,
   })
-  useHostStyles(app)
+  useHostStyles(app, app?.getHostContext())
   // Theme priority: the host's applied theme, then the system scheme, then dark.
   const hostTheme = useHostTheme()
   const systemTheme = useSystemTheme()

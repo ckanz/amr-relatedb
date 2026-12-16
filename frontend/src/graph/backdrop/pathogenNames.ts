@@ -91,9 +91,12 @@ export function computeBackdropNames(
     y: node.y,
     radius: node.radius,
   }))
+  const unassignedNodes = Array.from(nodes.entries())
+    .filter(([nodeId]) => !clusters.has(nodeId) && !extents.has(nodeId))
+    .map(([, node]) => node)
   const landmarkById = new Map(landmarks.map((landmark) => [landmark.id, landmark]))
 
-  return placeNames(landmarks, extents, measure, fontSize, labelSizes).map((placed) => {
+  return placeNames(landmarks, extents, measure, fontSize, labelSizes, unassignedNodes).map((placed) => {
     const landmark = landmarkById.get(placed.id)
     const text = landmark?.name ?? placed.id
     const box = {

@@ -215,6 +215,24 @@ describe('computeBackdropNames', () => {
     expect(coversGene).toBe(false)
   })
 
+  it('moves the name clear of a disconnected visible node sitting where it would go', () => {
+    const [name] = computeBackdropNames(
+      [landmark],
+      nodes([
+        ['p1', 0, 0, BACKDROP_DEFAULT_NODE_WORLD_RADIUS],
+        ['stray', 0, 89, 16],
+      ]),
+      [],
+      estimateLabelWidth,
+    )
+
+    const halfWidth = estimateLabelWidth(landmark.name, name.fontSize) / 2
+    const halfHeight = (name.fontSize * 1.15) / 2
+    const coversGene =
+      Math.abs(name.x) < halfWidth + 16 && Math.abs(name.y - 89) < halfHeight + 16
+    expect(coversGene).toBe(false)
+  })
+
   it('fixes a lower legibility alpha for a name a node still covers', () => {
     // A huge unrelated node covers the whole area, so no placement can avoid it.
     const [name] = computeBackdropNames(

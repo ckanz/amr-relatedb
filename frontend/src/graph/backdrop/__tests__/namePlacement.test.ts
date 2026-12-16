@@ -160,6 +160,29 @@ describe('assignClusters', () => {
     expect(assignment.has('p2')).toBe(false)
   })
 
+  it('keeps all equal-hop claims at a shared intermediate node when assigning descendants', () => {
+    const landmarks: BackdropLandmark[] = [
+      { id: 'p1', name: 'A', x: -100, y: 0 },
+      { id: 'p2', name: 'B', x: 100, y: 0 },
+    ]
+    const positions = new Map<string, ClusterNodePosition>([
+      ['p1', { x: -100, y: 0, radius: 38 }],
+      ['p2', { x: 100, y: 0, radius: 38 }],
+      ['shared', { x: -80, y: 0, radius: 16 }],
+      ['descendant', { x: 80, y: 0, radius: 16 }],
+    ])
+    const relationships: BackdropRelationship[] = [
+      { source: 'p1', target: 'shared' },
+      { source: 'p2', target: 'shared' },
+      { source: 'shared', target: 'descendant' },
+    ]
+
+    const assignment = assignClusters(landmarks, positions, relationships)
+
+    expect(assignment.get('shared')).toBe('p1')
+    expect(assignment.get('descendant')).toBe('p2')
+  })
+
   it('ignores unreachable nodes and never walks through another pathogen', () => {
     const landmarks: BackdropLandmark[] = [
       { id: 'p1', name: 'A', x: -100, y: 0 },

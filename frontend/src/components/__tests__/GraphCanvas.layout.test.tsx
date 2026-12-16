@@ -860,6 +860,67 @@ describe('GraphCanvas backdrop wiring', () => {
     expect(context.fillText.mock.calls.map(([name]) => name)).toEqual(['p1', 'p2'])
   })
 
+  it('invalidates settled names when a layer toggle adds a visible node', () => {
+    const graphState = makeGraphState([makeNode('p1'), makeNode('g1', 'ResistanceGene')])
+    const props = makeProps({
+      graphState,
+      displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS, showResistanceGenes: false },
+    })
+    nvlMocks.getNodePositions.mockReturnValue(singlePinnedPositions)
+    const { rerender } = render(<GraphCanvas {...props} />)
+    giveCanvasSize(800, 600)
+    settleLayout()
+    expect(paintedName('p1')).toBeDefined()
+
+    context.fillText.mockClear()
+    nvlMocks.getNodePositions.mockReturnValue([
+      { id: 'p1', x: 0, y: 0, size: 38 },
+      { id: 'g1', x: 100, y: 0, size: 16 },
+    ])
+    rerender(
+      <GraphCanvas
+        {...props}
+        displayOptions={{ ...props.displayOptions, showResistanceGenes: true }}
+      />,
+    )
+    flushFrame()
+    expect(context.fillText).not.toHaveBeenCalled()
+
+    settleLayout()
+    expect(paintedName('p1')).toBeDefined()
+  })
+
+  it('invalidates settled names when visible relationship endpoints change', () => {
+    const graphState = makeGraphState([makeNode('p1'), makeNode('g1', 'ResistanceGene')], {
+      relationships: new Map([['harbors-1', makeRel('harbors-1', 'HARBORS', 'p1', 'g1')]]),
+    })
+    const props = makeProps({
+      graphState,
+      displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS, showHarbors: false },
+    })
+    nvlMocks.getNodePositions.mockReturnValue([
+      { id: 'p1', x: 0, y: 0, size: 38 },
+      { id: 'g1', x: 100, y: 0, size: 16 },
+    ])
+    const { rerender } = render(<GraphCanvas {...props} />)
+    giveCanvasSize(800, 600)
+    settleLayout()
+    expect(paintedName('p1')).toBeDefined()
+
+    context.fillText.mockClear()
+    rerender(
+      <GraphCanvas
+        {...props}
+        displayOptions={{ ...props.displayOptions, showHarbors: true }}
+      />,
+    )
+    flushFrame()
+    expect(context.fillText).not.toHaveBeenCalled()
+
+    settleLayout()
+    expect(paintedName('p1')).toBeDefined()
+  })
+
   it('derives enriched landmark cards from visible relationships and active filters', () => {
     const graphState = makeGraphState(
       [
@@ -904,6 +965,10 @@ describe('GraphCanvas backdrop wiring', () => {
     expect(initialTexts).toContain('Signature: KPC-2 (11.5%)')
 
     context.fillText.mockClear()
+    nvlMocks.getNodePositions.mockReturnValue([
+      { id: 'p1', x: 0, y: 0, size: 38 },
+      { id: 'g1', x: 100, y: 0, size: 16 },
+    ])
     rerender(
       <GraphCanvas
         {...props}
@@ -911,7 +976,7 @@ describe('GraphCanvas backdrop wiring', () => {
         displayOptions={{ ...props.displayOptions, showDrugClasses: false }}
       />,
     )
-    flushFrame()
+    settleLayout()
 
     const updatedTexts = context.fillText.mock.calls.map(([text]) => text)
     expect(updatedTexts).toContain('WHO Priority · 1/2 genes · 0/1 drug classes')
@@ -1122,7 +1187,7 @@ describe('GraphCanvas backdrop wiring', () => {
     settleLayout()
     const before = paintedName('p2')
 
-    // A layer toggle reheats the layout and the nodes drift; the map is unchanged.
+    // A layout reheat with unchanged visible topology lets nodes drift; the map is unchanged.
     nvlMocks.getNodePositions.mockReturnValue([
       { id: 'p1', x: -300, y: 0, size: 38 },
       { id: 'p2', x: 600, y: 400, size: 38 },

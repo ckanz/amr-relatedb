@@ -145,13 +145,24 @@ export function GraphCanvas({
       })),
     [visibleRelationships],
   )
-  // Identity of the map the backdrop names belong to: the graph content (not what the
-  // layer toggles show), the pinned pathogen positions, and the layout mode. Names are
-  // placed once per key when the layout settles and never move while it is unchanged.
+  // Identity of the map the backdrop names belong to: loaded and visible nodes,
+  // visible relationship endpoints, pinned pathogen positions, and layout mode.
+  // Names are placed once per key when the layout settles and never move while unchanged.
   const backdropPlacementKey = useMemo(() => {
     const pins = Array.from(pinMap, ([id, { x, y }]) => `${id}@${x},${y}`).sort()
-    return [layout, pins.join('\u0001'), [...nodes.keys()].sort().join('\u0001')].join('\u0002')
-  }, [layout, pinMap, nodes])
+    const visibleNodeIds = [...visibleNodes.keys()].sort().join('\u0001')
+    const visibleRelationshipEndpoints = clusterRelationships
+      .map(({ source, target }) => [source, target].sort().join('\u0000'))
+      .sort()
+      .join('\u0001')
+    return [
+      layout,
+      pins.join('\u0001'),
+      [...nodes.keys()].sort().join('\u0001'),
+      visibleNodeIds,
+      visibleRelationshipEndpoints,
+    ].join('\u0002')
+  }, [layout, pinMap, nodes, visibleNodes, clusterRelationships])
   const hoverHighlightIds = useMemo(() => {
     if (hoverHighlightNodeId === null) {
       return null

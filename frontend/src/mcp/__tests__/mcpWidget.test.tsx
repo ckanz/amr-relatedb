@@ -27,6 +27,7 @@ const hostMocks = vi.hoisted(() => ({
     updateModelContext: vi.fn(),
     callServerTool: vi.fn(),
     sendSizeChanged: vi.fn(),
+    getHostContext: vi.fn(),
   },
   options: null as UseAppOptions | null,
   canvasProps: vi.fn(),
@@ -356,6 +357,7 @@ beforeEach(() => {
   hostMocks.app.updateModelContext.mockReset().mockResolvedValue({})
   hostMocks.app.callServerTool.mockReset()
   hostMocks.app.sendSizeChanged.mockReset().mockResolvedValue(undefined)
+  hostMocks.app.getHostContext.mockReset()
   hostMocks.options = null
   hostMocks.canvasProps.mockClear()
   hostMocks.inspectorProps.mockClear()
@@ -387,7 +389,7 @@ describe('MCP widget', () => {
       capabilities: {},
     })
     expect(hostMocks.app.ontoolresult).toEqual(expect.any(Function))
-    expect(hostMocks.hostStyles).toHaveBeenCalledWith(hostMocks.app)
+    expect(hostMocks.hostStyles).toHaveBeenCalledWith(hostMocks.app, undefined)
     expect(latestCanvasProps()).toMatchObject({
       isReady: true,
       layout: 'forceDirected',
@@ -864,6 +866,16 @@ describe('MCP widget theme resolution', () => {
   afterEach(() => {
     media?.restore()
     media = null
+  })
+
+  it('forwards an initialization-only light host context to useHostStyles', () => {
+    const initialContext = { theme: 'light' as const }
+    hostMocks.app.getHostContext.mockReturnValue(initialContext)
+
+    render(<McpWidget />)
+
+    expect(hostMocks.app.getHostContext).toHaveBeenCalled()
+    expect(hostMocks.hostStyles).toHaveBeenCalledWith(hostMocks.app, initialContext)
   })
 
   it('follows the host theme over the system theme', async () => {

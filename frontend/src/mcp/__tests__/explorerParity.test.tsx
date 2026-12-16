@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
     updateModelContext: vi.fn().mockResolvedValue({}),
     callServerTool: vi.fn(),
     sendSizeChanged: vi.fn().mockResolvedValue(undefined),
+    getHostContext: vi.fn(),
   },
   workspaceProps: [] as GraphWorkspaceProps[],
   nvl: {
