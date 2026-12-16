@@ -1,7 +1,52 @@
-import type { GraphNode } from '../types/amr'
+import { activePrevalence, isPlasmidBorne } from '../db/filters'
+import {
+  EXPLORER_QUERY_FILTERS,
+  type GraphNode,
+  type GraphRel,
+  type QueryFilters,
+} from '../types/amr'
 import type { PinPosition } from './pathogenAnchors'
+import { toHarborsPrevalence } from './nvlStyling'
 
-/** Mural landmark: a pinned pathogen whose name is painted on the canvas backdrop. */
+/** One signature resistance gene and its prevalence under the active filters. */
+export interface BackdropSignatureGene {
+  /** ResistanceGene node id. */
+  id: string
+  /** Short gene name painted on the backdrop. */
+  name: string
+  /** Active perfect-match or strict-variant prevalence percentage. */
+  prevalence: number
+}
+
+/** Pure CARD resistome metadata derived from one pathogen's visible incident subgraph. */
+export interface BackdropResistome {
+  /** Whether any CARD totals or visible relationships support a detailed label. */
+  hasResistomeData: boolean
+  /** Whether CARD marks the pathogen as a WHO priority pathogen. */
+  isPriority: boolean
+  /** Display label for priority pathogens; `null` for non-priority pathogens. */
+  priorityLabel: 'WHO Priority' | null
+  /** Distinct resistance genes connected by visible HARBORS relationships. */
+  visibleGeneCount: number
+  /** Total CARD resistome size, using the pathogen's `geneCount` when available. */
+  totalGeneCount: number
+  /** Distinct DrugClasses resisted by genes in the visible incident subgraph. */
+  visibleDrugClassCount: number
+  /** Total distinct resisted DrugClasses, using `drugClassCount` when available. */
+  totalDrugClassCount: number
+  /** Visible incident HARBORS relationship count. */
+  visibleHarborsCount: number
+  /** Visible incident HARBORS relationships with a positive active plasmid measurement. */
+  visiblePlasmidCount: number
+  /** Total plasmid-borne genes, using `plasmidGeneCount` when available. */
+  totalPlasmidGeneCount: number
+  /** Plasmid share (0–100), based on visible HARBORS links or total genes as a fallback. */
+  plasmidPercentage: number
+  /** Up to three visible genes ranked by active prevalence, then name and id. */
+  signatureGenes: BackdropSignatureGene[]
+}
+
+/** Mural landmark: a pinned pathogen whose name and resistome are painted on the backdrop. */
 export interface BackdropLandmark {
   /** Node id of the pinned pathogen. */
   id: string
@@ -11,6 +56,8 @@ export interface BackdropLandmark {
   x: number
   /** Pinned layout-space y coordinate. */
   y: number
+  /** CARD resistome details; optional for legacy callers that only place a name. */
+  resistome?: BackdropResistome
 }
 
 /** Viewport snapshot used to project layout space onto backdrop CSS pixels. */
@@ -31,17 +78,6 @@ export interface BackdropViewport {
 
 /** Mural font size in layout units, so names scale with the graph like map labels. */
 export const BACKDROP_WORLD_FONT_SIZE = 64
-/** Smallest mural font size in CSS pixels, keeping names readable when zoomed out. */
-export const BACKDROP_MIN_FONT_PX = 12
-/** Largest mural font size in CSS pixels, so deep zooms stay tasteful. */
-export const BACKDROP_MAX_FONT_PX = 200
-/**
- * Pinned pathogen radius in layout units, used to offset names clear of the node.
- * NVL's `size` is a radius, and `nvlStyling` gives priority pathogens size 38.
- */
-export const BACKDROP_NODE_WORLD_RADIUS = 38
-/** Extra clearance between a node edge and its mural name, in CSS pixels. */
-export const BACKDROP_LABEL_GAP_PX = 10
 /** Mural ink opacity applied on top of the theme color. */
 export const BACKDROP_INK_OPACITY = 0.55
 /** Fallback mural ink when no theme color can be resolved. */
@@ -54,38 +90,261 @@ export const BACKDROP_FADE_END_ZOOM = 0.05
 export const BACKDROP_GLYPH_WIDTH_RATIO = 0.55
 /** Label box height as a multiple of the font size. */
 export const BACKDROP_LABEL_HEIGHT_RATIO = 1.15
-/** Minimum empty space between two label boxes, in CSS pixels. */
-export const BACKDROP_LABEL_PADDING_PX = 8
-/** Radial step used to separate overlapping labels, as a fraction of the font size. */
-export const BACKDROP_LABEL_PUSH_RATIO = 0.9
-/** Maximum number of outward pushes before a label is accepted as-is. */
-export const BACKDROP_LABEL_MAX_PUSHES = 32
+/** CSS zoom at or below which even sparse maps use compact title/subtitle labels. */
+export const BACKDROP_OVERVIEW_ZOOM = 0.45
+/** CSS zoom at which a field card is allowed even when its angular sector is tight. */
+export const BACKDROP_FIELD_CARD_ZOOM = 0.85
+/** Maximum pinned-pathogen count for angular-space-based field cards. */
+export const BACKDROP_FIELD_CARD_PATHOGEN_LIMIT = 6
+/** World-space width of a Resistome Field Card. */
+export const BACKDROP_CARD_WORLD_WIDTH = 420
+/** World-space title font size inside a Resistome Field Card. */
+export const BACKDROP_CARD_TITLE_FONT_SIZE = 26
+/** World-space body font size inside a Resistome Field Card. */
+export const BACKDROP_CARD_BODY_FONT_SIZE = 16
+/** World-space subtitle font size for compact landmark labels. */
+export const BACKDROP_SUBTITLE_FONT_SIZE = 22
+/** Maximum world-space width of the one-line compact subtitle. */
+export const BACKDROP_COMPACT_SUBTITLE_MAX_WIDTH = 720
 
-/**
- * Collects mural landmarks for every pinned pathogen: the node must be visible and
- * carry a pin position, and the painted name is the node's `name` property (or its id).
- * The output keeps the pin map's deterministic order.
- */
-export function collectBackdropLandmarks(
-  nodes: ReadonlyMap<string, GraphNode>,
-  pinMap: ReadonlyMap<string, PinPosition>,
-): BackdropLandmark[] {
-  const landmarks: BackdropLandmark[] = []
-  for (const [id, position] of pinMap) {
-    const node = nodes.get(id)
-    if (node === undefined) {
+const CARD_PADDING = 16
+const CARD_TITLE_LINE_HEIGHT = 32
+const CARD_BODY_LINE_HEIGHT = 24
+const CARD_SECTION_GAP = 8
+const CARD_TITLE_MAX_LINES = 2
+const CARD_SIGNATURE_MAX_LINES = 2
+const COMPACT_SUBTITLE_GAP = 4
+const EMPTY_RELATIONSHIPS: ReadonlyMap<string, GraphRel> = new Map()
+
+function finiteCount(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(fallback, Math.floor(value))
+    : fallback
+}
+
+function nodeName(node: GraphNode): string {
+  const shortName = node.properties.shortName
+  if (typeof shortName === 'string' && shortName.trim() !== '') {
+    return shortName
+  }
+  const name = node.properties.name
+  return typeof name === 'string' && name.trim() !== '' ? name : node.id
+}
+
+function deriveResistome(
+  pathogen: GraphNode,
+  harbors: ReadonlyArray<GraphRel>,
+  confersByGene: ReadonlyMap<string, ReadonlySet<string>>,
+  visibleNodes: ReadonlyMap<string, GraphNode>,
+  filters: QueryFilters,
+): BackdropResistome {
+  const geneIds = new Set<string>()
+  const plasmidGeneIds = new Set<string>()
+  const signatures = new Map<string, BackdropSignatureGene>()
+  let visiblePlasmidCount = 0
+
+  for (const relationship of harbors) {
+    const geneId = relationship.from === pathogen.id ? relationship.to : relationship.from
+    const gene = visibleNodes.get(geneId)
+    if (gene?.label !== 'ResistanceGene') {
       continue
     }
+    geneIds.add(geneId)
+    const prevalence = toHarborsPrevalence(relationship)
+    if (isPlasmidBorne(prevalence, filters)) {
+      visiblePlasmidCount += 1
+      plasmidGeneIds.add(geneId)
+    }
+    const activeValue = activePrevalence(prevalence, filters)
+    if (activeValue === null || !Number.isFinite(activeValue) || activeValue < filters.minPrevalence) {
+      continue
+    }
+    const existing = signatures.get(geneId)
+    if (existing === undefined || activeValue > existing.prevalence) {
+      signatures.set(geneId, { id: geneId, name: nodeName(gene), prevalence: activeValue })
+    }
+  }
 
+  const drugClassIds = new Set<string>()
+  for (const geneId of geneIds) {
+    for (const drugClassId of confersByGene.get(geneId) ?? []) {
+      drugClassIds.add(drugClassId)
+    }
+  }
+
+  const visibleGeneCount = geneIds.size
+  const visibleDrugClassCount = drugClassIds.size
+  const totalGeneCount = finiteCount(pathogen.properties.geneCount, visibleGeneCount)
+  const totalDrugClassCount = finiteCount(
+    pathogen.properties.drugClassCount,
+    visibleDrugClassCount,
+  )
+  const totalPlasmidGeneCount = finiteCount(
+    pathogen.properties.plasmidGeneCount,
+    plasmidGeneIds.size,
+  )
+  const plasmidPercentage = harbors.length > 0
+    ? (visiblePlasmidCount / harbors.length) * 100
+    : totalGeneCount > 0
+      ? (totalPlasmidGeneCount / totalGeneCount) * 100
+      : 0
+  const signatureGenes = [...signatures.values()]
+    .sort(
+      (a, b) =>
+        b.prevalence - a.prevalence ||
+        a.name.localeCompare(b.name) ||
+        a.id.localeCompare(b.id),
+    )
+    .slice(0, 3)
+  const isPriority = pathogen.properties.isPriority === true
+  const hasResistomeData = harbors.length > 0 ||
+    drugClassIds.size > 0 ||
+    ['geneCount', 'drugClassCount', 'plasmidGeneCount'].some((property) => {
+      const value = pathogen.properties[property]
+      return typeof value === 'number' && Number.isFinite(value)
+    })
+
+  return {
+    hasResistomeData,
+    isPriority,
+    priorityLabel: isPriority ? 'WHO Priority' : null,
+    visibleGeneCount,
+    totalGeneCount,
+    visibleDrugClassCount,
+    totalDrugClassCount,
+    visibleHarborsCount: harbors.length,
+    visiblePlasmidCount,
+    totalPlasmidGeneCount,
+    plasmidPercentage: Math.min(100, Math.max(0, plasmidPercentage)),
+    signatureGenes,
+  }
+}
+
+/**
+ * Collects landmarks for every visible pinned pathogen and derives its pure CARD
+ * resistome metadata from node properties and the visible incident subgraph. Visible
+ * HARBORS links determine gene breadth, plasmid share, and active-prevalence signatures;
+ * visible CONFERS_RESISTANCE_TO links determine distinct resisted DrugClasses. The pin
+ * map's deterministic order is preserved and no input is mutated.
+ */
+export function collectBackdropLandmarks(
+  visibleNodes: ReadonlyMap<string, GraphNode>,
+  pinMap: ReadonlyMap<string, PinPosition>,
+  visibleRelationships: ReadonlyMap<string, GraphRel> = EMPTY_RELATIONSHIPS,
+  filters: QueryFilters = EXPLORER_QUERY_FILTERS,
+): BackdropLandmark[] {
+  const pinnedIds = new Set(pinMap.keys())
+  const harborsByPathogen = new Map<string, GraphRel[]>()
+  const confersByGene = new Map<string, Set<string>>()
+
+  for (const relationship of visibleRelationships.values()) {
+    if (relationship.type === 'HARBORS') {
+      const from = visibleNodes.get(relationship.from)
+      const to = visibleNodes.get(relationship.to)
+      const pathogenId = from?.label === 'Pathogen' && pinnedIds.has(relationship.from)
+        ? relationship.from
+        : to?.label === 'Pathogen' && pinnedIds.has(relationship.to)
+          ? relationship.to
+          : null
+      const geneId = pathogenId === relationship.from ? relationship.to : relationship.from
+      if (pathogenId !== null && visibleNodes.get(geneId)?.label === 'ResistanceGene') {
+        const list = harborsByPathogen.get(pathogenId) ?? []
+        list.push(relationship)
+        harborsByPathogen.set(pathogenId, list)
+      }
+    } else if (relationship.type === 'CONFERS_RESISTANCE_TO') {
+      const from = visibleNodes.get(relationship.from)
+      const to = visibleNodes.get(relationship.to)
+      const geneId = from?.label === 'ResistanceGene'
+        ? relationship.from
+        : to?.label === 'ResistanceGene'
+          ? relationship.to
+          : null
+      const drugClassId = from?.label === 'DrugClass'
+        ? relationship.from
+        : to?.label === 'DrugClass'
+          ? relationship.to
+          : null
+      if (geneId !== null && drugClassId !== null && geneId !== drugClassId) {
+        const set = confersByGene.get(geneId) ?? new Set<string>()
+        set.add(drugClassId)
+        confersByGene.set(geneId, set)
+      }
+    }
+  }
+
+  const landmarks: BackdropLandmark[] = []
+  for (const [id, position] of pinMap) {
+    const node = visibleNodes.get(id)
+    if (node === undefined || node.label !== 'Pathogen') {
+      continue
+    }
+    const harbors = harborsByPathogen.get(id) ?? []
     landmarks.push({
       id,
       name: typeof node.properties.name === 'string' ? node.properties.name : node.id,
       x: position.x,
       y: position.y,
+      resistome: deriveResistome(node, harbors, confersByGene, visibleNodes, filters),
     })
   }
 
   return landmarks
+}
+
+/** Formats a visible/total count, omitting the total when it is identical. */
+function breadthCount(visible: number, total: number, singular: string, plural: string): string {
+  const count = total === visible ? `${visible}` : `${visible}/${total}`
+  return `${count} ${visible === 1 && total === 1 ? singular : plural}`
+}
+
+/** Formats the compact one-line resistome subtitle used beside overview landmark titles. */
+export function formatResistomeSubtitle(resistome: BackdropResistome | undefined): string {
+  if (resistome === undefined) {
+    return ''
+  }
+  const segments: string[] = resistome.priorityLabel === null ? [] : [resistome.priorityLabel]
+  segments.push(
+    breadthCount(
+      resistome.visibleGeneCount,
+      resistome.totalGeneCount,
+      'gene',
+      'genes',
+    ),
+    breadthCount(
+      resistome.visibleDrugClassCount,
+      resistome.totalDrugClassCount,
+      'drug class',
+      'drug classes',
+    ),
+    `${Math.round(resistome.plasmidPercentage)}% plasmid`,
+  )
+  return segments.join(' · ')
+}
+
+/** Formats the field-card plasmid line, including its visible-link or total-gene basis. */
+function formatPlasmidLine(resistome: BackdropResistome | undefined): string {
+  if (resistome === undefined) {
+    return 'Plasmid: no CARD measurements'
+  }
+  const percentage = `${Math.round(resistome.plasmidPercentage)}%`
+  if (resistome.visibleHarborsCount > 0) {
+    return `Plasmid: ${percentage} · ${resistome.visiblePlasmidCount}/${resistome.visibleHarborsCount} HARBORS`
+  }
+  if (resistome.totalGeneCount > 0) {
+    return `Plasmid: ${percentage} · ${resistome.totalPlasmidGeneCount}/${resistome.totalGeneCount} genes`
+  }
+  return 'Plasmid: 0% · no visible HARBORS'
+}
+
+/** Formats up to three signature genes with one-decimal active prevalence percentages. */
+export function formatSignatureGenes(resistome: BackdropResistome | undefined): string {
+  if (resistome === undefined || resistome.signatureGenes.length === 0) {
+    return 'Signature: none in active view'
+  }
+  return `Signature: ${resistome.signatureGenes
+    .map((gene) => `${gene.name} (${gene.prevalence.toFixed(1)}%)`)
+    .join(', ')}`
 }
 
 /**
@@ -105,95 +364,9 @@ export function layoutToClientPosition(
   }
 }
 
-/**
- * Mural font size for the current viewport: world units scaled by the CSS zoom and
- * clamped so names stay readable when zoomed out and restrained when zoomed in.
- */
-export function backdropFontSizePx(viewport: BackdropViewport): number {
-  const cssZoom = viewport.zoom / viewport.devicePixelRatio
-
-  return Math.min(
-    BACKDROP_MAX_FONT_PX,
-    Math.max(BACKDROP_MIN_FONT_PX, BACKDROP_WORLD_FONT_SIZE * cssZoom),
-  )
-}
-
-/** Estimated label width in CSS pixels, used for collision boxes and font fitting. */
+/** Estimated label width in CSS pixels, used for collision boxes when measuring is unavailable. */
 export function estimateLabelWidth(name: string, fontSize: number): number {
   return name.length * fontSize * BACKDROP_GLYPH_WIDTH_RATIO
-}
-
-interface LabelBox {
-  left: number
-  right: number
-  top: number
-  bottom: number
-}
-
-function makeLabelBox(
-  centerX: number,
-  centerY: number,
-  width: number,
-  height: number,
-): LabelBox {
-  const halfWidth = width / 2 + BACKDROP_LABEL_PADDING_PX / 2
-  const halfHeight = height / 2 + BACKDROP_LABEL_PADDING_PX / 2
-
-  return {
-    left: centerX - halfWidth,
-    right: centerX + halfWidth,
-    top: centerY - halfHeight,
-    bottom: centerY + halfHeight,
-  }
-}
-
-function boxesOverlap(a: LabelBox, b: LabelBox): boolean {
-  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
-}
-
-/** Measured label width when the canvas supports it, with a stable estimate otherwise. */
-function measureLabelWidth(
-  ctx: CanvasRenderingContext2D,
-  name: string,
-  fontSize: number,
-): number {
-  if (typeof ctx.measureText === 'function') {
-    const measured = ctx.measureText(name).width
-    if (Number.isFinite(measured) && measured > 0) {
-      return measured
-    }
-  }
-
-  return estimateLabelWidth(name, fontSize)
-}
-
-/**
- * Mural font size that leaves room for the widest name in the angular sector between
- * adjacent landmarks. For a single landmark the viewport size is used unchanged, so a
- * lone pinned pathogen still gets the large map type. Names still use their zoom-scaled
- * size when there is plenty of room.
- */
-export function backdropFitFontSizePx(
-  landmarks: ReadonlyArray<BackdropLandmark>,
-  viewport: BackdropViewport,
-): number {
-  const viewportSize = backdropFontSizePx(viewport)
-  if (landmarks.length < 2) {
-    return viewportSize
-  }
-
-  const cssZoom = viewport.zoom / viewport.devicePixelRatio
-  const maxNameLength = Math.max(...landmarks.map((landmark) => landmark.name.length), 1)
-  const minRadius = Math.min(...landmarks.map((landmark) => Math.hypot(landmark.x, landmark.y)))
-  const separation =
-    landmarks.length === 2
-      ? 2 * minRadius * cssZoom
-      : 2 * minRadius * cssZoom * Math.sin(Math.PI / landmarks.length)
-  const fitted =
-    (separation - BACKDROP_LABEL_PADDING_PX) /
-    (maxNameLength * BACKDROP_GLYPH_WIDTH_RATIO)
-
-  return Math.min(viewportSize, Math.max(BACKDROP_MIN_FONT_PX, fitted))
 }
 
 /**
@@ -213,70 +386,301 @@ export function backdropInkAlpha(viewport: BackdropViewport): number {
   )
 }
 
+/** Semantic level of detail for pathogen landmarks at the current viewport. */
+export type BackdropSemanticMode = 'compact' | 'field-card'
+
 /**
- * Paints the pathogen mural: each landmark's name is drawn on the backdrop next to its
- * pinned node, offset outward from the ring center so it never covers the connected
- * subgraph (a lone pathogen at the center gets its name underneath). Font size and
- * position track pan and zoom, so the mural moves and scales like a map backdrop.
- * The context is reset and cleared first, making the call idempotent.
+ * Chooses compact labels for far-out overviews and crowded rings, and Resistome Field
+ * Cards when zoomed in or when one to six pathogens have ample angular sector space.
  */
-export function paintPathogenBackdrop(
-  ctx: CanvasRenderingContext2D,
-  landmarks: ReadonlyArray<BackdropLandmark>,
+export function backdropSemanticMode(
   viewport: BackdropViewport,
-  ink: string = BACKDROP_DEFAULT_INK,
-): void {
-  ctx.setTransform(viewport.devicePixelRatio, 0, 0, viewport.devicePixelRatio, 0, 0)
-  ctx.clearRect(0, 0, viewport.width, viewport.height)
-  if (landmarks.length === 0) {
-    return
-  }
-
-  const alpha = backdropInkAlpha(viewport)
-  if (alpha <= 0) {
-    return
-  }
-
-  const fontSize = backdropFitFontSizePx(landmarks, viewport)
+  pathogenCount: number,
+  ampleAngularSpace: boolean,
+): BackdropSemanticMode {
   const cssZoom = viewport.zoom / viewport.devicePixelRatio
+  if (cssZoom <= BACKDROP_OVERVIEW_ZOOM || pathogenCount > BACKDROP_FIELD_CARD_PATHOGEN_LIMIT) {
+    return 'compact'
+  }
+  if (
+    cssZoom >= BACKDROP_FIELD_CARD_ZOOM ||
+    (pathogenCount >= 1 &&
+      pathogenCount <= BACKDROP_FIELD_CARD_PATHOGEN_LIMIT &&
+      ampleAngularSpace)
+  ) {
+    return 'field-card'
+  }
+  return 'compact'
+}
+
+/** Fully measured text layout for one Resistome Field Card, in world units. */
+export interface BackdropCardLayout {
+  /** Outer card width. */
+  width: number
+  /** Outer card height, with fixed two-line title and signature slots. */
+  height: number
+  /** Inner padding on every side. */
+  padding: number
+  /** One- or two-line, ellipsized pathogen name. */
+  titleLines: string[]
+  /** Ellipsized priority and gene/drug-class breadth line. */
+  breadthLine: string
+  /** Ellipsized plasmid spreadability line. */
+  plasmidLine: string
+  /** Up to two lines containing at most three signature genes. */
+  signatureLines: string[]
+}
+
+/** Measured decoration and conservative collision bounds for one landmark. */
+export interface BackdropLandmarkDecoration {
+  /** Compact title/subtitle and field-card union width in world units. */
+  width: number
+  /** Compact title/subtitle and field-card union height in world units. */
+  height: number
+  /** Ellipsized one-line compact subtitle. */
+  subtitle: string
+  /** Title centre offset from the landmark label centre, in world units. */
+  compactTitleY: number
+  /** Subtitle centre offset from the landmark label centre, in world units. */
+  compactSubtitleY: number
+  /** Measured field-card layout. */
+  card: BackdropCardLayout
+}
+
+function truncateText(
+  text: string,
+  maxWidth: number,
+  fontSize: number,
+  measure: (text: string, fontSize: number) => number,
+): string {
+  if (measure(text, fontSize) <= maxWidth) {
+    return text
+  }
+  const ellipsis = '…'
+  let low = 0
+  let high = text.length
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2)
+    const candidate = `${text.slice(0, middle).trimEnd()}${ellipsis}`
+    if (measure(candidate, fontSize) <= maxWidth) {
+      low = middle
+    } else {
+      high = middle - 1
+    }
+  }
+  return low === 0 ? ellipsis : `${text.slice(0, low).trimEnd()}${ellipsis}`
+}
+
+function wrapText(
+  text: string,
+  maxWidth: number,
+  maxLines: number,
+  fontSize: number,
+  measure: (text: string, fontSize: number) => number,
+): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean)
+  if (words.length === 0) {
+    return ['']
+  }
+  const lines: string[] = []
+  let line = ''
+  let index = 0
+  while (index < words.length && lines.length < maxLines) {
+    const word = words[index]
+    const candidate = line === '' ? word : `${line} ${word}`
+    if (measure(candidate, fontSize) <= maxWidth) {
+      line = candidate
+      index += 1
+      continue
+    }
+    if (line !== '') {
+      lines.push(line)
+      line = ''
+      continue
+    }
+    line = truncateText(word, maxWidth, fontSize, measure)
+    index += 1
+  }
+  if (line !== '' && lines.length < maxLines) {
+    lines.push(line)
+  }
+  if (index < words.length && lines.length > 0) {
+    const last = lines.length - 1
+    const remaining = [lines[last], ...words.slice(index)].join(' ')
+    lines[last] = truncateText(remaining, maxWidth, fontSize, measure)
+  }
+  return lines.slice(0, maxLines)
+}
+
+/**
+ * Measures a structured Resistome Field Card. Names wrap to at most two lines, signature
+ * genes wrap to at most two lines, and all other lines are ellipsized to the inner width.
+ * Fixed title/signature slots keep collision bounds stable when filters change the text.
+ */
+export function layoutResistomeFieldCard(
+  landmark: Pick<BackdropLandmark, 'name' | 'resistome'>,
+  measure: (text: string, fontSize: number) => number = estimateLabelWidth,
+): BackdropCardLayout {
+  const innerWidth = BACKDROP_CARD_WORLD_WIDTH - CARD_PADDING * 2
+  const subtitle = formatResistomeSubtitle(landmark.resistome)
+  const breadthLine = subtitle.split(' · ').slice(0, -1).join(' · ')
+  return {
+    width: BACKDROP_CARD_WORLD_WIDTH,
+    height:
+      CARD_PADDING * 2 +
+      CARD_TITLE_MAX_LINES * CARD_TITLE_LINE_HEIGHT +
+      CARD_SECTION_GAP +
+      CARD_BODY_LINE_HEIGHT +
+      CARD_SECTION_GAP +
+      CARD_BODY_LINE_HEIGHT +
+      CARD_SECTION_GAP +
+      CARD_SIGNATURE_MAX_LINES * CARD_BODY_LINE_HEIGHT,
+    padding: CARD_PADDING,
+    titleLines: wrapText(
+      landmark.name,
+      innerWidth,
+      CARD_TITLE_MAX_LINES,
+      BACKDROP_CARD_TITLE_FONT_SIZE,
+      measure,
+    ),
+    breadthLine: truncateText(
+      breadthLine || 'CARD resistome',
+      innerWidth,
+      BACKDROP_CARD_BODY_FONT_SIZE,
+      measure,
+    ),
+    plasmidLine: truncateText(
+      formatPlasmidLine(landmark.resistome),
+      innerWidth,
+      BACKDROP_CARD_BODY_FONT_SIZE,
+      measure,
+    ),
+    signatureLines: wrapText(
+      formatSignatureGenes(landmark.resistome),
+      innerWidth,
+      CARD_SIGNATURE_MAX_LINES,
+      BACKDROP_CARD_BODY_FONT_SIZE,
+      measure,
+    ),
+  }
+}
+
+/**
+ * Measures both semantic representations of a landmark and returns their conservative
+ * union for radial collision avoidance. The same decoration is used by the canvas painter,
+ * keeping the measured card and compact label in registration with their collision box.
+ */
+export function decorateBackdropLandmark(
+  landmark: BackdropLandmark,
+  measure: (text: string, fontSize: number) => number,
+  fontSize: number = BACKDROP_WORLD_FONT_SIZE,
+): BackdropLandmarkDecoration {
+  const titleHeight = fontSize * BACKDROP_LABEL_HEIGHT_RATIO
+  const subtitleHeight = BACKDROP_SUBTITLE_FONT_SIZE * BACKDROP_LABEL_HEIGHT_RATIO
+  const compactHeight = titleHeight + COMPACT_SUBTITLE_GAP + subtitleHeight
+  const subtitle = truncateText(
+    formatResistomeSubtitle(landmark.resistome),
+    BACKDROP_COMPACT_SUBTITLE_MAX_WIDTH,
+    BACKDROP_SUBTITLE_FONT_SIZE,
+    measure,
+  )
+  const compactWidth = Math.max(
+    measure(landmark.name, fontSize),
+    measure(subtitle, BACKDROP_SUBTITLE_FONT_SIZE),
+  )
+  const card = layoutResistomeFieldCard(landmark, measure)
+  const width = Math.max(compactWidth, card.width)
+  const height = Math.max(compactHeight, card.height)
+  return {
+    width,
+    height,
+    subtitle,
+    compactTitleY: -compactHeight / 2 + titleHeight / 2,
+    compactSubtitleY: compactHeight / 2 - subtitleHeight / 2,
+    card,
+  }
+}
+
+/** A placed pathogen name with optional measured resistome decoration. */
+export interface BackdropPaintName {
+  /** Landmark node id. */
+  id: string
+  /** Legacy title text (normally the landmark name). */
+  text: string
+  /** Label centre in world units. */
+  x: number
+  /** Label centre in world units. */
+  y: number
+  /** Mural title font size in world units. */
+  fontSize: number
+  /** Legibility alpha fixed during placement. */
+  alpha: number
+  /** Latest landmark metadata, when resistome rendering is enabled. */
+  landmark?: BackdropLandmark
+  /** Measured semantic-zoom decoration. */
+  decoration?: BackdropLandmarkDecoration
+  /** Whether the pinned ring leaves enough angular space for a field card. */
+  ampleAngularSpace?: boolean
+}
+
+/** Canvas values required by {@link paintPathogenBackdrop}. */
+export interface PathogenBackdropPaintContext {
+  /** Backdrop 2D context, already scaled by device pixel ratio. */
+  ctx: CanvasRenderingContext2D
+  /** Current viewport and canvas dimensions. */
+  viewport: BackdropViewport
+  /** Theme-aware foreground ink. */
+  ink: string
+  /** Theme-aware canvas background used for halos and translucent cards. */
+  background: string
+  /** Placed pathogen labels. */
+  names: ReadonlyArray<BackdropPaintName>
+  /** Fade-in multiplier shared by newly placed labels. */
+  namesOpacity: number
+}
+
+function paintHaloedText(
+  context: PathogenBackdropPaintContext,
+  text: string,
+  x: number,
+  y: number,
+  fontSize: number,
+  alpha: number,
+): void {
+  const { ctx } = context
   ctx.font = `600 ${fontSize}px sans-serif`
+  ctx.globalAlpha = alpha
+  ctx.strokeStyle = context.background
+  ctx.lineWidth = Math.max(3, fontSize * 0.18)
+  ctx.strokeText(text, x, y)
+  ctx.fillStyle = context.ink
+  ctx.fillText(text, x, y)
+}
+
+/**
+ * Paints every pathogen landmark as the same haloed large title at every zoom level.
+ * Titles keep their settled world-space positions and scale with the viewport, even when
+ * that takes them outside the visible canvas. Resistome metadata remains available for
+ * placement, but never replaces the title with a smaller semantic-zoom card or subtitle.
+ */
+export function paintPathogenBackdrop(context: PathogenBackdropPaintContext): void {
+  const { ctx, viewport, names, namesOpacity } = context
+  const baseAlpha = backdropInkAlpha(viewport) * BACKDROP_INK_OPACITY * namesOpacity
+  if (names.length === 0 || baseAlpha <= 0) {
+    return
+  }
+
+  const cssZoom = viewport.zoom / viewport.devicePixelRatio
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillStyle = ink
-  ctx.globalAlpha = alpha * BACKDROP_INK_OPACITY
-
-  const offset = BACKDROP_LABEL_GAP_PX + BACKDROP_NODE_WORLD_RADIUS * cssZoom + fontSize / 2
-  const placed: LabelBox[] = []
-  for (const landmark of landmarks) {
-    const position = layoutToClientPosition(landmark.x, landmark.y, viewport)
-    const distance = Math.hypot(landmark.x, landmark.y)
-    // Direction from the ring center outward; a landmark at the exact center has no
-    // direction, so its name is placed below the node instead.
-    const dirX = distance === 0 ? 0 : landmark.x / distance
-    const dirY = distance === 0 ? 1 : landmark.y / distance
-    const width = measureLabelWidth(ctx, landmark.name, fontSize)
-    const height = fontSize * BACKDROP_LABEL_HEIGHT_RATIO
-    let centerX = position.x + dirX * offset
-    let centerY = position.y + dirY * offset
-    let box = makeLabelBox(centerX, centerY, width, height)
-
-    // Push overlapping names radially outward instead of letting them stack. The ring
-    // grows with the pathogen count and the font fits the angular sector, so this is a
-    // safety net for unusually long names or narrow viewports.
-    for (
-      let pushes = 0;
-      pushes < BACKDROP_LABEL_MAX_PUSHES && placed.some((other) => boxesOverlap(box, other));
-      pushes += 1
-    ) {
-      const push = fontSize * BACKDROP_LABEL_PUSH_RATIO
-      centerX += dirX * push
-      centerY += dirY * push
-      box = makeLabelBox(centerX, centerY, width, height)
+  ctx.lineJoin = 'round'
+  for (const name of names) {
+    const titleFontSize = name.fontSize * cssZoom
+    if (titleFontSize < 4) {
+      continue
     }
-
-    placed.push(box)
-    ctx.fillText(landmark.name, centerX, centerY)
+    const centre = layoutToClientPosition(name.x, name.y, viewport)
+    paintHaloedText(context, name.text, centre.x, centre.y, titleFontSize, baseAlpha * name.alpha)
   }
-
   ctx.globalAlpha = 1
 }

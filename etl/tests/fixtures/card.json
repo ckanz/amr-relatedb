@@ -1,0 +1,145 @@
+{
+  "_version": "4.0.2-fixture",
+  "10": {
+    "ARO_accession": "3000001",
+    "ARO_name": "Example transferase",
+    "ARO_description": "An example transferase that reduces antibiotic activity.",
+    "ARO_category": {
+      "drug": {
+        "category_aro_accession": "0000001",
+        "category_aro_class_name": "Drug Class",
+        "category_aro_name": "aminoglycoside"
+      },
+      "mechanism": {
+        "category_aro_accession": "0000100",
+        "category_aro_class_name": "Resistance Mechanism",
+        "category_aro_name": "antibiotic inactivation"
+      }
+    }
+  },
+  "100": {
+    "ARO_accession": "ARO:3002312",
+    "ARO_name": "KPC-2",
+    "ARO_description": "KPC-2 is a carbapenem-hydrolyzing beta-lactamase.",
+    "ARO_category": {
+      "carbapenem": {
+        "category_aro_accession": "ARO:0000002",
+        "category_aro_class_name": "Drug Class",
+        "category_aro_name": "carbapenem",
+        "category_aro_description": "CARD category description for carbapenem."
+      },
+      "cephalosporin": {
+        "category_aro_accession": "0000003",
+        "category_aro_class_name": "Drug Class",
+        "category_aro_name": "cephalosporin"
+      },
+      "monobactam": {
+        "category_aro_accession": "0000004",
+        "category_aro_class_name": "Drug Class",
+        "category_aro_name": "monobactam"
+      },
+      "penicillin": {
+        "category_aro_accession": "0000005",
+        "category_aro_class_name": "Drug Class",
+        "category_aro_name": "penicillin beta-lactam"
+      },
+      "mechanism": {
+        "category_aro_accession": "0000100",
+        "category_aro_class_name": "Resistance Mechanism",
+        "category_aro_name": "antibiotic inactivation"
+      }
+    }
+  },
+  "30": {
+    "ARO_accession": "ARO_3003000",
+    "ARO_name": "Mixed-case resistance protein",
+    "ARO_description": "A mixed-case resistance protein used by the ETL fixture.",
+    "ARO_category": {
+      "streptogramin": {
+        "category_aro_accession": "0000006",
+        "category_aro_class_name": "Drug Class",
+        "category_aro_name": "streptogramin A antibiotic"
+      },
+      "glycopeptide": {
+        "category_aro_accession": "0000007",
+        "category_aro_class_name": "Drug Class",
+        "category_aro_name": "glycopeptide antibiotic"
+      },
+      "mechanism": {
+        "category_aro_accession": "0000101",
+        "category_aro_class_name": "Resistance Mechanism",
+        "category_aro_name": "antibiotic target alteration"
+      }
+    }
+  },
+  "40": {
+    "ARO_accession": "3004000",
+    "ARO_name": "Orphan resistance protein",
+    "ARO_description": "An orphan resistance protein retained without prevalence edges.",
+    "ARO_category": {
+      "drug": {
+        "category_aro_accession": "0000008",
+        "category_aro_class_name": "Drug Class",
+        "category_aro_name": "rifamycin antibiotic"
+      },
+      "mechanism": {
+        "category_aro_accession": "0000100",
+        "category_aro_class_name": "Resistance Mechanism",
+        "category_aro_name": "antibiotic inactivation"
+      }
+    }
+  },
+  "50": {
+    "ARO_accession": "3005000",
+    "ARO_name": "Strict-only resistance protein",
+    "ARO_description": "A resistance protein represented by strict-variant prevalence.",
+    "ARO_category": {
+      "drug": {
+        "category_aro_accession": "0000009",
+        "category_aro_class_name": "Drug Class",
+        "category_aro_name": "fluoroquinolone antibiotic"
+      },
+      "mechanism": {
+        "category_aro_accession": "0000102",
+        "category_aro_class_name": "Resistance Mechanism",
+        "category_aro_name": "antibiotic efflux",
+        "category_aro_description": "CARD category description of antibiotic efflux."
+      }
+    }
+  },
+  "60": {
+    "ARO_accession": "3006000",
+    "ARO_name": "Case-variant resistance protein",
+    "ARO_description": "A case-variant resistance protein with plasmid prevalence.",
+    "ARO_category": {
+      "drug": {
+        "category_aro_accession": "0000010",
+        "category_aro_class_name": "Drug Class",
+        "category_aro_name": "tetracycline antibiotic"
+      },
+      "mechanism": {
+        "category_aro_accession": "0000102",
+        "category_aro_class_name": "Resistance Mechanism",
+        "category_aro_name": "antibiotic efflux",
+        "category_aro_description": "CARD category description of antibiotic efflux."
+      }
+    }
+  },
+  "70": {
+    "ARO_accession": "3007000",
+    "ARO_name": "Non-priority resistance protein",
+    "ARO_description": "   ",
+    "ARO_category": {
+      "drug": {
+        "category_aro_accession": "0000007",
+        "category_aro_class_name": "Drug Class",
+        "category_aro_name": "glycopeptide antibiotic"
+      },
+      "mechanism": {
+        "category_aro_accession": "0000103",
+        "category_aro_class_name": "Resistance Mechanism",
+        "category_aro_name": "antibiotic target replacement"
+      }
+    }
+  }
+}

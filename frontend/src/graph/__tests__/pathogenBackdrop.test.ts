@@ -1,23 +1,20 @@
-import { describe, expect, it, vi } from 'vitest'
-import type { GraphNode } from '../../types/amr'
+import { describe, expect, it } from 'vitest'
+import { DEFAULT_QUERY_FILTERS, type GraphNode, type GraphRel } from '../../types/amr'
 import { computePathogenPinMap } from '../pathogenAnchors'
-import { toNvlNode } from '../nvlStyling'
 import {
+  BACKDROP_CARD_WORLD_WIDTH,
   BACKDROP_FADE_END_ZOOM,
   BACKDROP_GLYPH_WIDTH_RATIO,
-  BACKDROP_LABEL_HEIGHT_RATIO,
-  BACKDROP_LABEL_PADDING_PX,
-  BACKDROP_MAX_FONT_PX,
-  BACKDROP_MIN_FONT_PX,
-  BACKDROP_NODE_WORLD_RADIUS,
-  BACKDROP_WORLD_FONT_SIZE,
-  backdropFitFontSizePx,
-  backdropFontSizePx,
   backdropInkAlpha,
+  backdropSemanticMode,
   collectBackdropLandmarks,
+  decorateBackdropLandmark,
   estimateLabelWidth,
+  formatResistomeSubtitle,
+  formatSignatureGenes,
+  layoutResistomeFieldCard,
   layoutToClientPosition,
-  paintPathogenBackdrop,
+  type BackdropLandmark,
   type BackdropViewport,
 } from '../pathogenBackdrop'
 
@@ -43,41 +40,6 @@ const gene = (id: string): GraphNode => ({
   properties: { name: id },
 })
 
-function fakeContext() {
-  return {
-    clearRect: vi.fn(),
-    setTransform: vi.fn(),
-    fillText: vi.fn(),
-    font: '',
-    textAlign: '',
-    textBaseline: '',
-    fillStyle: '',
-    globalAlpha: 1,
-  }
-}
-
-/** Mirrors the painter's collision box so tests can assert labels stay apart. */
-function labelBox(name: string, centerX: number, centerY: number, fontSize: number) {
-  const width = estimateLabelWidth(name, fontSize)
-  const height = fontSize * BACKDROP_LABEL_HEIGHT_RATIO
-  const halfWidth = width / 2 + BACKDROP_LABEL_PADDING_PX / 2
-  const halfHeight = height / 2 + BACKDROP_LABEL_PADDING_PX / 2
-
-  return {
-    left: centerX - halfWidth,
-    right: centerX + halfWidth,
-    top: centerY - halfHeight,
-    bottom: centerY + halfHeight,
-  }
-}
-
-function overlaps(
-  a: ReturnType<typeof labelBox>,
-  b: ReturnType<typeof labelBox>,
-): boolean {
-  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
-}
-
 describe('collectBackdropLandmarks', () => {
   it('collects names and positions for every visible pinned pathogen', () => {
     const nodes = new Map<string, GraphNode>([
@@ -89,7 +51,7 @@ describe('collectBackdropLandmarks', () => {
       ['p1', { x: -380, y: 0 }],
     ])
 
-    expect(collectBackdropLandmarks(nodes, pinMap)).toEqual([
+    expect(collectBackdropLandmarks(nodes, pinMap)).toMatchObject([
       { id: 'p2', name: 'Escherichia coli', x: 380, y: 0 },
       { id: 'p1', name: 'Klebsiella pneumoniae', x: -380, y: 0 },
     ])
@@ -102,17 +64,13 @@ describe('collectBackdropLandmarks', () => {
       ['hidden', { x: 380, y: 0 }],
     ])
 
-    expect(collectBackdropLandmarks(nodes, pinMap)).toEqual([
+    expect(collectBackdropLandmarks(nodes, pinMap)).toMatchObject([
       { id: 'p1', name: 'p1', x: 0, y: 0 },
     ])
   })
 
   it('mirrors computePathogenPinMap output for a real graph', () => {
-    const nodes = [
-      node('p1', 'Alpha'),
-      node('p2', 'Beta'),
-      gene('g1'),
-    ]
+    const nodes = [node('p1', 'Alpha'), node('p2', 'Beta'), gene('g1')]
     const pinMap = computePathogenPinMap(nodes, true)
     const visible = new Map(nodes.map((graphNode) => [graphNode.id, graphNode]))
 
@@ -120,6 +78,184 @@ describe('collectBackdropLandmarks', () => {
       'Alpha',
       'Beta',
     ])
+  })
+})
+
+describe('CARD resistome metadata', () => {
+  const relationship = (
+    id: string,
+    type: string,
+    from: string,
+    to: string,
+    properties: Record<string, unknown> = {},
+  ): GraphRel => ({ id, type, from, to, properties })
+
+  it('derives visible/total breadth, distinct DrugClasses, plasmid share, and active signatures', () => {
+    const pathogen: GraphNode = {
+      id: 'p1',
+      label: 'Pathogen',
+      properties: {
+        name: 'Klebsiella pneumoniae',
+        isPriority: true,
+        geneCount: 42,
+        drugClassCount: 9,
+        plasmidGeneCount: 16,
+      },
+    }
+    const nodes = new Map<string, GraphNode>([
+      ['p1', pathogen],
+      ['g1', { id: 'g1', label: 'ResistanceGene', properties: { name: 'KPC-2' } }],
+      ['g2', { id: 'g2', label: 'ResistanceGene', properties: { shortName: 'OXA-48', name: 'Oxacillinase' } }],
+      ['d1', { id: 'd1', label: 'DrugClass', properties: { name: 'Carbapenem' } }],
+      ['d2', { id: 'd2', label: 'DrugClass', properties: { name: 'Cephalosporin' } }],
+    ])
+    const relationships = new Map<string, GraphRel>([
+      ['h1', relationship('h1', 'HARBORS', 'p1', 'g1', {
+        perfectPct: 11.5,
+        perfectPlasmidPct: 8,
+        strictVariantPct: 20,
+        strictVariantPlasmidPct: 0,
+      })],
+      ['h2', relationship('h2', 'HARBORS', 'p1', 'g2', {
+        perfectPct: 4,
+        perfectPlasmidPct: 0,
+        strictVariantPct: 5,
+        strictVariantPlasmidPct: 7,
+      })],
+      ['c1', relationship('c1', 'CONFERS_RESISTANCE_TO', 'g1', 'd1')],
+      ['c2', relationship('c2', 'CONFERS_RESISTANCE_TO', 'g1', 'd2')],
+      // Duplicate paths to a DrugClass must not inflate the distinct count.
+      ['c3', relationship('c3', 'CONFERS_RESISTANCE_TO', 'g2', 'd1')],
+    ])
+
+    const [landmark] = collectBackdropLandmarks(
+      nodes,
+      new Map([['p1', { x: 0, y: 0 }]]),
+      relationships,
+      { ...DEFAULT_QUERY_FILTERS, priorityOnly: false, minPrevalence: 0 },
+    )
+
+    expect(landmark.resistome).toMatchObject({
+      isPriority: true,
+      priorityLabel: 'WHO Priority',
+      visibleGeneCount: 2,
+      totalGeneCount: 42,
+      visibleDrugClassCount: 2,
+      totalDrugClassCount: 9,
+      visibleHarborsCount: 2,
+      visiblePlasmidCount: 1,
+      totalPlasmidGeneCount: 16,
+      plasmidPercentage: 50,
+    })
+    expect(landmark.resistome?.signatureGenes).toEqual([
+      { id: 'g1', name: 'KPC-2', prevalence: 11.5 },
+      { id: 'g2', name: 'OXA-48', prevalence: 4 },
+    ])
+    expect(formatResistomeSubtitle(landmark.resistome)).toBe(
+      'WHO Priority · 2/42 genes · 2/9 drug classes · 50% plasmid',
+    )
+    expect(formatSignatureGenes(landmark.resistome)).toBe(
+      'Signature: KPC-2 (11.5%), OXA-48 (4.0%)',
+    )
+
+    const [strict] = collectBackdropLandmarks(
+      nodes,
+      new Map([['p1', { x: 0, y: 0 }]]),
+      relationships,
+      {
+        ...DEFAULT_QUERY_FILTERS,
+        priorityOnly: false,
+        minPrevalence: 0,
+        includeStrictVariants: true,
+      },
+    )
+    expect(strict.resistome?.visiblePlasmidCount).toBe(1)
+    expect(strict.resistome?.signatureGenes.map((gene) => gene.prevalence)).toEqual([20, 5])
+  })
+
+  it('uses defensive total-property fallbacks for a zero-edge pathogen', () => {
+    const nodes = new Map<string, GraphNode>([
+      ['p1', {
+        id: 'p1',
+        label: 'Pathogen',
+        properties: {
+          name: 'Zero Edge',
+          isPriority: true,
+          geneCount: 42,
+          drugClassCount: 9,
+          plasmidGeneCount: 16,
+        },
+      }],
+    ])
+
+    const [landmark] = collectBackdropLandmarks(nodes, new Map([['p1', { x: 0, y: 0 }]]))
+
+    expect(landmark.resistome).toMatchObject({
+      visibleGeneCount: 0,
+      totalGeneCount: 42,
+      visibleDrugClassCount: 0,
+      totalDrugClassCount: 9,
+      visibleHarborsCount: 0,
+      visiblePlasmidCount: 0,
+      totalPlasmidGeneCount: 16,
+      signatureGenes: [],
+    })
+    expect(landmark.resistome?.plasmidPercentage).toBeCloseTo((16 / 42) * 100)
+    expect(formatSignatureGenes(landmark.resistome)).toBe('Signature: none in active view')
+  })
+})
+
+describe('semantic zoom and field-card layout', () => {
+  it('switches between compact overviews/crowded rings and detailed field cards', () => {
+    expect(backdropSemanticMode(viewport({ zoom: 0.4 }), 1, true)).toBe('compact')
+    expect(backdropSemanticMode(viewport({ zoom: 1 }), 7, true)).toBe('compact')
+    expect(backdropSemanticMode(viewport({ zoom: 1 }), 6, true)).toBe('field-card')
+    expect(backdropSemanticMode(viewport({ zoom: 0.6 }), 2, false)).toBe('compact')
+    expect(backdropSemanticMode(viewport({ zoom: 0.9 }), 2, false)).toBe('field-card')
+    expect(backdropSemanticMode(viewport({ zoom: 0.8, devicePixelRatio: 2 }), 1, true)).toBe('compact')
+  })
+
+  it('wraps and truncates multiline card text to its measured inner width', () => {
+    const landmark: BackdropLandmark = {
+      id: 'p1',
+      name: 'An exceptionally long pathogen name that cannot fit on one card line',
+      x: 0,
+      y: 0,
+      resistome: {
+        hasResistomeData: true,
+        isPriority: true,
+        priorityLabel: 'WHO Priority',
+        visibleGeneCount: 3,
+        totalGeneCount: 42,
+        visibleDrugClassCount: 3,
+        totalDrugClassCount: 9,
+        visibleHarborsCount: 3,
+        visiblePlasmidCount: 1,
+        totalPlasmidGeneCount: 16,
+        plasmidPercentage: 33.3,
+        signatureGenes: [
+          { id: 'g1', name: 'Extremely long signature gene one', prevalence: 11.5 },
+          { id: 'g2', name: 'Extremely long signature gene two', prevalence: 4 },
+          { id: 'g3', name: 'Extremely long signature gene three', prevalence: 2 },
+        ],
+      },
+    }
+
+    const card = layoutResistomeFieldCard(landmark, estimateLabelWidth)
+    const innerWidth = card.width - card.padding * 2
+    expect(card.width).toBe(BACKDROP_CARD_WORLD_WIDTH)
+    expect(card.titleLines).toHaveLength(2)
+    expect(card.signatureLines).toHaveLength(2)
+    expect([...card.titleLines, ...card.signatureLines].join('')).toContain('…')
+    for (const line of [card.breadthLine, card.plasmidLine, ...card.titleLines, ...card.signatureLines]) {
+      const fontSize = card.titleLines.includes(line) ? 26 : 16
+      expect(estimateLabelWidth(line, fontSize)).toBeLessThanOrEqual(innerWidth)
+    }
+
+    const decoration = decorateBackdropLandmark(landmark, estimateLabelWidth)
+    expect(decoration.width).toBeGreaterThanOrEqual(card.width)
+    expect(decoration.height).toBeGreaterThanOrEqual(card.height)
+    expect(estimateLabelWidth(decoration.subtitle, 22)).toBeLessThanOrEqual(720)
   })
 })
 
@@ -138,71 +274,9 @@ describe('layoutToClientPosition', () => {
   })
 })
 
-describe('backdropFontSizePx', () => {
-  it('scales the world font size by the CSS zoom', () => {
-    expect(backdropFontSizePx(viewport({ zoom: 0.5 }))).toBe(BACKDROP_WORLD_FONT_SIZE * 0.5)
-  })
-
-  it('clamps the font size to readable and restrained bounds', () => {
-    expect(backdropFontSizePx(viewport({ zoom: 0.01 }))).toBe(BACKDROP_MIN_FONT_PX)
-    expect(backdropFontSizePx(viewport({ zoom: 20 }))).toBe(BACKDROP_MAX_FONT_PX)
-  })
-})
-
-describe('backdropFitFontSizePx', () => {
-  const ring = (count: number, name: string) =>
-    Array.from({ length: count }, (_, index) => {
-      const angle = -Math.PI / 2 + (2 * Math.PI * index) / count
-      return {
-        id: `p${index}`,
-        name,
-        x: 380 * Math.cos(angle),
-        y: 380 * Math.sin(angle),
-      }
-    })
-
-  it('keeps the large viewport size for a single landmark', () => {
-    const landmarks = [{ id: 'p1', name: 'Klebsiella pneumoniae', x: 0, y: -380 }]
-
-    expect(backdropFitFontSizePx(landmarks, viewport())).toBe(BACKDROP_WORLD_FONT_SIZE)
-  })
-
-  it('fits the widest name into the angular sector between neighbours', () => {
-    const landmarks = ring(8, 'Klebsiella pneumoniae')
-    const separation = 2 * 380 * Math.sin(Math.PI / 8)
-    const expected =
-      (separation - BACKDROP_LABEL_PADDING_PX) /
-      ('Klebsiella pneumoniae'.length * BACKDROP_GLYPH_WIDTH_RATIO)
-
-    expect(backdropFitFontSizePx(landmarks, viewport())).toBeCloseTo(expected)
-    expect(backdropFitFontSizePx(landmarks, viewport())).toBeLessThan(
-      backdropFontSizePx(viewport()),
-    )
-  })
-
-  it('scales the fitted size with zoom before clamping', () => {
-    const landmarks = ring(8, 'Klebsiella pneumoniae')
-    const separationAtZoom = (zoom: number) =>
-      (2 * 380 * zoom * Math.sin(Math.PI / 8) - BACKDROP_LABEL_PADDING_PX) /
-      ('Klebsiella pneumoniae'.length * BACKDROP_GLYPH_WIDTH_RATIO)
-
-    const zoomed = backdropFitFontSizePx(landmarks, viewport({ zoom: 2 }))
-
-    expect(zoomed).toBeCloseTo(separationAtZoom(2))
-    expect(zoomed).toBeGreaterThan(backdropFitFontSizePx(landmarks, viewport()) * 1.9)
-    expect(zoomed).toBeLessThanOrEqual(backdropFontSizePx(viewport({ zoom: 2 })))
-  })
-})
-
-describe('BACKDROP_NODE_WORLD_RADIUS', () => {
-  it('matches the NVL radius of a pinned priority pathogen', () => {
-    const pathogen = toNvlNode({
-      id: 'p1',
-      label: 'Pathogen',
-      properties: { isPriority: true },
-    })
-
-    expect(pathogen.size).toBe(BACKDROP_NODE_WORLD_RADIUS)
+describe('estimateLabelWidth', () => {
+  it('estimates the width from glyph count and font size', () => {
+    expect(estimateLabelWidth('abc', 10)).toBe(3 * 10 * BACKDROP_GLYPH_WIDTH_RATIO)
   })
 })
 
@@ -213,150 +287,5 @@ describe('backdropInkAlpha', () => {
     expect(backdropInkAlpha(viewport({ zoom: BACKDROP_FADE_END_ZOOM / 2 }))).toBe(0)
     expect(backdropInkAlpha(viewport({ zoom: 0.1 }))).toBeGreaterThan(0)
     expect(backdropInkAlpha(viewport({ zoom: 0.1 }))).toBeLessThan(1)
-  })
-})
-
-describe('paintPathogenBackdrop', () => {
-  it('clears the canvas and paints one muted name per landmark', () => {
-    const ctx = fakeContext()
-    const landmarks = [
-      { id: 'p1', name: 'Klebsiella pneumoniae', x: -380, y: 0 },
-      { id: 'p2', name: 'Escherichia coli', x: 380, y: 0 },
-    ]
-
-    paintPathogenBackdrop(ctx as unknown as CanvasRenderingContext2D, landmarks, viewport())
-
-    expect(ctx.setTransform).toHaveBeenCalledWith(1, 0, 0, 1, 0, 0)
-    expect(ctx.clearRect).toHaveBeenCalledWith(0, 0, 800, 600)
-    expect(ctx.fillText).toHaveBeenCalledTimes(2)
-    const calls = ctx.fillText.mock.calls.map(([text]) => text)
-    expect(calls).toEqual(['Klebsiella pneumoniae', 'Escherichia coli'])
-    expect(ctx.font).toContain(`${backdropFitFontSizePx(landmarks, viewport())}px`)
-  })
-
-  it('offsets names outward from the ring center and scales them with zoom', () => {
-    const ctx = fakeContext()
-    const landmarks = [{ id: 'p1', name: 'Top pathogen', x: 0, y: -380 }]
-
-    paintPathogenBackdrop(ctx as unknown as CanvasRenderingContext2D, landmarks, viewport())
-
-    // The name sits above the node (outward from the ring center), not on top of it.
-    const [, x, y] = ctx.fillText.mock.calls[0] as [string, number, number]
-    expect(x).toBe(400)
-    expect(y).toBeLessThan(300)
-
-    const zoomed = fakeContext()
-    paintPathogenBackdrop(
-      zoomed as unknown as CanvasRenderingContext2D,
-      landmarks,
-      viewport({ zoom: 2 }),
-    )
-    const [, , zoomedY] = zoomed.fillText.mock.calls[0] as [string, number, number]
-    expect(zoomedY).toBeLessThan(y)
-  })
-
-  it('places a lone centered pathogen name below its node', () => {
-    const ctx = fakeContext()
-    const landmarks = [{ id: 'p1', name: 'Only pathogen', x: 0, y: 0 }]
-
-    paintPathogenBackdrop(ctx as unknown as CanvasRenderingContext2D, landmarks, viewport())
-
-    const [, x, y] = ctx.fillText.mock.calls[0] as [string, number, number]
-    expect(x).toBe(400)
-    expect(y).toBeGreaterThan(300)
-  })
-
-  it('skips names entirely at very low zoom after clearing', () => {
-    const ctx = fakeContext()
-    const landmarks = [{ id: 'p1', name: 'Klebsiella pneumoniae', x: 0, y: -380 }]
-
-    paintPathogenBackdrop(
-      ctx as unknown as CanvasRenderingContext2D,
-      landmarks,
-      viewport({ zoom: BACKDROP_FADE_END_ZOOM / 2 }),
-    )
-
-    expect(ctx.clearRect).toHaveBeenCalledWith(0, 0, 800, 600)
-    expect(ctx.fillText).not.toHaveBeenCalled()
-  })
-
-  it('keeps every name clear of the others for a large comparison', () => {
-    const names = [
-      'Citrobacter freundii',
-      'Enterococcus faecium',
-      'Escherichia coli',
-      'Klebsiella pneumoniae',
-      'Pseudomonas aeruginosa',
-      'Salmonella enterica',
-      'Staphylococcus aureus',
-      'Streptococcus pneumoniae',
-    ]
-    const landmarks = names.map((name, index) => {
-      const angle = -Math.PI / 2 + (2 * Math.PI * index) / names.length
-      return { id: `p${index}`, name, x: 380 * Math.cos(angle), y: 380 * Math.sin(angle) }
-    })
-    const ctx = fakeContext()
-    const vp = viewport({ width: 800, height: 600 })
-
-    paintPathogenBackdrop(ctx as unknown as CanvasRenderingContext2D, landmarks, vp)
-
-    const fontSize = backdropFitFontSizePx(landmarks, vp)
-    const boxes = ctx.fillText.mock.calls.map(([name, x, y]) =>
-      labelBox(name, x, y, fontSize),
-    )
-    expect(boxes).toHaveLength(names.length)
-    for (let i = 0; i < boxes.length; i += 1) {
-      for (let j = i + 1; j < boxes.length; j += 1) {
-        expect(overlaps(boxes[i], boxes[j])).toBe(false)
-      }
-    }
-  })
-
-  it('pushes unusually long names outward until they no longer overlap', () => {
-    const names = Array.from(
-      { length: 8 },
-      (_, index) => `A pathogen name that is deliberately far too long for the ring ${index}`,
-    )
-    const landmarks = names.map((name, index) => {
-      const angle = -Math.PI / 2 + (2 * Math.PI * index) / names.length
-      return { id: `p${index}`, name, x: 380 * Math.cos(angle), y: 380 * Math.sin(angle) }
-    })
-    const ctx = fakeContext()
-    const vp = viewport({ width: 800, height: 600 })
-
-    paintPathogenBackdrop(ctx as unknown as CanvasRenderingContext2D, landmarks, vp)
-
-    const fontSize = backdropFitFontSizePx(landmarks, vp)
-    expect(fontSize).toBe(BACKDROP_MIN_FONT_PX)
-    const boxes = ctx.fillText.mock.calls.map(([name, x, y]) =>
-      labelBox(name, x, y, fontSize),
-    )
-    for (let i = 0; i < boxes.length; i += 1) {
-      for (let j = i + 1; j < boxes.length; j += 1) {
-        expect(overlaps(boxes[i], boxes[j])).toBe(false)
-      }
-    }
-  })
-
-  it('paints nothing but still clears when there are no landmarks', () => {
-    const ctx = fakeContext()
-
-    paintPathogenBackdrop(ctx as unknown as CanvasRenderingContext2D, [], viewport())
-
-    expect(ctx.clearRect).toHaveBeenCalledWith(0, 0, 800, 600)
-    expect(ctx.fillText).not.toHaveBeenCalled()
-  })
-
-  it('restores the context alpha after painting', () => {
-    const ctx = fakeContext()
-
-    paintPathogenBackdrop(
-      ctx as unknown as CanvasRenderingContext2D,
-      [{ id: 'p1', name: 'Alpha', x: 0, y: -380 }],
-      viewport(),
-    )
-
-    expect(ctx.globalAlpha).toBe(1)
-    // Alpha is restored after painting so later draws are unaffected.
   })
 })

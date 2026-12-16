@@ -4,7 +4,7 @@ import '../../test/setupDom'
 import { cleanup, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AtlasHubSummary } from '../../db/atlasQueries'
+import type { AtlasHubSummary } from '../../db/directoryQueries'
 import type { ActiveQuery } from '../../queryPresets'
 import { makeDefaultFilters, renderWithProps } from '../../test/componentTestUtils'
 import type { GraphNode } from '../../types/amr'
@@ -14,7 +14,7 @@ const atlasQueryMocks = vi.hoisted(() => ({
   getAtlasHubSummaries: vi.fn(),
 }))
 
-vi.mock('../../db/atlasQueries', () => atlasQueryMocks)
+vi.mock('../../db/directoryQueries', () => atlasQueryMocks)
 
 function makePathogen(
   id: string,
@@ -344,7 +344,7 @@ describe('PathogenExplorerPanel', () => {
     rerender(
       <PathogenExplorerPanel
         {...props}
-        activeQuery={{ type: 'preset', presetId: 'carbapenem-resistance' }}
+        activeQuery={{ type: 'preset', presetId: 'efflux-pumps' }}
         graphNodes={sceneFromPathogens(ECOLI)}
       />,
     )

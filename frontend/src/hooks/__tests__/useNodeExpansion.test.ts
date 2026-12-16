@@ -62,6 +62,26 @@ describe('useNodeExpansion injected fetcher', () => {
     await waitFor(() => expect(result.current.expandingIds.size).toBe(0))
   })
 
+  it('shows no truncation notice when the result reports truncated: false', async () => {
+    const queryResult: GraphQueryResult = { data: expandedData, truncated: false, elapsedMs: 12 }
+    const fetchNeighborhood = vi.fn().mockResolvedValue(queryResult)
+    const graphState = makeGraphState([pathogen], { selectedNodeId: pathogen.id })
+    const { result } = renderHook(() =>
+      useNodeExpansion(
+        graphState,
+        makeDefaultFilters(),
+        vi.fn(),
+        fetchNeighborhood,
+      ),
+    )
+
+    act(() => result.current.expand(pathogen.id))
+
+    await waitFor(() => expect(graphState.merge).toHaveBeenCalledWith(expandedData))
+    expect(result.current.truncationNotice).toBeNull()
+    await waitFor(() => expect(result.current.expandingIds.size).toBe(0))
+  })
+
   it('surfaces a rejected fetcher error without merging results', async () => {
     const fetchNeighborhood = vi.fn().mockRejectedValue(new Error('neighborhood unavailable'))
     const onQueryElapsed = vi.fn()

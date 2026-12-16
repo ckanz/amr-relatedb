@@ -17,7 +17,9 @@ const NODE_STATEMENTS: Record<NodeLabel, string> = {
       id: row.id,
       name: row.name,
       isPriority: row.isPriority,
-      geneCount: row.geneCount
+      geneCount: row.geneCount,
+      drugClassCount: row.drugClassCount,
+      plasmidGeneCount: row.plasmidGeneCount
     })
   `,
   ResistanceGene: `
@@ -26,6 +28,7 @@ const NODE_STATEMENTS: Record<NodeLabel, string> = {
       id: row.id,
       aroAccession: row.aroAccession,
       name: row.name,
+      description: row.description,
       geneFamily: row.geneFamily,
       cvtermId: row.cvtermId,
       shortName: row.shortName,
@@ -36,11 +39,21 @@ const NODE_STATEMENTS: Record<NodeLabel, string> = {
   `,
   DrugClass: `
     UNWIND $batch AS row
-    CREATE (n:DrugClass {id: row.id, name: row.name})
+    CREATE (n:DrugClass {
+      id: row.id,
+      name: row.name,
+      aroAccession: row.aroAccession,
+      description: row.description
+    })
   `,
   Mechanism: `
     UNWIND $batch AS row
-    CREATE (n:Mechanism {id: row.id, name: row.name})
+    CREATE (n:Mechanism {
+      id: row.id,
+      name: row.name,
+      aroAccession: row.aroAccession,
+      description: row.description
+    })
   `,
 }
 
@@ -82,6 +95,7 @@ function geneRows(genes: readonly ResistanceGene[]): object[] {
     id: gene.id,
     aroAccession: gene.aroAccession,
     name: gene.name,
+    description: gene.description,
     geneFamily: gene.geneFamily,
     cvtermId: gene.cvtermId,
     shortName: gene.shortName,

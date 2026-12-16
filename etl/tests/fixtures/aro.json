@@ -1,0 +1,79 @@
+{
+  "graphs": [
+    {
+      "id": "http://purl.obolibrary.org/obo/aro.owl",
+      "nodes": [
+        {
+          "id": "http://purl.obolibrary.org/obo/ARO_0000001",
+          "lbl": "aminoglycoside",
+          "meta": {"definition": {"val": "A class of antibiotics that inhibits bacterial protein synthesis."}}
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/ARO_0000002",
+          "lbl": "carbapenem",
+          "meta": {"definition": {"val": "A broad-spectrum beta-lactam antibiotic class."}}
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/ARO_0000003",
+          "lbl": "cephalosporin",
+          "meta": {"definition": {"val": "A beta-lactam antibiotic class derived from cephalosporin C."}}
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/ARO_0000004",
+          "lbl": "monobactam",
+          "meta": {"definition": {"val": "A monocyclic beta-lactam antibiotic class."}}
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/ARO_0000005",
+          "lbl": "penicillin beta-lactam",
+          "meta": {"definition": {"val": "A beta-lactam antibiotic class containing a penam core."}}
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/ARO_0000006",
+          "lbl": "streptogramin A antibiotic",
+          "meta": {"definition": {"val": "The streptogramin A component of a synergistic antibiotic pair."}}
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/ARO_0000007",
+          "lbl": "glycopeptide antibiotic",
+          "meta": {"definition": {"val": "An antibiotic class that interferes with cell-wall synthesis."}}
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/ARO_0000008",
+          "lbl": "rifamycin antibiotic",
+          "meta": {"definition": {"val": "An antibiotic class that inhibits bacterial RNA polymerase."}}
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/ARO_0000009",
+          "lbl": "fluoroquinolone antibiotic",
+          "meta": {"definition": {"val": "A fluorinated quinolone antibiotic class."}}
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/ARO_0000010",
+          "lbl": "tetracycline antibiotic",
+          "meta": {"definition": {"val": "An antibiotic class that binds the bacterial ribosome."}}
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/ARO_0000100",
+          "lbl": "antibiotic inactivation",
+          "meta": {"definition": {"val": "Resistance through chemical modification or destruction of an antibiotic."}}
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/ARO_0000101",
+          "lbl": "antibiotic target alteration",
+          "meta": {"definition": {"val": "Resistance through modification of the antibiotic target."}}
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/ARO_0000102",
+          "lbl": "antibiotic efflux",
+          "meta": {"definition": {"val": "Resistance through active transport of antibiotics out of the cell."}}
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/ARO_0000103",
+          "lbl": "antibiotic target replacement",
+          "meta": {"definition": {"val": "Resistance through an alternative target that bypasses antibiotic inhibition."}}
+        }
+      ]
+    }
+  ]
+}

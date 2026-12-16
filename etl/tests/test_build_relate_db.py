@@ -94,6 +94,30 @@ def test_build_is_self_contained_read_only_and_force_replaces(tmp_path, capsys):
         ).fetchone()
         assert kpc2["perfectPct"] == 11.5
         assert kpc2["strictVariantPct"] == 12.5
+        ontology = connection.execute(
+            """
+            MATCH (p:Pathogen {id: $pathogen}),
+                  (g:ResistanceGene {id: $gene}),
+                  (d:DrugClass {id: $drug})
+            RETURN p.drugClassCount AS drugClassCount,
+                   p.plasmidGeneCount AS plasmidGeneCount,
+                   g.description AS geneDescription,
+                   d.aroAccession AS drugAccession,
+                   d.description AS drugDescription
+            """,
+            {
+                "pathogen": "path_klebsiella_pneumoniae",
+                "gene": "gene_aro3002312",
+                "drug": "drug_carbapenem",
+            },
+        ).fetchone()
+        assert ontology == {
+            "drugClassCount": 3,
+            "plasmidGeneCount": 1,
+            "geneDescription": "KPC-2 is a carbapenem-hydrolyzing beta-lactamase.",
+            "drugAccession": "ARO:0000002",
+            "drugDescription": "A broad-spectrum beta-lactam antibiotic class.",
+        }
         with pytest.raises(relate.Error):
             connection.execute("CREATE (n:Pathogen {id: 'not_allowed'})")
 

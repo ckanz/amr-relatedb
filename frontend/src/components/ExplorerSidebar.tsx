@@ -1,7 +1,9 @@
-import { Flex, Typography } from '@neo4j-ndl/react'
+import { useState } from 'react'
+import { Flex, Tabs, Typography } from '@neo4j-ndl/react'
 import { Squares2X2OutlineIcon } from '@neo4j-ndl/react/icons'
 import type { ActiveQuery } from '../queryPresets'
 import type { GraphNode, QueryFilters } from '../types/amr'
+import AntibioticExplorerPanel from './AntibioticExplorerPanel'
 import PathogenExplorerPanel from './PathogenExplorerPanel'
 import PresetList from './sidebar/PresetList'
 
@@ -15,7 +17,9 @@ export interface ExplorerSidebarProps {
   onQueryChange: (query: ActiveQuery) => void
 }
 
-/** Pathogen and quick-view controls for the single Canvas explorer view. */
+type ExplorerEntityMode = 'pathogens' | 'antibiotics'
+
+/** Pathogen/antibiotic focus, comparison, and quick-view controls for the map explorer. */
 export function ExplorerSidebar({
   filters,
   disabled,
@@ -24,6 +28,8 @@ export function ExplorerSidebar({
   graphNodes,
   onQueryChange,
 }: ExplorerSidebarProps) {
+  const [entityMode, setEntityMode] = useState<ExplorerEntityMode>('pathogens')
+
   return (
     <aside className="explorer-sidebar" aria-label="Graph exploration controls">
       <Flex className="sidebar-content" gap="24">
@@ -34,8 +40,25 @@ export function ExplorerSidebar({
               Explore
             </Typography>
           </Flex>
+          <Tabs<ExplorerEntityMode>
+            value={entityMode}
+            onChange={setEntityMode}
+            size="small"
+            onBackground="default"
+            className="sidebar-entity-switch"
+            htmlAttributes={{ 'aria-label': 'Explorer entity' }}
+          >
+            <Tabs.Tab id="pathogens" isDisabled={disabled}>
+              Pathogens
+            </Tabs.Tab>
+            <Tabs.Tab id="antibiotics" isDisabled={disabled}>
+              Antibiotics
+            </Tabs.Tab>
+          </Tabs>
           <Typography variant="body-small" className="sidebar-description">
-            Pick a pathogen, compare any number, or start from a quick view.
+            {entityMode === 'pathogens'
+              ? 'Focus a pathogen or compare their resistomes on the map.'
+              : 'Focus an antibiotic or compare the pathogens and genes they connect.'}
           </Typography>
           <div className="sidebar-mode-panel">
             <details className="sidebar-quick-views">
@@ -48,14 +71,25 @@ export function ExplorerSidebar({
                 />
               </div>
             </details>
-            <PathogenExplorerPanel
-              filters={filters}
-              disabled={disabled}
-              isQuerying={isQuerying}
-              activeQuery={activeQuery}
-              graphNodes={graphNodes}
-              onQueryChange={onQueryChange}
-            />
+            {entityMode === 'pathogens' ? (
+              <PathogenExplorerPanel
+                filters={filters}
+                disabled={disabled}
+                isQuerying={isQuerying}
+                activeQuery={activeQuery}
+                graphNodes={graphNodes}
+                onQueryChange={onQueryChange}
+              />
+            ) : (
+              <AntibioticExplorerPanel
+                filters={filters}
+                disabled={disabled}
+                isQuerying={isQuerying}
+                activeQuery={activeQuery}
+                graphNodes={graphNodes}
+                onQueryChange={onQueryChange}
+              />
+            )}
           </div>
         </Flex>
       </Flex>

@@ -98,11 +98,6 @@
     min-height: 42rem;
   }
 
-  .workspace-heading {
-    min-height: 0;
-    padding: 1rem;
-  }
-
   .graph-key {
     top: 0.5rem;
     left: 0.5rem;
@@ -173,77 +168,12 @@
     grid-template-columns: 1fr;
   }
 
-  .workspace-summary {
-    width: 100%;
-  }
-
   .inspector-stat-grid {
     grid-template-columns: 1fr 1fr;
   }
 }
 
-@media (max-width: 39.999rem) {
-  .atlas-view {
-    gap: 1rem;
-    padding: 1rem;
-  }
-
-  .atlas-directory-panel {
-    gap: 1rem;
-  }
-
-  .atlas-pagination {
-    justify-content: space-between;
-    width: 100%;
-  }
-
-  .atlas-page-status {
-    min-width: 0;
-  }
-}
-
-@media (min-width: 40rem) {
-  .atlas-toolbar {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .atlas-toolbar > :first-child {
-    grid-column: 1 / -1;
-  }
-
-  .atlas-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 64rem) {
-  .atlas-toolbar {
-    grid-template-columns: minmax(14rem, 1fr) minmax(11rem, auto) minmax(9rem, auto);
-  }
-
-  .atlas-toolbar > :first-child {
-    grid-column: auto;
-  }
-
-  .atlas-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 90rem) {
-  .atlas-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 120rem) {
-  .atlas-grid {
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .atlas-card,
   .entity-browser-item {
     transition: none;
   }

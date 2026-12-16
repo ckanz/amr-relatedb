@@ -12,11 +12,16 @@ const atlasQueryMocks = vi.hoisted(() => ({
   getAtlasHubSummaries: vi.fn(),
 }))
 
-vi.mock('../../db/atlasQueries', () => atlasQueryMocks)
+vi.mock('../../db/directoryQueries', () => atlasQueryMocks)
+
+const drugClassQueryMocks = vi.hoisted(() => ({
+  getDrugClassDirectory: vi.fn(),
+}))
+
+vi.mock('../../db/drugClassQueries', () => drugClassQueryMocks)
 
 const PRESETS = [
   ['Superbug Hubs', 'High-impact pathogens and their resistance networks'],
-  ['Carbapenem Resistance', 'Trace genes and organisms linked to carbapenems'],
   ['Efflux Pumps', 'Explore efflux mechanisms across pathogens'],
 ] as const
 
@@ -49,15 +54,18 @@ function renderSidebar(overrides: Partial<ExplorerSidebarProps> = {}) {
 beforeEach(() => {
   atlasQueryMocks.getAtlasHubSummaries.mockReset()
   atlasQueryMocks.getAtlasHubSummaries.mockResolvedValue([])
+  drugClassQueryMocks.getDrugClassDirectory.mockReset()
+  drugClassQueryMocks.getDrugClassDirectory.mockResolvedValue([])
 })
 
 afterEach(cleanup)
 
 describe('ExplorerSidebar', () => {
-  it('shows Pathogens and Quick views without a mode tab or Pathway finder', async () => {
+  it('shows Pathogens | Antibiotics and Quick views without a Pathway finder', async () => {
     renderSidebar()
 
-    expect(screen.queryByRole('tab')).toBeNull()
+    expect(screen.getByRole('tab', { name: 'Pathogens' })).toBeDefined()
+    expect(screen.getByRole('tab', { name: 'Antibiotics' })).toBeDefined()
     expect(screen.queryByRole('combobox', { name: 'Pathogen' })).toBeNull()
     expect(screen.queryByRole('combobox', { name: 'Drug class' })).toBeNull()
     expect(screen.getByText('Quick views')).toBeDefined()
@@ -80,6 +88,33 @@ describe('ExplorerSidebar', () => {
       pathogenIds: ['path_klebsiella'],
       pathogenNames: ['Klebsiella pneumoniae'],
     })
+  })
+
+  it('switches to the antibiotic directory and focuses a drug class', async () => {
+    const user = userEvent.setup()
+    drugClassQueryMocks.getDrugClassDirectory.mockResolvedValue([
+      {
+        id: 'drug_carbapenem',
+        name: 'carbapenem',
+        geneCount: 12,
+        pathogenCount: 8,
+        plasmidBorneCount: 4,
+      },
+    ])
+    const { props } = renderSidebar()
+
+    await user.click(screen.getByRole('tab', { name: 'Antibiotics' }))
+    await user.click(await screen.findByRole('button', { name: /carbapenem/ }))
+
+    expect(drugClassQueryMocks.getDrugClassDirectory).toHaveBeenCalledWith(
+      expect.objectContaining({ maxNodes: 100 }),
+    )
+    expect(props.onQueryChange).toHaveBeenCalledExactlyOnceWith({
+      type: 'drugClasses',
+      drugClassIds: ['drug_carbapenem'],
+      drugClassNames: ['carbapenem'],
+    })
+    expect(screen.getByText('Quick views')).toBeDefined()
   })
 
   it('keeps every preset reachable as Quick views', async () => {
@@ -106,11 +141,11 @@ describe('ExplorerSidebar', () => {
     const { props } = renderSidebar()
 
     await user.click(screen.getByText('Quick views'))
-    await user.click(screen.getByRole('button', { name: /Carbapenem Resistance/ }))
+    await user.click(screen.getByRole('button', { name: /Efflux Pumps/ }))
 
     expect(props.onQueryChange).toHaveBeenCalledExactlyOnceWith({
       type: 'preset',
-      presetId: 'carbapenem-resistance',
+      presetId: 'efflux-pumps',
     })
   })
 

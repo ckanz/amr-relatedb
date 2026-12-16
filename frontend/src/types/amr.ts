@@ -3,6 +3,8 @@ export interface Pathogen {
   name: string
   isPriority: boolean
   geneCount: number
+  drugClassCount: number
+  plasmidGeneCount: number
 }
 
 export interface GeneModel {
@@ -15,6 +17,7 @@ export interface ResistanceGene {
   id: string
   aroAccession: string
   name: string
+  description: string | null
   geneFamily: string
   cvtermId: string
   shortName: string
@@ -24,11 +27,15 @@ export interface ResistanceGene {
 export interface DrugClass {
   id: string
   name: string
+  aroAccession: string | null
+  description: string | null
 }
 
 export interface Mechanism {
   id: string
   name: string
+  aroAccession: string | null
+  description: string | null
 }
 
 export interface HarborsEdge {

@@ -31,11 +31,6 @@
   height: 1.5rem;
 }
 
-.top-nav-view-switcher {
-  flex: 0 0 auto;
-  overflow: clip;
-}
-
 .top-nav-search {
   flex: 1 1 24rem;
   width: 100%;
@@ -74,21 +69,4 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-}
-
-.workspace-heading {
-  flex: 0 0 auto;
-  min-height: 6.25rem;
-  padding: 1rem 1.5rem;
-  border-bottom: 1px solid var(--theme-color-neutral-border-weak);
-  background: var(--theme-color-neutral-bg-default);
-}
-
-.workspace-eyebrow {
-  color: var(--theme-color-primary-text);
-  letter-spacing: 0.08em;
-}
-
-.workspace-summary {
-  flex: 0 0 auto;
 }

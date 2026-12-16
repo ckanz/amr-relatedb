@@ -377,6 +377,192 @@ def parse_prevalence(path, known_accessions):
     }
 
 
+def _normalize_aro_accession(value):
+    """Return an ARO:XXXXXXX accession from CARD JSON or OBO identifiers."""
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        return None
+    text = str(value).strip()
+    match = re.fullmatch(r"(?:ARO[:_])?(\d+)", text, flags=re.IGNORECASE)
+    if match is None:
+        match = re.fullmatch(r"https?://.*/ARO_(\d+)", text, flags=re.IGNORECASE)
+    return f"ARO:{match.group(1)}" if match is not None else None
+
+
+def _ontology_text(value):
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def _merge_description(descriptions, accession, value, source):
+    description = _ontology_text(value)
+    if accession is None or description is None:
+        return
+    previous = descriptions.get(accession)
+    if previous is not None and previous != description:
+        raise BuildError(
+            f"Conflicting {source} descriptions for {accession}: "
+            f"{previous!r} and {description!r}"
+        )
+    descriptions[accession] = description
+
+
+def _read_aro_definitions(path):
+    """Read optional ARO record-list or OBO Graph JSON term definitions."""
+    if not path.is_file():
+        return {}
+    with path.open("r", encoding="utf-8") as source:
+        ontology = json.load(source)
+
+    definitions = {}
+    if isinstance(ontology, list):
+        for record in ontology:
+            if not isinstance(record, dict):
+                continue
+            accession = _normalize_aro_accession(record.get("accession"))
+            _merge_description(
+                definitions, accession, record.get("description"), "aro.json"
+            )
+        return definitions
+
+    graphs = ontology.get("graphs", []) if isinstance(ontology, dict) else []
+    if not isinstance(graphs, list):
+        return definitions
+    for graph in graphs:
+        nodes = graph.get("nodes", []) if isinstance(graph, dict) else []
+        if not isinstance(nodes, list):
+            continue
+        for node in nodes:
+            if not isinstance(node, dict):
+                continue
+            accession = _normalize_aro_accession(node.get("id"))
+            meta = node.get("meta")
+            definition = meta.get("definition") if isinstance(meta, dict) else None
+            text = definition.get("val") if isinstance(definition, dict) else None
+            _merge_description(definitions, accession, text, "aro.json")
+    return definitions
+
+
+def _merge_category(category_details, name, accession, description, class_name):
+    details = category_details.setdefault(
+        name, {"aroAccession": None, "description": None}
+    )
+    previous_accession = details["aroAccession"]
+    if (
+        accession is not None
+        and previous_accession is not None
+        and previous_accession != accession
+    ):
+        raise BuildError(
+            f"Conflicting {class_name} accessions for {name!r}: "
+            f"{previous_accession!r} and {accession!r}"
+        )
+    if accession is not None:
+        details["aroAccession"] = accession
+
+    description = _ontology_text(description)
+    previous_description = details["description"]
+    if (
+        description is not None
+        and previous_description is not None
+        and previous_description != description
+    ):
+        raise BuildError(
+            f"Conflicting {class_name} descriptions for {name!r}: "
+            f"{previous_description!r} and {description!r}"
+        )
+    if description is not None:
+        details["description"] = description
+
+
+def _read_card_ontology(raw_dir):
+    """Join CARD model/category metadata to optional ARO definition fallbacks."""
+    raw_dir = Path(raw_dir)
+    definitions = _read_aro_definitions(raw_dir / "aro.json")
+    gene_descriptions = {}
+    category_details = {"Drug Class": {}, "Resistance Mechanism": {}}
+    card_path = raw_dir / "card.json"
+    if card_path.is_file():
+        with card_path.open("r", encoding="utf-8") as source:
+            card = json.load(source)
+        models = card.values() if isinstance(card, dict) else []
+        for model in models:
+            if not isinstance(model, dict):
+                continue
+            accession = _normalize_aro_accession(model.get("ARO_accession"))
+            _merge_description(
+                gene_descriptions,
+                accession,
+                model.get("ARO_description"),
+                "card.json ARO_description",
+            )
+
+            categories = model.get("ARO_category")
+            category_values = categories.values() if isinstance(categories, dict) else []
+            for category in category_values:
+                if not isinstance(category, dict):
+                    continue
+                class_name = category.get("category_aro_class_name")
+                name = _ontology_text(category.get("category_aro_name"))
+                if class_name not in category_details or name is None:
+                    continue
+                category_accession = _normalize_aro_accession(
+                    category.get("category_aro_accession")
+                )
+                _merge_category(
+                    category_details[class_name],
+                    name,
+                    category_accession,
+                    category.get("category_aro_description"),
+                    class_name,
+                )
+
+    for categories in category_details.values():
+        for details in categories.values():
+            if details["description"] is None:
+                details["description"] = definitions.get(details["aroAccession"])
+    return gene_descriptions, category_details
+
+
+def _enrich_ontology(seed, raw_dir):
+    gene_descriptions, category_details = _read_card_ontology(raw_dir)
+    for gene in seed["genes"]:
+        gene["description"] = gene_descriptions.get(gene["aroAccession"])
+    for collection, class_name in (
+        ("drugClasses", "Drug Class"),
+        ("mechanisms", "Resistance Mechanism"),
+    ):
+        details = category_details[class_name]
+        for node in seed[collection]:
+            node.update(
+                details.get(
+                    node["name"], {"aroAccession": None, "description": None}
+                )
+            )
+
+
+def _add_pathogen_resistome_counts(seed):
+    """Compute deterministic pathogen totals from the normalized seed edges."""
+    drugs_by_gene = {}
+    for edge in seed["confersResistance"]:
+        drugs_by_gene.setdefault(edge["from"], set()).add(edge["to"])
+
+    drugs_by_pathogen = {node["id"]: set() for node in seed["pathogens"]}
+    plasmid_genes_by_pathogen = {node["id"]: set() for node in seed["pathogens"]}
+    for edge in seed["harbors"]:
+        pathogen_id = edge["from"]
+        gene_id = edge["to"]
+        drugs_by_pathogen[pathogen_id].update(drugs_by_gene.get(gene_id, ()))
+        if any(
+            edge[field] is not None and edge[field] > 0
+            for field in ("perfectPlasmidPct", "strictVariantPlasmidPct")
+        ):
+            plasmid_genes_by_pathogen[pathogen_id].add(gene_id)
+
+    for pathogen in seed["pathogens"]:
+        pathogen_id = pathogen["id"]
+        pathogen["drugClassCount"] = len(drugs_by_pathogen[pathogen_id])
+        pathogen["plasmidGeneCount"] = len(plasmid_genes_by_pathogen[pathogen_id])
+
+
 def _read_version_metadata(raw_dir):
     path = Path(raw_dir) / "version.json"
     with path.open("r", encoding="utf-8") as source:
@@ -419,6 +605,8 @@ def build_seed(raw_dir=DEFAULT_RAW_DIR):
         "confersResistance": aro["confersResistance"],
         "usesMechanism": aro["usesMechanism"],
     }
+    _enrich_ontology(seed, raw_dir)
+    _add_pathogen_resistome_counts(seed)
     seed["metadata"]["counts"] = {
         collection: len(seed[collection])
         for collection in NODE_COLLECTIONS + EDGE_COLLECTIONS

@@ -1,10 +1,4 @@
-import type { GraphData, NodeLabel, RelateWireNode } from '../types/amr'
-import { runCypher } from './relateClient'
-import { toGraphData } from './transform'
-
-interface HubNodeRow {
-  n: RelateWireNode
-}
+import type { NodeLabel } from '../types/amr'
 
 /**
  * Label-keyed `MATCH` clauses for the application's node labels. Keeping the label in a
@@ -40,23 +34,4 @@ export function activePlasmidPctExpr(relAlias: string): string {
 export function harborsWhereClause(relAlias: string, pathogenAlias: string): string {
   return `($priorityOnly = false OR ${pathogenAlias}.isPriority = true)
     AND (${activePrevalenceExpr(relAlias)}) >= $minPrevalence`
-}
-
-/**
- * Loads a single hub node by ID for its label. Throws when the node does not exist so
- * callers can distinguish a missing endpoint from an empty neighborhood.
- */
-export async function fetchHubNodeGraph(
-  nodeId: string,
-  label: NodeLabel,
-): Promise<{ data: GraphData; elapsedMs: number }> {
-  const result = await runCypher<HubNodeRow>(`${LABELED_NODE_MATCH[label]} RETURN n`, {
-    id: nodeId,
-  })
-  const data = toGraphData(result.rows)
-  if (data.nodes.length === 0) {
-    throw new Error(`Hub not found: ${label} ${nodeId}`)
-  }
-
-  return { data, elapsedMs: result.elapsed_ms }
 }

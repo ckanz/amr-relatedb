@@ -1,25 +1,33 @@
 import { useCallback, useState } from 'react'
-import type { AppTheme } from '../components/TopNavBar'
+import { resolveTheme, type AppTheme } from '../theme'
+import { useSystemTheme } from './useSystemTheme'
 
 const THEME_STORAGE_KEY = 'amr-theme'
 
-function getStoredTheme(): AppTheme {
+function getStoredTheme(): AppTheme | null {
   try {
-    return window.localStorage.getItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light'
+    const value = window.localStorage.getItem(THEME_STORAGE_KEY)
+    return value === 'dark' || value === 'light' ? value : null
   } catch {
-    return 'light'
+    return null
   }
 }
 
 /**
- * Loads the saved theme and persists changes when storage is available. Storage access
- * failures intentionally fall back to light theme or in-memory state without blocking UI.
+ * Resolves the effective theme from the saved user choice, the system color
+ * scheme, and a dark fallback, and persists explicit changes to local storage.
+ *
+ * While no choice has been saved the app follows live system theme changes.
+ * Storage access failures intentionally fall back to in-memory state without
+ * blocking the UI.
  */
 export function usePersistentTheme() {
-  const [theme, setTheme] = useState<AppTheme>(getStoredTheme)
+  const [storedTheme, setStoredTheme] = useState<AppTheme | null>(getStoredTheme)
+  const systemTheme = useSystemTheme()
+  const theme = resolveTheme([storedTheme, systemTheme])
 
   const changeTheme = useCallback((nextTheme: AppTheme) => {
-    setTheme(nextTheme)
+    setStoredTheme(nextTheme)
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme)
     } catch {

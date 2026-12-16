@@ -1,5 +1,5 @@
 import { FilledButton, Flex, OutlinedButton, StatusLabel } from '@neo4j-ndl/react'
-import { BeakerOutlineIcon, ShareOutlineIcon, Squares2X2OutlineIcon } from '@neo4j-ndl/react/icons'
+import { ShareOutlineIcon, Squares2X2OutlineIcon } from '@neo4j-ndl/react/icons'
 import { PRESET_QUERIES, type ActiveQuery, type PresetId } from '../../queryPresets'
 
 const PRESET_DETAILS: Record<
@@ -9,10 +9,6 @@ const PRESET_DETAILS: Record<
   'superbug-hubs': {
     description: 'High-impact pathogens and their resistance networks',
     icon: Squares2X2OutlineIcon,
-  },
-  'carbapenem-resistance': {
-    description: 'Trace genes and organisms linked to carbapenems',
-    icon: BeakerOutlineIcon,
   },
   'efflux-pumps': {
     description: 'Explore efflux mechanisms across pathogens',

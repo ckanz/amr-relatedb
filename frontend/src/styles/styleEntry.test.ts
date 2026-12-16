@@ -8,7 +8,6 @@ const expectedImports = [
   'shared.css',
   'shell.css',
   'sidebar.css',
-  'atlas.css',
   'canvas.css',
   'overlays.css',
   'inspector.css',
@@ -27,13 +26,9 @@ describe('shared style entry', () => {
     expect([...imports].sort()).toEqual(stylesheets)
   })
 
-  it('keeps the view switcher fixed and the mobile inspector inside the viewport', () => {
-    const shell = readFileSync(new URL('./shell.css', import.meta.url), 'utf8')
+  it('keeps the mobile inspector inside the viewport', () => {
     const responsive = readFileSync(new URL('./responsive.css', import.meta.url), 'utf8')
 
-    expect(shell).toMatch(
-      /\.top-nav-view-switcher\s*\{[^}]*overflow:\s*clip;/,
-    )
     expect(responsive).toMatch(
       /@media \(max-width: 45rem\)[\s\S]*?\.inspector-drawer\s*\{[\s\S]*?min-width:\s*0 !important;/,
     )

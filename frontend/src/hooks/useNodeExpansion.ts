@@ -13,9 +13,9 @@ export function truncationMessage(displayName: string, limit = EXPANSION_LIMIT):
 }
 
 /**
- * Single expansion path shared by canvas double-click and the inspector's
- * "Expand Neighbors" button, so both merge results, report truncation, surface
- * errors, and ignore results that arrive after the canvas was cleared.
+ * The single expansion path behind the Inspector's "Expand neighbors" button: it
+ * merges results, reports truncation, surfaces errors, and ignores results that
+ * arrive after the canvas was cleared.
  */
 export function useNodeExpansion(
   graphState: GraphStateApi,

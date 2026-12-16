@@ -33,9 +33,9 @@ export interface NodeHoverTooltipProps {
 }
 
 /**
- * Transient text-only hover tooltip for one graph node: name, color-coded label, and a
- * concise connection summary of its visible 1-hop neighborhood. It is never interactive
- * and is clamped into the viewport.
+ * Transient text-only hover tooltip for one graph node: name, color-coded label, an
+ * optional CARD description preview, and a concise connection summary of its visible
+ * 1-hop neighborhood. It is never interactive and is clamped into the viewport.
  */
 export function NodeHoverTooltip({
   node,
@@ -84,6 +84,11 @@ export function NodeHoverTooltip({
     typeof node.properties.name === 'string' && node.properties.name !== ''
       ? node.properties.name
       : node.id
+  const rawDescription = node.properties.description
+  const description =
+    typeof rawDescription === 'string' && rawDescription.trim() !== ''
+      ? rawDescription.trim()
+      : null
   const showsPrevalence =
     (node.label === 'ResistanceGene' || node.label === 'Pathogen') && context.harborsCount > 0
   const prevalenceMode = filters.includeStrictVariants ? 'strict-variant' : 'perfect-match'
@@ -103,6 +108,24 @@ export function NodeHoverTooltip({
           {node.label}
         </GraphLabel>
       </span>
+
+      {description !== null && (
+        <p
+          className="node-hover-tooltip-description"
+          style={{
+            display: '-webkit-box',
+            WebkitBoxOrient: 'vertical',
+            WebkitLineClamp: 2,
+            overflow: 'hidden',
+            margin: 0,
+            color: 'var(--theme-color-neutral-text-weak)',
+            fontSize: '0.75rem',
+            lineHeight: 1.4,
+          }}
+        >
+          {description}
+        </p>
+      )}
 
       {context.totalConnections === 0 ? (
         <p className="node-hover-tooltip-summary">No direct connections in the current view</p>

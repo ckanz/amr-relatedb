@@ -6,7 +6,6 @@ import {
   IconButton,
   ReadOnlyTag,
   StatusIndicator,
-  Tabs,
   TextInput,
   Typography,
 } from '@neo4j-ndl/react'
@@ -17,11 +16,11 @@ import {
   SunOutlineIcon,
 } from '@neo4j-ndl/react/icons'
 import { type ActiveQuery } from '../queryPresets'
+import { type AppTheme } from '../theme'
 
 const SEARCH_DEBOUNCE_MS = 350
 
-export type AppTheme = 'light' | 'dark'
-export type ViewMode = 'canvas' | 'atlas'
+export type { AppTheme }
 
 export interface TopNavBarProps {
   disabled: boolean
@@ -30,13 +29,9 @@ export interface TopNavBarProps {
   queryError: string | null
   noResults: boolean
   theme: AppTheme
-  viewMode: ViewMode
   onQueryChange: (query: ActiveQuery) => void
   onThemeChange: (theme: AppTheme) => void
-  onViewModeChange: (viewMode: ViewMode) => void
   onDismissQueryError: () => void
-  /** Set false to keep the Atlas implementation available without exposing its tab. */
-  showViewSwitcher?: boolean
 }
 
 export function TopNavBar({
@@ -46,12 +41,9 @@ export function TopNavBar({
   queryError,
   noResults,
   theme,
-  viewMode,
   onQueryChange,
   onThemeChange,
-  onViewModeChange,
   onDismissQueryError,
-  showViewSwitcher = true,
 }: TopNavBarProps) {
   const [searchInput, setSearchInput] = useState('')
   const lastRequestedSearchRef = useRef<string | null>(null)
@@ -113,23 +105,6 @@ export function TopNavBar({
               </Typography>
             </Flex>
           </Flex>
-          {showViewSwitcher && (
-            <Tabs<ViewMode>
-              value={viewMode}
-              onChange={onViewModeChange}
-              size="small"
-              onBackground="default"
-              className="top-nav-view-switcher"
-              htmlAttributes={{ 'aria-label': 'Explorer view' }}
-            >
-              <Tabs.Tab id="canvas" isDisabled={disabled}>
-                Canvas
-              </Tabs.Tab>
-              <Tabs.Tab id="atlas" isDisabled={disabled}>
-                Atlas
-              </Tabs.Tab>
-            </Tabs>
-          )}
           <div className="top-nav-search">
             <TextInput
               placeholder="Search pathogens, resistance genes, or drug classes…"

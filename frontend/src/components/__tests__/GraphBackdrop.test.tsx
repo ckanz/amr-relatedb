@@ -2,16 +2,15 @@
 import '../../test/setupDom'
 
 import { cleanup, render } from '@testing-library/react'
+import { Profiler } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BackdropLandmark } from '../../graph/pathogenBackdrop'
-import {
-  BACKDROP_LABEL_GAP_PX,
-  BACKDROP_NODE_WORLD_RADIUS,
-  BACKDROP_WORLD_FONT_SIZE,
-} from '../../graph/pathogenBackdrop'
+import type { BackdropLandmark, BackdropResistome } from '../../graph/pathogenBackdrop'
+import type { BackdropNodeSnapshot } from '../../graph/backdrop/pipeline'
+import type { BackdropRelationship } from '../../graph/backdrop/namePlacement'
 import {
   GraphBackdrop,
   type GraphBackdropHandle,
+  type GraphBackdropProps,
   type NvlViewportReader,
 } from '../graph/GraphBackdrop'
 
@@ -20,13 +19,60 @@ const landmarks: BackdropLandmark[] = [
   { id: 'p2', name: 'Escherichia coli', x: 380, y: 0 },
 ]
 
+const settledNodes = new Map<string, BackdropNodeSnapshot>([
+  ['p1', { x: -380, y: 0, radius: 38 }],
+  ['p2', { x: 380, y: 0, radius: 38 }],
+])
+
+const resistome = (overrides: Partial<BackdropResistome> = {}): BackdropResistome => ({
+  hasResistomeData: true,
+  isPriority: true,
+  priorityLabel: 'WHO Priority',
+  visibleGeneCount: 1,
+  totalGeneCount: 2,
+  visibleDrugClassCount: 1,
+  totalDrugClassCount: 1,
+  visibleHarborsCount: 2,
+  visiblePlasmidCount: 1,
+  totalPlasmidGeneCount: 1,
+  plasmidPercentage: 50,
+  signatureGenes: [{ id: 'g1', name: 'KPC-2', prevalence: 11.5 }],
+  ...overrides,
+})
+
+const richLandmark = (overrides: Partial<BackdropLandmark> = {}): BackdropLandmark => ({
+  id: 'p1',
+  name: 'Klebsiella pneumoniae',
+  x: 0,
+  y: 0,
+  resistome: resistome(),
+  ...overrides,
+})
+
+const singleSettledNode = new Map<string, BackdropNodeSnapshot>([
+  ['p1', { x: 0, y: 0, radius: 38 }],
+])
+
 const fakeContext = () => ({
   clearRect: vi.fn(),
   setTransform: vi.fn(),
+  beginPath: vi.fn(),
+  moveTo: vi.fn(),
+  lineTo: vi.fn(),
+  quadraticCurveTo: vi.fn(),
+  closePath: vi.fn(),
+  stroke: vi.fn(),
+  fill: vi.fn(),
+  fillRect: vi.fn(),
+  strokeText: vi.fn(),
   fillText: vi.fn(),
+  measureText: vi.fn(() => ({ width: 0 })),
   font: '',
   textAlign: '',
   textBaseline: '',
+  lineJoin: '',
+  lineWidth: 0,
+  strokeStyle: '',
   fillStyle: '',
   globalAlpha: 1,
 })
@@ -37,9 +83,7 @@ const originalGetContext = HTMLCanvasElement.prototype.getContext
 beforeEach(() => {
   context = fakeContext()
   // jsdom cannot produce a 2D context; substitute a recording fake for this suite.
-  HTMLCanvasElement.prototype.getContext = ((
-    contextId: unknown,
-  ) =>
+  HTMLCanvasElement.prototype.getContext = ((contextId: unknown) =>
     contextId === '2d' ? (context as unknown as CanvasRenderingContext2D) : null) as typeof originalGetContext
 })
 
@@ -48,28 +92,63 @@ afterEach(() => {
   cleanup()
 })
 
-function renderBackdrop(getViewport: NvlViewportReader) {
+type Props = Omit<GraphBackdropProps, 'ref'>
+
+function renderBackdrop(
+  getViewport: NvlViewportReader,
+  overrides: Partial<Props> = {},
+  onRender?: () => void,
+) {
   let handle: GraphBackdropHandle | null = null
-  const { container } = render(
-    <GraphBackdrop
-      ref={(latest) => {
-        handle = latest
-      }}
-      landmarks={landmarks}
-      getViewport={getViewport}
-    />,
-  )
+  const props: Props = {
+    landmarks,
+    getViewport,
+    getNodes: () => settledNodes,
+    relationships: [] as BackdropRelationship[],
+    placementKey: 'map-1',
+    ...overrides,
+  }
+  const element = (next: Props) => {
+    const backdrop = (
+      <GraphBackdrop
+        ref={(latest) => {
+          handle = latest
+        }}
+        {...next}
+      />
+    )
+    return onRender === undefined
+      ? backdrop
+      : <Profiler id="graph-backdrop" onRender={onRender}>{backdrop}</Profiler>
+  }
+  const { container, rerender } = render(element(props))
   const canvas = container.querySelector<HTMLCanvasElement>('canvas.graph-backdrop')
   if (canvas === null) {
     throw new Error('The backdrop canvas was not rendered')
   }
 
-  return { canvas, handle: () => handle }
+  return {
+    canvas,
+    handle: () => handle,
+    rerender: (next: Partial<Props>) => rerender(element({ ...props, ...next })),
+  }
 }
 
 function giveSize(canvas: HTMLCanvasElement, width: number, height: number): void {
   Object.defineProperty(canvas, 'clientWidth', { configurable: true, get: () => width })
   Object.defineProperty(canvas, 'clientHeight', { configurable: true, get: () => height })
+}
+
+const paintedNames = () => context.fillText.mock.calls.map(([text]) => text as string)
+const paintedFontSize = () => Number(context.font.match(/ ([\d.]+)px/)?.[1])
+const paintedPosition = (name: string) => {
+  const call = (context.fillText.mock.calls as unknown as Array<[string, number, number]>).find(
+    ([text]) => text === name,
+  )
+  if (call === undefined) {
+    throw new Error(`The name "${name}" was not painted`)
+  }
+  return { x: call[1], y: call[2] }
 }
 
 describe('GraphBackdrop', () => {
@@ -80,7 +159,7 @@ describe('GraphBackdrop', () => {
     expect(canvas.className).toBe('graph-backdrop')
   })
 
-  it('paints every landmark name once a viewport and container size exist', () => {
+  it('paints the grid right away but no names until the layout settles', () => {
     const { canvas, handle } = renderBackdrop(() => ({ zoom: 1, panX: 0, panY: 0 }))
     giveSize(canvas, 800, 600)
 
@@ -88,58 +167,284 @@ describe('GraphBackdrop', () => {
 
     expect(context.setTransform).toHaveBeenCalledWith(1, 0, 0, 1, 0, 0)
     expect(context.clearRect).toHaveBeenCalledWith(0, 0, 800, 600)
-    const painted = context.fillText.mock.calls.map(([text]) => text)
-    expect(painted).toEqual(['Klebsiella pneumoniae', 'Escherichia coli'])
+    expect(context.stroke).toHaveBeenCalled()
+    expect(context.fillText).not.toHaveBeenCalled()
     expect(canvas.width).toBe(800)
     expect(canvas.height).toBe(600)
   })
 
-  it('tracks pan and zoom through the viewport reader on each repaint', () => {
-    const { canvas, handle } = renderBackdrop(() => ({ zoom: 2, panX: 100, panY: 50 }))
+  it('paints every landmark name once the layout has settled', () => {
+    const { canvas, handle } = renderBackdrop(() => ({ zoom: 1, panX: 0, panY: 0 }))
     giveSize(canvas, 800, 600)
 
+    handle()?.settle()
+
+    expect(paintedNames()).toEqual(['Klebsiella pneumoniae', 'Escherichia coli'])
+  })
+
+  it('keeps the same large pathogen title without switching to cards or subtitles', () => {
+    let viewport = { zoom: 1, panX: 0, panY: 0 }
+    const { canvas, handle } = renderBackdrop(() => viewport, {
+      landmarks: [richLandmark()],
+      getNodes: () => singleSettledNode,
+    })
+    giveSize(canvas, 800, 600)
+
+    handle()?.settle()
+
+    expect(context.fill).not.toHaveBeenCalled()
+    expect(paintedNames()).toEqual(['Klebsiella pneumoniae'])
+    expect(paintedFontSize()).toBe(64)
+
+    context.fillText.mockClear()
+    viewport = { zoom: 2, panX: 0, panY: 0 }
     handle()?.repaint()
 
-    // The left pole at x = -380 lands at (-380 - 100) * 2 + 400 = -560 CSS pixels,
-    // shifted further left by the outward label offset (gap + node radius + half the
-    // 128 px font, all at 2x zoom).
-    const offset =
-      BACKDROP_LABEL_GAP_PX + BACKDROP_NODE_WORLD_RADIUS * 2 + (BACKDROP_WORLD_FONT_SIZE * 2) / 2
-    const [, leftX] = context.fillText.mock.calls[0] as [string, number, number]
-    expect(leftX).toBe((-380 - 100) * 2 + 400 - offset)
+    expect(context.fill).not.toHaveBeenCalled()
+    expect(paintedNames()).toEqual(['Klebsiella pneumoniae'])
+    expect(paintedFontSize()).toBe(128)
+  })
+
+  it('keeps large titles at high device pixel ratios without semantic cards', () => {
+    const originalRatio = window.devicePixelRatio
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 2 })
+    try {
+      let viewport = { zoom: 0.8, panX: 0, panY: 0 }
+      const { canvas, handle } = renderBackdrop(() => viewport, {
+        landmarks: [richLandmark()],
+        getNodes: () => singleSettledNode,
+      })
+      giveSize(canvas, 800, 600)
+
+      handle()?.settle()
+      expect(context.fill).not.toHaveBeenCalled()
+      expect(paintedNames()).toEqual(['Klebsiella pneumoniae'])
+      expect(paintedFontSize()).toBeCloseTo(25.6)
+
+      context.fillText.mockClear()
+      viewport = { zoom: 1.8, panX: 0, panY: 0 }
+      handle()?.repaint()
+      expect(context.fill).not.toHaveBeenCalled()
+      expect(paintedNames()).toEqual(['Klebsiella pneumoniae'])
+      expect(paintedFontSize()).toBeCloseTo(57.6)
+    } finally {
+      Object.defineProperty(window, 'devicePixelRatio', {
+        configurable: true,
+        value: originalRatio,
+      })
+    }
+  })
+
+  it('paints long pathogen names in full without wrapping or card metadata', () => {
+    const fullName = 'An exceptionally long pathogen name that remains one large canvas label'
+    const zeroEdge = resistome({
+      visibleGeneCount: 0,
+      totalGeneCount: 42,
+      visibleDrugClassCount: 0,
+      totalDrugClassCount: 9,
+      visibleHarborsCount: 0,
+      visiblePlasmidCount: 0,
+      totalPlasmidGeneCount: 16,
+      plasmidPercentage: (16 / 42) * 100,
+      signatureGenes: [],
+    })
+    const { canvas, handle } = renderBackdrop(() => ({ zoom: 1, panX: 0, panY: 0 }), {
+      landmarks: [richLandmark({ name: fullName, resistome: zeroEdge })],
+      getNodes: () => singleSettledNode,
+    })
+    giveSize(canvas, 800, 600)
+
+    handle()?.settle()
+
+    expect(context.fill).not.toHaveBeenCalled()
+    expect(paintedNames()).toEqual([fullName])
+  })
+
+  it('refreshes metadata once without moving the large title or rendering on later pan/zoom', () => {
+    const initial = richLandmark()
+    const onRender = vi.fn()
+    const { canvas, handle, rerender } = renderBackdrop(
+      () => ({ zoom: 1, panX: 0, panY: 0 }),
+      {
+        landmarks: [initial],
+        getNodes: () => singleSettledNode,
+      },
+      onRender,
+    )
+    giveSize(canvas, 800, 600)
+    handle()?.settle()
+    const before = paintedPosition('Klebsiella pneumoniae')
+    onRender.mockClear()
+
+    rerender({
+      landmarks: [richLandmark({
+        resistome: resistome({ visibleGeneCount: 2, totalGeneCount: 2 }),
+      })],
+    })
+
+    expect(onRender).toHaveBeenCalledTimes(1)
+    expect(paintedNames()).toEqual(['Klebsiella pneumoniae', 'Klebsiella pneumoniae'])
+    expect(paintedPosition('Klebsiella pneumoniae')).toEqual(before)
+
+    // The refreshed decoration is cached back into the settled placement. Later
+    // imperative frames neither re-measure text nor cause a React render.
+    context.measureText.mockClear()
+    onRender.mockClear()
+    handle()?.repaint({ zoom: 2, panX: 100, panY: 50 })
+    handle()?.repaint({ zoom: 1, panX: 0, panY: 0 })
+    expect(context.measureText).not.toHaveBeenCalled()
+    expect(onRender).not.toHaveBeenCalled()
+  })
+
+  it('never moves names on its own: later settles, node moves, and visibility keep them', () => {
+    const nodes = new Map(settledNodes)
+    const { canvas, handle, rerender } = renderBackdrop(() => ({ zoom: 1, panX: 0, panY: 0 }), {
+      getNodes: () => nodes,
+    })
+    giveSize(canvas, 800, 600)
+    handle()?.settle()
+    const before = paintedPosition('Escherichia coli')
+
+    // The layout reruns (e.g. after a layer toggle) and moves every node, and the
+    // visible relationships change, but the map is the same: names stay put.
+    nodes.set('p2', { x: 900, y: 400, radius: 38 })
+    rerender({ relationships: [{ source: 'p1', target: 'p2' }] })
+    handle()?.settle()
+    context.fillText.mockClear()
+    handle()?.repaint()
+
+    expect(paintedPosition('Escherichia coli')).toEqual(before)
+  })
+
+  it('hides a hidden pathogen’s name without moving the others', () => {
+    const { canvas, handle, rerender } = renderBackdrop(() => ({ zoom: 1, panX: 0, panY: 0 }))
+    giveSize(canvas, 800, 600)
+    handle()?.settle()
+    const before = paintedPosition('Klebsiella pneumoniae')
+    context.fillText.mockClear()
+
+    rerender({ landmarks: [landmarks[0]] })
+
+    expect(paintedNames()).toEqual(['Klebsiella pneumoniae'])
+    expect(paintedPosition('Klebsiella pneumoniae')).toEqual(before)
+  })
+
+  it('hides names for a new map until its layout settles, then places them again', () => {
+    const nodes = new Map(settledNodes)
+    const { canvas, handle, rerender } = renderBackdrop(() => ({ zoom: 1, panX: 0, panY: 0 }), {
+      getNodes: () => nodes,
+    })
+    giveSize(canvas, 800, 600)
+    handle()?.settle()
+    const before = paintedPosition('Escherichia coli')
+    context.fillText.mockClear()
+
+    nodes.set('p2', { x: 900, y: 400, radius: 38 })
+    rerender({ placementKey: 'map-2' })
+    expect(context.fillText).not.toHaveBeenCalled()
+
+    handle()?.settle()
+    expect(paintedPosition('Escherichia coli')).not.toEqual(before)
+  })
+
+  it('pans and scales names exactly with the viewport, like map text', () => {
+    let viewport = { zoom: 1, panX: 0, panY: 0 }
+    const { canvas, handle } = renderBackdrop(() => viewport)
+    giveSize(canvas, 800, 600)
+    handle()?.settle()
+    const before = paintedPosition('Escherichia coli')
+    context.fillText.mockClear()
+
+    viewport = { zoom: 2, panX: 0, panY: 0 }
+    handle()?.repaint()
+    const after = paintedPosition('Escherichia coli')
+
+    // Distances from the viewport centre double with the zoom.
+    expect(after.x - 400).toBeCloseTo((before.x - 400) * 2)
+    expect(after.y - 300).toBeCloseTo((before.y - 300) * 2)
   })
 
   it('uses an explicit viewport snapshot before NVL commits the new pan and zoom', () => {
     const getViewport = vi.fn(() => ({ zoom: 1, panX: 0, panY: 0 }))
     const { canvas, handle } = renderBackdrop(getViewport)
     giveSize(canvas, 800, 600)
+    getViewport.mockClear()
 
     handle()?.repaint({ zoom: 2, panX: 100, panY: 50 })
 
     expect(getViewport).not.toHaveBeenCalled()
-    const offset =
-      BACKDROP_LABEL_GAP_PX + BACKDROP_NODE_WORLD_RADIUS * 2 + (BACKDROP_WORLD_FONT_SIZE * 2) / 2
-    const [, leftX] = context.fillText.mock.calls[0] as [string, number, number]
-    expect(leftX).toBeCloseTo((-380 - 100) * 2 + 400 - offset)
+    expect(context.clearRect).toHaveBeenCalled()
   })
 
-  it('leaves the mural untouched while NVL has no viewport', () => {
+  it('keeps the previous frame while NVL has no viewport yet', () => {
     const { canvas, handle } = renderBackdrop(() => null)
     giveSize(canvas, 800, 600)
-    context.fillText.mockClear()
+    context.clearRect.mockClear()
 
     handle()?.repaint()
 
+    // NVL is still initializing: leave the last frame instead of flashing blank.
+    // (A cleared graph paints from a resting viewport, see GraphCanvas.)
+    expect(context.clearRect).not.toHaveBeenCalled()
+  })
+
+  it('waits for node positions before placing names', () => {
+    let nodes = new Map<string, BackdropNodeSnapshot>()
+    const { canvas, handle } = renderBackdrop(() => ({ zoom: 1, panX: 0, panY: 0 }), {
+      getNodes: () => nodes,
+    })
+    giveSize(canvas, 800, 600)
+
+    handle()?.settle()
     expect(context.fillText).not.toHaveBeenCalled()
+
+    nodes = settledNodes
+    handle()?.settle()
+    expect(paintedNames()).toHaveLength(2)
+  })
+
+  it('routes its own repaint triggers through requestRepaint and fades names in', () => {
+    const requestRepaint = vi.fn()
+    const getViewport = vi.fn(() => ({ zoom: 1, panX: 0, panY: 0 }))
+    const { canvas, handle } = renderBackdrop(getViewport, { requestRepaint })
+
+    expect(requestRepaint).toHaveBeenCalled()
+    expect(getViewport).not.toHaveBeenCalled()
+
+    giveSize(canvas, 800, 600)
+    handle()?.settle()
+    requestRepaint.mockClear()
+    handle()?.repaint()
+
+    // A just-placed name is still fading in, so the backdrop asks for another frame.
+    expect(requestRepaint).toHaveBeenCalled()
+  })
+
+  it('reads theme colours once and again only after a theme switch', async () => {
+    const getComputedStyle = vi.spyOn(window, 'getComputedStyle')
+    const { canvas, handle } = renderBackdrop(() => ({ zoom: 1, panX: 0, panY: 0 }))
+    giveSize(canvas, 800, 600)
+    handle()?.repaint()
+    getComputedStyle.mockClear()
+
+    handle()?.repaint()
+    handle()?.repaint()
+    expect(getComputedStyle).not.toHaveBeenCalled()
+
+    canvas.parentElement?.setAttribute('class', 'ndl-theme-dark')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(getComputedStyle).toHaveBeenCalled()
+    getComputedStyle.mockRestore()
   })
 
   it('skips painting while the container has no size', () => {
     const getViewport = vi.fn(() => ({ zoom: 1, panX: 0, panY: 0 }))
     const { handle } = renderBackdrop(getViewport)
+    getViewport.mockClear()
 
     handle()?.repaint()
 
     expect(getViewport).not.toHaveBeenCalled()
-    expect(context.fillText).not.toHaveBeenCalled()
+    expect(context.clearRect).not.toHaveBeenCalled()
   })
 })

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Banner, Skeleton, TextInput, Typography } from '@neo4j-ndl/react'
 import { MagnifyingGlassOutlineIcon } from '@neo4j-ndl/react/icons'
-import { getAtlasHubSummaries, type AtlasHubSummary } from '../db/atlasQueries'
+import { getAtlasHubSummaries, type AtlasHubSummary } from '../db/directoryQueries'
 import { compareIds, compareNames } from '../db/sorting'
 import { useAsyncResource } from '../hooks/useAsyncResource'
 import type { ActiveQuery } from '../queryPresets'

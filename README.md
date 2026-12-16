@@ -3,7 +3,7 @@
 Explore antimicrobial resistance (AMR) networks locally in your browser or inline inside AI coding assistants—powered by **Relate** (WebAssembly & Python openCypher engine), **Neo4j Visualization Library (NVL)**, and the **Comprehensive Antibiotic Resistance Database (CARD)**.
 
 - **Zero-backend Web App:** Hydrates the entire ~6,900-node CARD knowledge graph in-browser via `@relate/relate-wasm`. No data leaves your device.
-- **Pathogen-Centric Canvas & Atlas:** Compare 1–6 superbugs side-by-side with pinned anchors, gene-family clustering, plain-English layer toggles, and a small-multiples Atlas grid.
+- **Full-Bleed Resistome Map:** Focus or compare pathogens and antibiotic classes on a pinned cartographic canvas, with semantic-zoom CARD field cards, plain-English layer toggles, and official ARO descriptions.
 - **Embedded MCP Server:** Exposes read-only graph tools and an interactive NVL UI widget to Claude Desktop, VS Code, OpenCode, and other MCP hosts.
 
 ---

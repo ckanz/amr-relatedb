@@ -14,6 +14,7 @@ const targetFiles = [
   'components/inspectorHelpers.ts',
   'queryPresets.ts',
   'hydrationTiming.ts',
+  'theme.ts',
   'types/inspector.ts',
 ]
 

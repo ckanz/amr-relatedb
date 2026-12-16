@@ -9,7 +9,6 @@
 .top-nav-subtitle,
 .sidebar-description,
 .filter-help-text,
-.workspace-description,
 .empty-state-description,
 .loading-description {
   color: var(--theme-color-neutral-text-weak);
@@ -22,10 +21,7 @@
 }
 
 .layout-controls button:focus-visible,
-.entity-browser-item:focus-visible,
-.atlas-dimension-tabs [role='tab']:focus-visible,
-.atlas-toolbar :focus-visible,
-.atlas-pagination button:focus-visible {
+.entity-browser-item:focus-visible {
   outline: 2px solid var(--theme-color-primary-focus);
   outline-offset: 2px;
 }
@@ -41,14 +37,10 @@
 }
 
 .layout-controls button:disabled,
-.entity-browser-item:disabled,
-.atlas-dimension-tabs [role='tab'][aria-disabled='true'],
-.atlas-pagination button:disabled,
-.atlas-card:disabled {
+.entity-browser-item:disabled {
   cursor: not-allowed;
 }
 
-.layout-controls button:disabled,
-.atlas-dimension-tabs [role='tab'][aria-disabled='true'] {
+.layout-controls button:disabled {
   opacity: 0.5;
 }
