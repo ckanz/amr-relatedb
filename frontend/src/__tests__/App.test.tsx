@@ -80,11 +80,11 @@ vi.mock('../components/GraphCanvas', () => ({
         onClick={() =>
           onDisplayOptionsChange({
             ...displayOptions,
-            showPathogens: !displayOptions.showPathogens,
+            showDrugClasses: !displayOptions.showDrugClasses,
           })
         }
       >
-        Toggle pathogens
+        Toggle drug classes
       </button>
     </div>
   ),
@@ -230,14 +230,14 @@ describe('App hydration and query composition', () => {
       label: 'Pathogen',
       properties: { name: LANDING_PATHOGEN.name },
     }
-    const otherPathogen: GraphNode = {
-      id: 'path_other',
-      label: 'Pathogen',
-      properties: { name: 'Other pathogen' },
+    const drugClass: GraphNode = {
+      id: 'drug_carbapenem',
+      label: 'DrugClass',
+      properties: { name: 'carbapenem' },
     }
     vi.mocked(executeActiveQuery).mockResolvedValue({
       ...EMPTY_QUERY_RESULT,
-      data: { nodes: [pathogen, otherPathogen], rels: [] },
+      data: { nodes: [pathogen, drugClass], rels: [] },
     })
     const user = userEvent.setup()
     render(<App />)
@@ -245,14 +245,15 @@ describe('App hydration and query composition', () => {
     const sidebar = screen.getByTestId('explorer-sidebar')
     await waitFor(() =>
       expect(sidebar.getAttribute('data-graph-node-ids')).toBe(
-        `${LANDING_PATHOGEN.id},path_other`,
+        `${LANDING_PATHOGEN.id},drug_carbapenem`,
       ),
     )
 
-    // Hiding a layer only changes what the canvas draws; the focus stays selected.
-    await user.click(screen.getByRole('button', { name: 'Toggle pathogens' }))
+    // Hiding the Drug class layer only changes what the canvas draws; the Antibiotics
+    // tab keeps the drug class selected.
+    await user.click(screen.getByRole('button', { name: 'Toggle drug classes' }))
     expect(sidebar.getAttribute('data-graph-node-ids')).toBe(
-      `${LANDING_PATHOGEN.id},path_other`,
+      `${LANDING_PATHOGEN.id},drug_carbapenem`,
     )
   })
 
