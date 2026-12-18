@@ -31,7 +31,6 @@ const nvlMocks = vi.hoisted(() => ({
   getScale: vi.fn(),
   getPan: vi.fn(),
   setZoom: vi.fn(),
-  setZoomAndPan: vi.fn(),
   restart: vi.fn(),
   setNodePositions: vi.fn(),
   wrapper: vi.fn(),
@@ -54,7 +53,6 @@ vi.mock('@neo4j-nvl/react', async () => {
               getScale: nvlMocks.getScale,
               getPan: nvlMocks.getPan,
               setZoom: nvlMocks.setZoom,
-              setZoomAndPan: nvlMocks.setZoomAndPan,
               restart: nvlMocks.restart,
               setNodePositions: (nodes: Node[], updateLayout?: boolean) => {
                 // The real wrapper no-ops until its deferred minimap container is ready.
@@ -145,7 +143,6 @@ beforeEach(() => {
   nvlMocks.getScale.mockReset().mockReturnValue(1)
   nvlMocks.getPan.mockReset().mockReturnValue({ x: 0, y: 0 })
   nvlMocks.setZoom.mockReset()
-  nvlMocks.setZoomAndPan.mockReset()
   nvlMocks.restart.mockReset()
   nvlMocks.setNodePositions.mockReset()
   nvlMocks.wrapper.mockClear()
@@ -1103,7 +1100,6 @@ describe('GraphCanvas backdrop wiring', () => {
     interact('onZoomAndPan', 1.5, 0, 0)
     flushFrame()
 
-    expect(nvlMocks.setZoomAndPan).toHaveBeenCalledWith(1.2, 0, 0)
     expect(paintedName('p1')).toEqual(before)
     expect(context.font).toBe(font)
   })

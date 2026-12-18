@@ -455,13 +455,10 @@ export function GraphCanvas({
       },
       onZoomAndPan: (zoom, panX, panY) => {
         hideNodeHover()
-        // NVL reports the requested zoom before applying maxZoom. Clamp both the NVL
-        // viewport and the backdrop override so wheel/pinch zoom cannot exceed the limit.
-        const clampedZoom = Math.min(zoom, GRAPH_MAX_ZOOM)
-        if (clampedZoom !== zoom && typeof nvlRef.current?.setZoomAndPan === 'function') {
-          nvlRef.current.setZoomAndPan(clampedZoom, panX, panY)
-        }
-        repaintBackdrop({ zoom: clampedZoom, panX, panY })
+        // NVL clamps its own viewport to maxZoom but reports the requested zoom here.
+        // Clamp the override so the backdrop cannot paint a frame beyond the nodes'
+        // capped viewport.
+        repaintBackdrop({ zoom: Math.min(zoom, GRAPH_MAX_ZOOM), panX, panY })
       },
       onHover: handleNodeHover,
     }),
