@@ -7,7 +7,11 @@ import {
 } from '../db/drugClassQueries'
 import { compareIds, compareNames } from '../db/sorting'
 import { useAsyncResource } from '../hooks/useAsyncResource'
-import { useModifierKey } from '../hooks/useModifierKey'
+import {
+  compareModifierLabel,
+  hasCompareModifier,
+  useModifierKey,
+} from '../hooks/useModifierKey'
 import type { ActiveQuery } from '../queryPresets'
 import type { GraphNode, QueryFilters } from '../types/amr'
 
@@ -64,6 +68,7 @@ export function AntibioticExplorerPanel({
   const [filterText, setFilterText] = useState('')
   const [showSelectedOnly, setShowSelectedOnly] = useState(false)
   const modifierPressed = useModifierKey()
+  const modifierLabel = compareModifierLabel()
   const { data, status, error } = useAsyncResource(
     () => getDrugClassDirectory(filters),
     [filters],
@@ -140,7 +145,7 @@ export function AntibioticExplorerPanel({
         <span>Selected only</span>
       </label>
       <Typography variant="body-small" className="entity-browser-hint">
-        Click a card to focus only it. Use + Compare or Ctrl/Cmd-click to add or remove.
+        Click a card to focus only it. Use + Compare or {modifierLabel}-click to add or remove.
       </Typography>
       <Typography variant="body-small" className="entity-browser-count" aria-live="polite">
         {visibleAntibiotics.length} matching{' '}
@@ -170,16 +175,19 @@ export function AntibioticExplorerPanel({
                   type="button"
                   className="entity-browser-item pathogen-row-focus"
                   disabled={disabled}
-                  aria-pressed={isSelected}
-                  data-modifier={modifierPressed ? 'true' : undefined}
+                  aria-current={isSelected ? 'true' : undefined}
+                  data-modifier={modifierPressed && !isQuerying ? 'true' : undefined}
                   title={
                     modifierPressed
                       ? 'Add or remove from comparison'
-                      : 'Focus only this antibiotic (Ctrl/Cmd-click to compare)'
+                      : `Focus only this antibiotic (${modifierLabel}-click to compare)`
                   }
                   onClick={(event) => {
-                    if (event.ctrlKey || event.metaKey) {
-                      toggleCompare({ id: antibiotic.id, name: antibiotic.name })
+                    if (hasCompareModifier(event)) {
+                      // Like the + Compare checkbox, comparison waits for the running query.
+                      if (!isQuerying) {
+                        toggleCompare({ id: antibiotic.id, name: antibiotic.name })
+                      }
                     } else {
                       emit([{ id: antibiotic.id, name: antibiotic.name }])
                     }

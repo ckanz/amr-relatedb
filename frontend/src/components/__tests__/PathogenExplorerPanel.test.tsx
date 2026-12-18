@@ -210,7 +210,7 @@ describe('PathogenExplorerPanel', () => {
     expect(props.onQueryChange).toHaveBeenCalledExactlyOnceWith(focusQuery(PSEUDOMONAS))
   })
 
-  it('highlights every card in the scene and supports Ctrl-click to compare', async () => {
+  it('marks every card in the scene as current and supports Ctrl-click to compare', async () => {
     const { props } = renderPanel({
       activeQuery: focusQuery(KLEBSIELLA, ECOLI),
       graphNodes: sceneFromPathogens(KLEBSIELLA, ECOLI),
@@ -218,8 +218,8 @@ describe('PathogenExplorerPanel', () => {
 
     const klebsiella = await screen.findByRole('button', { name: /Klebsiella pneumoniae/ })
     const pseudomonas = screen.getByRole('button', { name: /Pseudomonas aeruginosa/ })
-    expect(klebsiella.getAttribute('aria-pressed')).toBe('true')
-    expect(pseudomonas.getAttribute('aria-pressed')).toBe('false')
+    expect(klebsiella.getAttribute('aria-current')).toBe('true')
+    expect(pseudomonas.getAttribute('aria-current')).toBeNull()
 
     fireEvent.keyDown(window, { key: 'Control', ctrlKey: true })
     expect(pseudomonas.getAttribute('data-modifier')).toBe('true')

@@ -5,7 +5,11 @@ import { getAtlasHubSummaries, type AtlasHubSummary } from '../db/directoryQueri
 import { compareIds, compareNames } from '../db/sorting'
 import { NON_PRIORITY_PATHOGEN_COLOR } from '../graph/nvlStyling'
 import { useAsyncResource } from '../hooks/useAsyncResource'
-import { useModifierKey } from '../hooks/useModifierKey'
+import {
+  compareModifierLabel,
+  hasCompareModifier,
+  useModifierKey,
+} from '../hooks/useModifierKey'
 import type { ActiveQuery } from '../queryPresets'
 import { LABEL_COLORS, type GraphNode, type QueryFilters } from '../types/amr'
 
@@ -59,6 +63,7 @@ export function PathogenExplorerPanel({
   const [filterText, setFilterText] = useState('')
   const [showSelectedOnly, setShowSelectedOnly] = useState(false)
   const modifierPressed = useModifierKey()
+  const modifierLabel = compareModifierLabel()
   // `disabled` is true until the database is hydrated, so the load must wait for it.
   const { data, status, error } = useAsyncResource(
     () => getAtlasHubSummaries('Pathogen', filters),
@@ -138,7 +143,7 @@ export function PathogenExplorerPanel({
         <span>Selected only</span>
       </label>
       <Typography variant="body-small" className="entity-browser-hint">
-        Click a card to focus only it. Use + Compare or Ctrl/Cmd-click to add or remove.
+        Click a card to focus only it. Use + Compare or {modifierLabel}-click to add or remove.
       </Typography>
       <Typography variant="body-small" className="entity-browser-count" aria-live="polite">
         {visiblePathogens.length} matching{' '}
@@ -168,16 +173,19 @@ export function PathogenExplorerPanel({
                   type="button"
                   className="entity-browser-item pathogen-row-focus"
                   disabled={disabled}
-                  aria-pressed={isSelected}
-                  data-modifier={modifierPressed ? 'true' : undefined}
+                  aria-current={isSelected ? 'true' : undefined}
+                  data-modifier={modifierPressed && !isQuerying ? 'true' : undefined}
                   title={
                     modifierPressed
                       ? 'Add or remove from comparison'
-                      : 'Focus only this pathogen (Ctrl/Cmd-click to compare)'
+                      : `Focus only this pathogen (${modifierLabel}-click to compare)`
                   }
                   onClick={(event) => {
-                    if (event.ctrlKey || event.metaKey) {
-                      toggleCompare({ id: pathogen.id, name: pathogen.name })
+                    if (hasCompareModifier(event)) {
+                      // Like the + Compare checkbox, comparison waits for the running query.
+                      if (!isQuerying) {
+                        toggleCompare({ id: pathogen.id, name: pathogen.name })
+                      }
                     } else {
                       emit([{ id: pathogen.id, name: pathogen.name }])
                     }
@@ -188,9 +196,7 @@ export function PathogenExplorerPanel({
                   </span>
                   <span className="entity-browser-item-metadata">
                     <span
-                      className={`pathogen-priority-dot${
-                        pathogen.isPriority ? '' : ' pathogen-priority-dot-nonpriority'
-                      }`}
+                      className="pathogen-priority-dot"
                       style={{
                         backgroundColor: pathogen.isPriority
                           ? LABEL_COLORS.Pathogen

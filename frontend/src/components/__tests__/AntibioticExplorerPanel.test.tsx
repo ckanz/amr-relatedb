@@ -122,7 +122,7 @@ describe('AntibioticExplorerPanel', () => {
     expect(props.onQueryChange).toHaveBeenCalledExactlyOnceWith(focusQuery(CARBAPENEM))
   })
 
-  it('highlights every card in the scene and supports Cmd-click to compare', async () => {
+  it('marks every card in the scene as current and supports Ctrl-click to compare', async () => {
     const { props } = renderPanel({
       activeQuery: focusQuery(CARBAPENEM, MONOBACTAM),
       graphNodes: sceneFromAntibiotics(CARBAPENEM, MONOBACTAM),
@@ -130,13 +130,51 @@ describe('AntibioticExplorerPanel', () => {
 
     const carbapenem = await screen.findByRole('button', { name: /carbapenem/ })
     const cephalosporin = screen.getByRole('button', { name: /cephalosporin/ })
-    expect(carbapenem.getAttribute('aria-pressed')).toBe('true')
-    expect(cephalosporin.getAttribute('aria-pressed')).toBe('false')
+    // Clicking a card focuses it rather than toggling it, so it is not a pressed toggle.
+    expect(carbapenem.getAttribute('aria-pressed')).toBeNull()
+    expect(carbapenem.getAttribute('aria-current')).toBe('true')
+    expect(cephalosporin.getAttribute('aria-current')).toBeNull()
+    expect(screen.getByText(/Ctrl-click to add or remove/)).toBeDefined()
 
-    fireEvent.click(cephalosporin, { metaKey: true })
+    fireEvent.click(cephalosporin, { ctrlKey: true })
     expect(props.onQueryChange).toHaveBeenLastCalledWith(
       focusQuery(CARBAPENEM, MONOBACTAM, CEPHALOSPORIN),
     )
+  })
+
+  it('uses Cmd instead of Ctrl to compare on macOS', async () => {
+    Object.defineProperty(navigator, 'platform', { configurable: true, get: () => 'MacIntel' })
+    try {
+      const { props } = renderPanel({
+        activeQuery: focusQuery(CARBAPENEM),
+        graphNodes: sceneFromAntibiotics(CARBAPENEM),
+      })
+      const cephalosporin = await screen.findByRole('button', { name: /cephalosporin/ })
+      expect(screen.getByText(/Cmd-click to add or remove/)).toBeDefined()
+
+      // Ctrl-click opens the context menu on macOS, so it keeps the plain focus behaviour.
+      fireEvent.click(cephalosporin, { ctrlKey: true })
+      expect(props.onQueryChange).toHaveBeenLastCalledWith(focusQuery(CEPHALOSPORIN))
+
+      fireEvent.click(cephalosporin, { metaKey: true })
+      expect(props.onQueryChange).toHaveBeenLastCalledWith(focusQuery(CARBAPENEM, CEPHALOSPORIN))
+    } finally {
+      delete (navigator as { platform?: string }).platform
+    }
+  })
+
+  it('ignores Ctrl-click comparisons while a query is running', async () => {
+    const { props } = renderPanel({
+      activeQuery: focusQuery(CARBAPENEM),
+      graphNodes: sceneFromAntibiotics(CARBAPENEM),
+      isQuerying: true,
+    })
+    const cephalosporin = await screen.findByRole('button', { name: /cephalosporin/ })
+
+    fireEvent.keyDown(window, { key: 'Control', ctrlKey: true })
+    expect(cephalosporin.getAttribute('data-modifier')).toBeNull()
+    fireEvent.click(cephalosporin, { ctrlKey: true })
+    expect(props.onQueryChange).not.toHaveBeenCalled()
   })
 
   it('adds and removes antibiotics with + Compare while preserving order', async () => {

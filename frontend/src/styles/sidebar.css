@@ -189,11 +189,6 @@
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 999px;
-  background: #e53935;
-}
-
-.pathogen-priority-dot-nonpriority {
-  background: #ef9a9a;
 }
 
 .pathogen-row-meta {
@@ -205,13 +200,13 @@
   text-overflow: ellipsis;
 }
 
-.pathogen-row-focus[aria-pressed='true'] {
+.pathogen-row-focus[aria-current='true'] {
   border-color: var(--theme-color-primary-bg-strong);
   background: var(--theme-color-primary-bg-selected);
   box-shadow: inset 0 0 0 1px var(--theme-color-primary-bg-strong);
 }
 
-/* Holding Ctrl/Cmd turns card clicks into comparison toggles; show that in the cursor. */
+/* Holding Cmd (macOS) or Ctrl turns card clicks into comparison toggles; show that in the cursor. */
 .pathogen-row-focus[data-modifier='true']:not(:disabled) {
   cursor: copy;
 }
@@ -254,7 +249,7 @@
   min-width: 0;
 }
 
-.pathogen-explorer-panel .pathogen-row-focus:hover:not(:disabled):not([aria-pressed='true']) {
+.pathogen-explorer-panel .pathogen-row-focus:hover:not(:disabled):not([aria-current='true']) {
   background: var(--theme-color-primary-hover-weak);
 }
 
