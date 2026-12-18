@@ -261,7 +261,7 @@ describe('GraphKey', () => {
     })
   })
 
-  it('keeps the non-priority pathogen swatch in step with the priority filter', () => {
+  it('always shows the priority colour and keeps the non-priority swatch in step with the filter', () => {
     const { rerender } = render(
       <GraphKey
         displayOptions={DEFAULT_GRAPH_DISPLAY_OPTIONS}
@@ -271,6 +271,7 @@ describe('GraphKey', () => {
       />,
     )
 
+    expect(screen.getByText('Priority pathogen')).toBeDefined()
     expect(screen.getByText('Non-priority pathogen')).toBeDefined()
 
     rerender(
@@ -282,7 +283,17 @@ describe('GraphKey', () => {
       />,
     )
 
+    expect(screen.getByText('Priority pathogen')).toBeDefined()
     expect(screen.queryByText('Non-priority pathogen')).toBeNull()
+  })
+
+  it('shows the focus summary at the top of the legend only when something is focused', () => {
+    renderKey({ focusSummary: 'Comparing 3 pathogens' })
+    expect(screen.getByText('Comparing 3 pathogens')).toBeDefined()
+
+    cleanup()
+    renderKey()
+    expect(screen.queryByText(/Focused on|Comparing/)).toBeNull()
   })
 
   it('offers no pinning toggle because pinning is always on in the force-directed layout', () => {
@@ -377,6 +388,25 @@ describe('GraphCanvas key toggling', () => {
     await user.click(screen.getByRole('button', { name: /Spreadable only/ }))
     await user.click(screen.getByRole('button', { name: /Drug class/ }))
     expect(latestProps().nodes.find((n) => n.id === 'p1')?.pinned).toBe(true)
+  })
+
+  it('summarises the focused pathogens from the protected node IDs in the legend', () => {
+    render(
+      <GraphCanvas
+        filters={makeDefaultFilters()}
+        isReady
+        graphState={graphState}
+        expansion={makeExpansion()}
+        layout="forceDirected"
+        onLayoutChange={vi.fn()}
+        displayOptions={DEFAULT_GRAPH_DISPLAY_OPTIONS}
+        onDisplayOptionsChange={vi.fn()}
+        protectedNodeIds={['p1']}
+      />,
+    )
+
+    const key = screen.getByRole('complementary', { name: 'Graph key' })
+    expect(within(key).getByText('Focused on 1 pathogen')).toBeDefined()
   })
 
   it('renders one key panel and no duplicate legend', () => {

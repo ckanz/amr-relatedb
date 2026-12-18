@@ -80,18 +80,8 @@
     gap: 1rem;
   }
 
-  .sidebar-content > hr,
-  .sidebar-content > div:first-child > .sidebar-description {
+  .sidebar-content > hr {
     display: none;
-  }
-
-  .preset-list {
-    display: grid;
-    grid-template-columns: 1fr;
-  }
-
-  .preset-list > button {
-    min-height: 0;
   }
 
   .app-main {
@@ -118,7 +108,7 @@
   .graph-minimap {
     bottom: 4.5rem;
     left: 0.5rem;
-    width: 9rem;
+    width: 13rem;
     height: 7rem;
   }
 

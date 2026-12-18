@@ -20,11 +20,6 @@ const drugClassQueryMocks = vi.hoisted(() => ({
 
 vi.mock('../../db/drugClassQueries', () => drugClassQueryMocks)
 
-const PRESETS = [
-  ['Superbug Hubs', 'High-impact pathogens and their resistance networks'],
-  ['Efflux Pumps', 'Explore efflux mechanisms across pathogens'],
-] as const
-
 const PATHOGEN_SUMMARY = {
   id: 'path_klebsiella',
   name: 'Klebsiella pneumoniae',
@@ -61,14 +56,17 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('ExplorerSidebar', () => {
-  it('shows Pathogens | Antibiotics and Quick views without a Pathway finder', async () => {
+  it('shows Pathogens | Antibiotics without a description, Quick views, or Pathway finder', async () => {
     renderSidebar()
 
+    expect(screen.queryByRole('heading', { name: 'Explore' })).toBeNull()
     expect(screen.getByRole('tab', { name: 'Pathogens' })).toBeDefined()
     expect(screen.getByRole('tab', { name: 'Antibiotics' })).toBeDefined()
     expect(screen.queryByRole('combobox', { name: 'Pathogen' })).toBeNull()
     expect(screen.queryByRole('combobox', { name: 'Drug class' })).toBeNull()
-    expect(screen.getByText('Quick views')).toBeDefined()
+    expect(screen.queryByText('Quick views')).toBeNull()
+    expect(screen.queryByText(/Focus a pathogen or compare/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /Superbug Hubs|Efflux Pumps/ })).toBeNull()
     expect(await screen.findByRole('list', { name: 'Pathogens' })).toBeDefined()
     expect(atlasQueryMocks.getAtlasHubSummaries).toHaveBeenCalledWith(
       'Pathogen',
@@ -114,39 +112,7 @@ describe('ExplorerSidebar', () => {
       drugClassIds: ['drug_carbapenem'],
       drugClassNames: ['carbapenem'],
     })
-    expect(screen.getByText('Quick views')).toBeDefined()
-  })
-
-  it('keeps every preset reachable as Quick views', async () => {
-    const user = userEvent.setup()
-    renderSidebar()
-
-    await user.click(screen.getByText('Quick views'))
-
-    for (const [label, description] of PRESETS) {
-      expect(screen.getByRole('button', { name: new RegExp(label) })).toBeDefined()
-      expect(screen.getByText(description)).toBeDefined()
-    }
-    expect(
-      screen.getByRole('button', { name: /Superbug Hubs/ }).getAttribute('aria-pressed'),
-    ).toBe('true')
-    expect(
-      screen.getByRole('button', { name: /Efflux Pumps/ }).getAttribute('aria-pressed'),
-    ).toBe('false')
-    expect(await screen.findByRole('list', { name: 'Pathogens' })).toBeDefined()
-  })
-
-  it('keeps preset buttons on the preset query variant', async () => {
-    const user = userEvent.setup()
-    const { props } = renderSidebar()
-
-    await user.click(screen.getByText('Quick views'))
-    await user.click(screen.getByRole('button', { name: /Efflux Pumps/ }))
-
-    expect(props.onQueryChange).toHaveBeenCalledExactlyOnceWith({
-      type: 'preset',
-      presetId: 'efflux-pumps',
-    })
+    expect(screen.queryByText(/Focus an antibiotic or compare/)).toBeNull()
   })
 
   it('no longer renders the privacy data note footer', async () => {

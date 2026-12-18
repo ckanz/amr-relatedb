@@ -26,6 +26,8 @@ interface GraphKeyProps {
   onDisplayOptionsChange: (options: GraphDisplayOptions) => void
   filters: QueryFilters
   counts: GraphKeyCounts
+  /** Current focus summary, e.g. "Focused on 1 pathogen"; omitted when nothing is focused. */
+  focusSummary?: string | null
 }
 
 type DisplayFlag = keyof GraphDisplayOptions
@@ -116,6 +118,7 @@ export function GraphKey({
   onDisplayOptionsChange,
   filters,
   counts,
+  focusSummary = null,
 }: GraphKeyProps) {
   const nodeCounts: Record<NodeLabel, number> = {
     Pathogen: counts.pathogens,
@@ -216,6 +219,11 @@ export function GraphKey({
       <Typography as="h3" variant="subheading-small">
         Graph key
       </Typography>
+      {focusSummary !== null && (
+        <p className="graph-key-focus" aria-live="polite">
+          {focusSummary}
+        </p>
+      )}
       <div className="graph-key-toggles" role="group" aria-label="Graph layers">
         {nodeEntries.map(renderToggle)}
         <div
@@ -258,16 +266,26 @@ export function GraphKey({
           Chromosomal only
         </button>
       </div>
-      {!filters.priorityOnly && (
-        <div className="graph-key-nonpriority">
+      <div className="graph-key-pathogen-colors">
+        <span className="graph-key-pathogen-color">
           <span
             className="graph-key-swatch graph-key-swatch-node"
-            style={{ backgroundColor: NON_PRIORITY_PATHOGEN_COLOR }}
+            style={{ backgroundColor: LABEL_COLORS.Pathogen }}
             aria-hidden="true"
           />
-          Non-priority pathogen
-        </div>
-      )}
+          Priority pathogen
+        </span>
+        {!filters.priorityOnly && (
+          <span className="graph-key-pathogen-color">
+            <span
+              className="graph-key-swatch graph-key-swatch-node"
+              style={{ backgroundColor: NON_PRIORITY_PATHOGEN_COLOR }}
+              aria-hidden="true"
+            />
+            Non-priority pathogen
+          </span>
+        )}
+      </div>
     </aside>
   )
 }

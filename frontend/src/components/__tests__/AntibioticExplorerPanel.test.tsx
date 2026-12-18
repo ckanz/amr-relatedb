@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '../../test/setupDom'
 
-import { cleanup, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DrugClassDirectoryEntry } from '../../db/drugClassQueries'
@@ -122,6 +122,23 @@ describe('AntibioticExplorerPanel', () => {
     expect(props.onQueryChange).toHaveBeenCalledExactlyOnceWith(focusQuery(CARBAPENEM))
   })
 
+  it('highlights every card in the scene and supports Cmd-click to compare', async () => {
+    const { props } = renderPanel({
+      activeQuery: focusQuery(CARBAPENEM, MONOBACTAM),
+      graphNodes: sceneFromAntibiotics(CARBAPENEM, MONOBACTAM),
+    })
+
+    const carbapenem = await screen.findByRole('button', { name: /carbapenem/ })
+    const cephalosporin = screen.getByRole('button', { name: /cephalosporin/ })
+    expect(carbapenem.getAttribute('aria-pressed')).toBe('true')
+    expect(cephalosporin.getAttribute('aria-pressed')).toBe('false')
+
+    fireEvent.click(cephalosporin, { metaKey: true })
+    expect(props.onQueryChange).toHaveBeenLastCalledWith(
+      focusQuery(CARBAPENEM, MONOBACTAM, CEPHALOSPORIN),
+    )
+  })
+
   it('adds and removes antibiotics with + Compare while preserving order', async () => {
     const user = userEvent.setup()
     const activeQuery = focusQuery(CARBAPENEM)
@@ -142,7 +159,7 @@ describe('AntibioticExplorerPanel', () => {
       activeQuery: focusQuery(CARBAPENEM, MONOBACTAM),
       graphNodes: sceneFromAntibiotics(CARBAPENEM, MONOBACTAM),
     })
-    await screen.findByText('Comparing 2 antibiotics')
+    await screen.findByText('carbapenem')
     await user.click(screen.getByRole('checkbox', { name: 'Compare carbapenem' }))
     expect(removal.props.onQueryChange).toHaveBeenCalledExactlyOnceWith(focusQuery(MONOBACTAM))
   })
@@ -153,7 +170,8 @@ describe('AntibioticExplorerPanel', () => {
       graphNodes: sceneFromAntibiotics(CARBAPENEM, MONOBACTAM),
     })
 
-    await screen.findByText('Comparing 2 antibiotics')
+    await screen.findByText('carbapenem')
+    expect(screen.queryByText('Comparing 2 antibiotics')).toBeNull()
     expect(
       (screen.getByRole('checkbox', { name: 'Compare carbapenem' }) as HTMLInputElement).checked,
     ).toBe(true)

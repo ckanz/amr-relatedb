@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '../../test/setupDom'
 
-import { cleanup, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AtlasHubSummary } from '../../db/directoryQueries'
@@ -124,17 +124,21 @@ describe('PathogenExplorerPanel', () => {
     expect(names).toEqual(['Klebsiella pneumoniae', 'Pseudomonas aeruginosa', 'Escherichia coli'])
   })
 
-  it('shows a compact metadata line with a priority indicator per pathogen', async () => {
+  it('shows a dark red dot for priority pathogens and a light red dot for the rest', async () => {
     renderPanel()
 
     const klebsiella = (await screen.findByText('Klebsiella pneumoniae')).closest('button')!
-    expect(within(klebsiella).getByRole('img', { name: 'Priority pathogen' })).toBeDefined()
+    const priorityDot = within(klebsiella).getByRole('img', { name: 'Priority pathogen' })
+    expect(priorityDot).toBeDefined()
     expect(within(klebsiella).getByTitle('Priority pathogen')).toBeDefined()
+    expect((priorityDot as HTMLElement).style.backgroundColor).toBe('rgb(229, 57, 53)')
     expect(within(klebsiella).getByText('12 genes · 4 spreadable')).toBeDefined()
 
     const ecoli = screen.getByText('Escherichia coli').closest('button')!
-    expect(within(ecoli).queryByRole('img', { name: 'Priority pathogen' })).toBeNull()
-    expect(within(ecoli).queryByTitle('Priority pathogen')).toBeNull()
+    const nonPriorityDot = within(ecoli).getByRole('img', { name: 'Non-priority pathogen' })
+    expect(nonPriorityDot).toBeDefined()
+    expect(within(ecoli).getByTitle('Non-priority pathogen')).toBeDefined()
+    expect((nonPriorityDot as HTMLElement).style.backgroundColor).toBe('rgb(239, 154, 154)')
     expect(within(ecoli).getByText('30 genes · 1 spreadable')).toBeDefined()
   })
 
@@ -204,6 +208,28 @@ describe('PathogenExplorerPanel', () => {
     await user.click(await screen.findByRole('button', { name: /Pseudomonas aeruginosa/ }))
 
     expect(props.onQueryChange).toHaveBeenCalledExactlyOnceWith(focusQuery(PSEUDOMONAS))
+  })
+
+  it('highlights every card in the scene and supports Ctrl-click to compare', async () => {
+    const { props } = renderPanel({
+      activeQuery: focusQuery(KLEBSIELLA, ECOLI),
+      graphNodes: sceneFromPathogens(KLEBSIELLA, ECOLI),
+    })
+
+    const klebsiella = await screen.findByRole('button', { name: /Klebsiella pneumoniae/ })
+    const pseudomonas = screen.getByRole('button', { name: /Pseudomonas aeruginosa/ })
+    expect(klebsiella.getAttribute('aria-pressed')).toBe('true')
+    expect(pseudomonas.getAttribute('aria-pressed')).toBe('false')
+
+    fireEvent.keyDown(window, { key: 'Control', ctrlKey: true })
+    expect(pseudomonas.getAttribute('data-modifier')).toBe('true')
+    fireEvent.keyUp(window, { key: 'Control', ctrlKey: false })
+    expect(pseudomonas.getAttribute('data-modifier')).toBeNull()
+
+    fireEvent.click(pseudomonas, { ctrlKey: true })
+    expect(props.onQueryChange).toHaveBeenLastCalledWith(
+      focusQuery(KLEBSIELLA, ECOLI, PSEUDOMONAS),
+    )
   })
 
   it('adds a pathogen to the comparison with + Compare, preserving order', async () => {
@@ -276,7 +302,8 @@ describe('PathogenExplorerPanel', () => {
     const { props } = renderPanel({ activeQuery: focusQuery(KLEBSIELLA, ECOLI, PSEUDOMONAS) })
     await screen.findByText('Klebsiella pneumoniae')
 
-    expect(screen.getByText('Comparing 3 pathogens')).toBeDefined()
+    // The focus summary now lives in the graph legend, not the sidebar.
+    expect(screen.queryByText('Comparing 3 pathogens')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Clear to 1' })).toBeNull()
     expect(screen.queryByRole('list', { name: 'Pathogens in view' })).toBeNull()
 
@@ -289,7 +316,7 @@ describe('PathogenExplorerPanel', () => {
     renderPanel({ activeQuery: focusQuery(KLEBSIELLA) })
     await screen.findByText('Klebsiella pneumoniae')
 
-    expect(screen.getByText('Focused on 1 pathogen')).toBeDefined()
+    expect(screen.queryByText('Focused on 1 pathogen')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Clear to 1' })).toBeNull()
     expect(screen.queryByRole('button', { name: /Remove .* from comparison/ })).toBeNull()
     const own = screen.getByRole('checkbox', {
@@ -309,7 +336,6 @@ describe('PathogenExplorerPanel', () => {
       name: `Compare ${EXTRA[3].name}`,
     })) as HTMLInputElement
     expect(seventh.disabled).toBe(false)
-    expect(screen.getByText('Comparing 6 pathogens')).toBeDefined()
     expect(screen.queryByText(/limit reached/)).toBeNull()
 
     await user.click(seventh)
@@ -332,11 +358,8 @@ describe('PathogenExplorerPanel', () => {
       (screen.getByRole('checkbox', { name: 'Compare Escherichia coli' }) as HTMLInputElement)
         .checked,
     ).toBe(true)
-    expect(screen.getByText('Comparing 2 pathogens')).toBeDefined()
-
     rerender(<PathogenExplorerPanel {...props} graphNodes={new Map()} />)
 
-    expect(screen.queryByText('Comparing 2 pathogens')).toBeNull()
     for (const checkbox of screen.getAllByRole('checkbox', { name: /^Compare / })) {
       expect((checkbox as HTMLInputElement).checked).toBe(false)
     }
@@ -357,7 +380,6 @@ describe('PathogenExplorerPanel', () => {
       (screen.getByRole('checkbox', { name: 'Compare Klebsiella pneumoniae' }) as HTMLInputElement)
         .checked,
     ).toBe(false)
-    expect(screen.getByText('Focused on 1 pathogen')).toBeDefined()
   })
 
   it('waits for the database before loading and disables controls until then', async () => {
