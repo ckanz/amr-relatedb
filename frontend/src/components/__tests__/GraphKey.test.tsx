@@ -189,25 +189,18 @@ describe('GraphKey', () => {
     const user = userEvent.setup()
     const onChange = renderKey()
 
-    await user.click(screen.getByRole('button', { name: /Resistance gene/ }))
+    await user.click(screen.getByRole('button', { name: /Drug class/ }))
 
     expect(onChange).toHaveBeenCalledWith({
       ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
-      showResistanceGenes: false,
-      showHarbors: false,
+      showDrugClasses: false,
+      showConfersResistance: false,
     })
   })
 
   it('switches each node label and its incoming relationship together', async () => {
     const user = userEvent.setup()
     const onChange = renderKey()
-
-    await user.click(screen.getByRole('button', { name: /Resistance gene/ }))
-    expect(onChange).toHaveBeenLastCalledWith({
-      ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
-      showResistanceGenes: false,
-      showHarbors: false,
-    })
 
     await user.click(screen.getByRole('button', { name: /Drug class/ }))
     expect(onChange).toHaveBeenLastCalledWith({
@@ -246,6 +239,53 @@ describe('GraphKey', () => {
     await user.click(drugClass)
     await user.click(mechanism)
     expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('switches drug class and mechanism off with genes and restores them with genes', async () => {
+    const user = userEvent.setup()
+    function StatefulKey() {
+      const [options, setOptions] = useState<GraphDisplayOptions>({
+        ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
+        showMechanisms: true,
+        showUsesMechanism: true,
+      })
+      return (
+        <GraphKey
+          displayOptions={options}
+          onDisplayOptionsChange={setOptions}
+          filters={makeDefaultFilters()}
+          counts={{ pathogens: 1, resistanceGenes: 2, drugClasses: 3, mechanisms: 1 }}
+        />
+      )
+    }
+    render(<StatefulKey />)
+    const pressed = (name: RegExp) =>
+      screen.getByRole('button', { name }).getAttribute('aria-pressed')
+
+    await user.click(screen.getByRole('button', { name: /Resistance gene/ }))
+    expect(pressed(/Drug class/)).toBe('false')
+    expect(pressed(/Mechanism/)).toBe('false')
+
+    await user.click(screen.getByRole('button', { name: /Resistance gene/ }))
+    expect(pressed(/Drug class/)).toBe('true')
+    expect(pressed(/Mechanism/)).toBe('true')
+  })
+
+  it('falls back to the default dependent layers when genes were already off', async () => {
+    const user = userEvent.setup()
+    const onChange = renderKey(
+      {},
+      {
+        showResistanceGenes: false,
+        showHarbors: false,
+        showDrugClasses: false,
+        showConfersResistance: false,
+      },
+    )
+
+    await user.click(screen.getByRole('button', { name: /Resistance gene/ }))
+
+    expect(onChange).toHaveBeenLastCalledWith(DEFAULT_GRAPH_DISPLAY_OPTIONS)
   })
 
   it('turns both flags on when a half-enabled combined toggle is clicked', async () => {
@@ -360,11 +400,12 @@ describe('GraphCanvas key toggling', () => {
     render(<Harness />)
 
     await user.click(screen.getByRole('button', { name: /Resistance gene/ }))
-    expect(visibleIds()).toEqual(['p1', 'd1'])
+    // Drug classes connect only through genes, so they switch off with them.
+    expect(visibleIds()).toEqual(['p1'])
     expect(latestProps().rels?.map((r) => r.type) ?? []).toEqual([])
-    expect((screen.getByRole('button', { name: /Drug class/ }) as HTMLButtonElement).disabled).toBe(
-      true,
-    )
+    const drugClass = screen.getByRole('button', { name: /Drug class/ }) as HTMLButtonElement
+    expect(drugClass.disabled).toBe(true)
+    expect(drugClass.getAttribute('aria-pressed')).toBe('false')
     expect((screen.getByRole('button', { name: /Mechanism/ }) as HTMLButtonElement).disabled).toBe(
       true,
     )

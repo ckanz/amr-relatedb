@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { Typography } from '@neo4j-ndl/react'
 import { FunnelIconOutline } from '@neo4j-ndl/react/icons'
 import {
@@ -7,6 +8,7 @@ import {
   PLASMID_HARBORS_COLOR,
 } from '../../graph/nvlStyling'
 import {
+  DEFAULT_GRAPH_DISPLAY_OPTIONS,
   LABEL_COLORS,
   type GraphDisplayOptions,
   type NodeLabel,
@@ -46,7 +48,7 @@ interface KeyEntry {
   /** Live loaded-node count shown on node toggles. */
   count?: number
   /** Disabled while the resistance-gene/HARBORS layer is off. */
-  dependsOnGenes?: boolean
+  disabled?: boolean
 }
 
 /** Plain-English display names for the node labels, matching the graph's captions. */
@@ -99,6 +101,17 @@ const NODE_ENTRIES: Array<{
   },
 ]
 
+/** Flags of the layers that only connect through genes (drug classes and mechanisms). */
+const GENE_DEPENDENT_FLAGS: ReadonlyArray<DisplayFlag> = NODE_ENTRIES.filter(
+  (entry) => entry.dependsOnGenes === true,
+).flatMap((entry) => entry.flags)
+
+type DependentFlagValues = Partial<Record<DisplayFlag, boolean>>
+
+function dependentFlagValues(options: GraphDisplayOptions): DependentFlagValues {
+  return Object.fromEntries(GENE_DEPENDENT_FLAGS.map((flag) => [flag, options[flag]]))
+}
+
 /** Mutually exclusive HARBORS filters; turning either on always shows less of the graph. */
 type HarborsFilter = 'spreadable' | 'chromosomal'
 
@@ -109,8 +122,9 @@ type HarborsFilter = 'spreadable' | 'chromosomal'
  * CONFERS_RESISTANCE_TO, mechanisms with USES_MECHANISM), so the key can never drift
  * from what is rendered. Toggling only updates `displayOptions`; the graph is
  * re-projected client-side from the loaded graph, so no query runs and no expansion
- * state is lost. Pathogen pinning is always active in the force-directed layout, so it
- * has no entry here. Below a divider, "Spreadable only" and "Chromosomal only" are
+ * state is lost. Drug classes and mechanisms connect only through genes, so their
+ * toggles switch off and are disabled while genes are off. Pathogen pinning is always
+ * active in the force-directed layout, so it has no entry here. Below a divider, "Spreadable only" and "Chromosomal only" are
  * mutually exclusive filters on `HARBORS` links: turning either on shows less.
  */
 export function GraphKey({
@@ -141,15 +155,32 @@ export function GraphKey({
       color: LABEL_COLORS[label],
       relationship,
       count: nodeCounts[label],
-      dependsOnGenes: dependsOnGenes === true && !genesEnabled,
+      disabled: dependsOnGenes === true && !genesEnabled,
     }),
   )
 
+  // Drug classes and mechanisms only connect through genes, so switching genes off
+  // switches them off too; switching genes back on restores what they were before.
+  const savedDependentsRef = useRef<DependentFlagValues | null>(null)
   const toggle = (flags: ReadonlyArray<DisplayFlag>) => {
     const next = !isPressed(flags)
     const updated = { ...displayOptions }
     for (const flag of flags) {
       updated[flag] = next
+    }
+    if (flags.includes('showResistanceGenes')) {
+      if (next) {
+        Object.assign(
+          updated,
+          savedDependentsRef.current ?? dependentFlagValues(DEFAULT_GRAPH_DISPLAY_OPTIONS),
+        )
+        savedDependentsRef.current = null
+      } else {
+        savedDependentsRef.current = dependentFlagValues(displayOptions)
+        for (const flag of GENE_DEPENDENT_FLAGS) {
+          updated[flag] = false
+        }
+      }
     }
     onDisplayOptionsChange(updated)
   }
@@ -180,7 +211,7 @@ export function GraphKey({
     color,
     relationship,
     count,
-    dependsOnGenes,
+    disabled,
   }: KeyEntry) => {
     const pressed = isPressed(flags)
     return (
@@ -189,7 +220,7 @@ export function GraphKey({
         type="button"
         className={`graph-key-toggle${pressed ? ' graph-key-toggle-active' : ''}`}
         aria-pressed={pressed}
-        disabled={dependsOnGenes}
+        disabled={disabled}
         title={hint}
         onClick={() => toggle(flags)}
       >

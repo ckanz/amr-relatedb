@@ -398,7 +398,8 @@ describe('GraphCanvas hover neighborhood highlighting', () => {
 
     // The hovered gene is gone, so no stale hover state may dim the remaining graph.
     expect(latestNodesById().get('pathogen-1')?.color).toBe('#E53935')
-    expect(latestNodesById().get('drug-1')?.color).toBe('#1E88E5')
+    // The drug class lost its only link with the gene, so it is cleaned up too.
+    expect(latestNodesById().has('drug-1')).toBe(false)
   })
 })
 

@@ -85,16 +85,17 @@ describe('projectVisibleGraph', () => {
     expect([...visibleRels.keys()].sort()).toEqual(['c1', 'c2', 'h1', 'h2'])
   })
 
-  it('shows mechanisms when enabled, with their edges as a separate toggle', () => {
+  it('shows mechanisms only together with their USES_MECHANISM links', () => {
     const { nodes: visibleNodes, relationships: visibleRels } = project({
       showMechanisms: true,
     })
 
-    expect(visibleNodes.has('m_efflux')).toBe(true)
-    // USES_MECHANISM is its own key entry, so the edges stay hidden until enabled too.
+    // Without their links the mechanisms would float unconnected, so they are cleaned up.
+    expect(visibleNodes.has('m_efflux')).toBe(false)
     expect(visibleRels.has('u1')).toBe(false)
 
     const withEdges = project({ showMechanisms: true, showUsesMechanism: true })
+    expect(withEdges.nodes.has('m_efflux')).toBe(true)
     expect(withEdges.relationships.has('u1')).toBe(true)
   })
 
@@ -139,7 +140,9 @@ describe('projectVisibleGraph', () => {
     expect(noHarbors.relationships.has('h1')).toBe(false)
     expect(noHarbors.relationships.has('h2')).toBe(false)
     expect(noHarbors.nodes.has('p1')).toBe(true)
-    expect(noHarbors.nodes.has('g_plasmid')).toBe(true)
+    // Genes cut off from every pathogen are cleaned up; genes that never had HARBORS stay.
+    expect(noHarbors.nodes.has('g_plasmid')).toBe(false)
+    expect(noHarbors.nodes.has('g_lonely')).toBe(true)
 
     const noPlasmid = project({ showPlasmidBorne: false })
     expect(noPlasmid.relationships.has('h1')).toBe(false)
@@ -156,6 +159,28 @@ describe('projectVisibleGraph', () => {
     expect(chromosomal.relationships.has('h1')).toBe(false)
     expect(chromosomal.relationships.has('h2')).toBe(true)
     expect(chromosomal.nodes.has('g_chromo')).toBe(true)
+    expect(chromosomal.nodes.has('d_chromo')).toBe(true)
+    // The plasmid-only gene and the drug class reached only through it are cleaned up,
+    // mirroring "Spreadable only".
+    expect(chromosomal.nodes.has('g_plasmid')).toBe(false)
+    expect(chromosomal.nodes.has('d_carb')).toBe(false)
+    expect(chromosomal.relationships.has('c1')).toBe(false)
+  })
+
+  it('cleans up drug classes and mechanisms when the genes they connect through are hidden', () => {
+    const noGenes = project({
+      showResistanceGenes: false,
+      showMechanisms: true,
+      showUsesMechanism: true,
+    })
+
+    expect([...noGenes.nodes.keys()]).toEqual(['p1'])
+    expect(noGenes.relationships.size).toBe(0)
+
+    // Protected drug classes survive the clean-up.
+    const protectedDrug = project({ showResistanceGenes: false }, ['d_carb'])
+    expect(protectedDrug.nodes.has('d_carb')).toBe(true)
+    expect(protectedDrug.nodes.has('d_chromo')).toBe(false)
   })
 
   it('shows USES_MECHANISM edges only when the mechanism nodes are visible too', () => {
