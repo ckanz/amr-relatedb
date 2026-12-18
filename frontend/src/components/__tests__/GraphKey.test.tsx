@@ -87,7 +87,7 @@ describe('GraphKey', () => {
         displayOptions={{ ...DEFAULT_GRAPH_DISPLAY_OPTIONS, ...options }}
         onDisplayOptionsChange={onChange}
         filters={makeDefaultFilters()}
-        counts={{ pathogens: 1, resistanceGenes: 2, drugClasses: 3, mechanisms: 0 }}
+        counts={{ resistanceGenes: 2, drugClasses: 3, mechanisms: 0 }}
         {...overrides}
       />,
     )
@@ -99,18 +99,30 @@ describe('GraphKey', () => {
 
     const button = (name: RegExp) => screen.getByRole('button', { name })
     const pressed = (name: RegExp) => button(name).getAttribute('aria-pressed')
-    expect(pressed(/HARBORS.*Resistance gene/)).toBe('true')
-    expect(pressed(/CONFERS_RESISTANCE_TO.*Drug class/)).toBe('true')
-    expect(pressed(/USES_MECHANISM.*Mechanism/)).toBe('true')
+    expect(pressed(/Resistance gene/)).toBe('true')
+    expect(pressed(/Drug class/)).toBe('true')
+    expect(pressed(/Mechanism/)).toBe('true')
     expect(pressed(/Spreadable only/)).toBe('true')
     expect(pressed(/Chromosomal only/)).toBe('false')
 
-    const resistance = button(/HARBORS.*Resistance gene/).textContent ?? ''
+    const resistance = button(/Resistance gene/).textContent ?? ''
     expect(resistance.indexOf('HARBORS')).toBeLessThan(resistance.indexOf('Resistance gene'))
-    const drugClass = button(/CONFERS_RESISTANCE_TO.*Drug class/).textContent ?? ''
+    const drugClass = button(/Drug class/).textContent ?? ''
     expect(drugClass.indexOf('CONFERS_RESISTANCE_TO')).toBeLessThan(drugClass.indexOf('Drug class'))
-    const mechanism = button(/USES_MECHANISM.*Mechanism/).textContent ?? ''
+    const mechanism = button(/Mechanism/).textContent ?? ''
     expect(mechanism.indexOf('USES_MECHANISM')).toBeLessThan(mechanism.indexOf('Mechanism'))
+
+    // Screen readers get plain words instead of the underscored relationship types.
+    expect(button(/Resistance gene/).getAttribute('aria-label')).toBe(
+      'Resistance gene, 2 loaded, with harbors links',
+    )
+    expect(button(/Drug class/).getAttribute('aria-label')).toBe(
+      'Drug class, 3 loaded, with confers resistance to links',
+    )
+    expect(button(/Mechanism/).getAttribute('aria-label')).toBe(
+      'Mechanism, with uses mechanism links',
+    )
+    expect(button(/Spreadable only/).querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
 
     expect(screen.queryByRole('button', { name: /Pathogen/ })).toBeNull()
     expect(screen.getAllByRole('button')).toHaveLength(5)
@@ -254,7 +266,7 @@ describe('GraphKey', () => {
           displayOptions={options}
           onDisplayOptionsChange={setOptions}
           filters={makeDefaultFilters()}
-          counts={{ pathogens: 1, resistanceGenes: 2, drugClasses: 3, mechanisms: 1 }}
+          counts={{ resistanceGenes: 2, drugClasses: 3, mechanisms: 1 }}
         />
       )
     }
@@ -307,7 +319,7 @@ describe('GraphKey', () => {
         displayOptions={DEFAULT_GRAPH_DISPLAY_OPTIONS}
         onDisplayOptionsChange={vi.fn()}
         filters={makeDefaultFilters({ priorityOnly: false })}
-        counts={{ pathogens: 1, resistanceGenes: 2, drugClasses: 3, mechanisms: 0 }}
+        counts={{ resistanceGenes: 2, drugClasses: 3, mechanisms: 0 }}
       />,
     )
 
@@ -319,7 +331,7 @@ describe('GraphKey', () => {
         displayOptions={DEFAULT_GRAPH_DISPLAY_OPTIONS}
         onDisplayOptionsChange={vi.fn()}
         filters={makeDefaultFilters({ priorityOnly: true })}
-        counts={{ pathogens: 1, resistanceGenes: 2, drugClasses: 3, mechanisms: 0 }}
+        counts={{ resistanceGenes: 2, drugClasses: 3, mechanisms: 0 }}
       />,
     )
 

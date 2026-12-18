@@ -212,14 +212,12 @@ export function GraphCanvas({
   })
   const keyCounts = useMemo<GraphKeyCounts>(() => {
     const counts: GraphKeyCounts = {
-      pathogens: 0,
       resistanceGenes: 0,
       drugClasses: 0,
       mechanisms: 0,
     }
     for (const node of nodes.values()) {
-      if (node.label === 'Pathogen') counts.pathogens += 1
-      else if (node.label === 'ResistanceGene') counts.resistanceGenes += 1
+      if (node.label === 'ResistanceGene') counts.resistanceGenes += 1
       else if (node.label === 'DrugClass') counts.drugClasses += 1
       else if (node.label === 'Mechanism') counts.mechanisms += 1
     }
@@ -676,20 +674,23 @@ export function GraphCanvas({
         onZoom={handleZoom}
         onClear={handleClear}
       />
-      {nodes.size > 0 && (
-        <GraphKey
-          displayOptions={displayOptions}
-          onDisplayOptionsChange={onDisplayOptionsChange}
-          filters={filters}
-          counts={keyCounts}
-          focusSummary={focusSummary}
+      {/* The legend and notices share one top band so notices never cover the legend. */}
+      <div className="graph-overlay-top">
+        {nodes.size > 0 && (
+          <GraphKey
+            displayOptions={displayOptions}
+            onDisplayOptionsChange={onDisplayOptionsChange}
+            filters={filters}
+            counts={keyCounts}
+            focusSummary={focusSummary}
+          />
+        )}
+        <GraphNotices
+          initializationError={initializationError}
+          onDismissInitializationError={() => setInitializationError(null)}
+          expansion={expansion}
         />
-      )}
-      <GraphNotices
-        initializationError={initializationError}
-        onDismissInitializationError={() => setInitializationError(null)}
-        expansion={expansion}
-      />
+      </div>
     </section>
   )
 }

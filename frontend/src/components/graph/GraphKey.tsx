@@ -17,7 +17,6 @@ import {
 
 /** Number of loaded nodes per label, shown as live counts on the label toggles. */
 export interface GraphKeyCounts {
-  pathogens: number
   resistanceGenes: number
   drugClasses: number
   mechanisms: number
@@ -34,6 +33,18 @@ interface GraphKeyProps {
 
 type DisplayFlag = keyof GraphDisplayOptions
 
+/** Node labels with a legend toggle; pathogens are always shown as the map's anchors. */
+type ToggleableLabel = Exclude<NodeLabel, 'Pathogen'>
+
+interface KeyRelationship {
+  swatch: 'harbors' | 'relationship'
+  color: string
+  /** Relationship type as shown in the graph, e.g. `CONFERS_RESISTANCE_TO`. */
+  name: string
+  /** Plain words for the accessible name, e.g. "confers resistance to". */
+  spokenName: string
+}
+
 interface KeyEntry {
   /** Stable React key and primary flag. */
   key: DisplayFlag
@@ -44,7 +55,7 @@ interface KeyEntry {
   swatch: 'node' | 'harbors' | 'plasmid' | 'relationship'
   color: string
   /** Relationship swatch shown beside a combined node toggle. */
-  relationship?: { swatch: 'harbors' | 'relationship'; color: string; name: string }
+  relationship?: KeyRelationship
   /** Live loaded-node count shown on node toggles. */
   count?: number
   /** Disabled while the resistance-gene/HARBORS layer is off. */
@@ -65,7 +76,7 @@ const NODE_DISPLAY_NAMES: Record<NodeLabel, string> = {
  * always shown or hidden together.
  */
 const NODE_ENTRIES: Array<{
-  label: NodeLabel
+  label: ToggleableLabel
   flags: ReadonlyArray<DisplayFlag>
   hint: string
   relationship?: KeyEntry['relationship']
@@ -75,7 +86,12 @@ const NODE_ENTRIES: Array<{
     label: 'ResistanceGene',
     flags: ['showResistanceGenes', 'showHarbors'],
     hint: 'Show or hide resistance genes and the HARBORS links from the bacteria that carry them',
-    relationship: { swatch: 'harbors', color: HARBORS_COLOR, name: 'HARBORS' },
+    relationship: {
+      swatch: 'harbors',
+      color: HARBORS_COLOR,
+      name: 'HARBORS',
+      spokenName: 'harbors',
+    },
   },
   {
     label: 'DrugClass',
@@ -85,6 +101,7 @@ const NODE_ENTRIES: Array<{
       swatch: 'relationship',
       color: DEFAULT_RELATIONSHIP_COLOR,
       name: 'CONFERS_RESISTANCE_TO',
+      spokenName: 'confers resistance to',
     },
     dependsOnGenes: true,
   },
@@ -96,6 +113,7 @@ const NODE_ENTRIES: Array<{
       swatch: 'relationship',
       color: DEFAULT_RELATIONSHIP_COLOR,
       name: 'USES_MECHANISM',
+      spokenName: 'uses mechanism',
     },
     dependsOnGenes: true,
   },
@@ -134,8 +152,7 @@ export function GraphKey({
   counts,
   focusSummary = null,
 }: GraphKeyProps) {
-  const nodeCounts: Record<NodeLabel, number> = {
-    Pathogen: counts.pathogens,
+  const nodeCounts: Record<ToggleableLabel, number> = {
     ResistanceGene: counts.resistanceGenes,
     DrugClass: counts.drugClasses,
     Mechanism: counts.mechanisms,
@@ -214,18 +231,26 @@ export function GraphKey({
     disabled,
   }: KeyEntry) => {
     const pressed = isPressed(flags)
+    const hasCount = count !== undefined && count > 0
+    // Spoken without the underscored relationship type, which screen readers spell out.
+    const label = [
+      name,
+      ...(hasCount ? [`${count} loaded`] : []),
+      ...(relationship === undefined ? [] : [`with ${relationship.spokenName} links`]),
+    ].join(', ')
     return (
       <button
         key={key}
         type="button"
         className={`graph-key-toggle${pressed ? ' graph-key-toggle-active' : ''}`}
         aria-pressed={pressed}
+        aria-label={label}
         disabled={disabled}
         title={hint}
         onClick={() => toggle(flags)}
       >
         {relationship !== undefined && (
-          <span className="graph-key-relationship" title={relationship.name}>
+          <span className="graph-key-relationship">
             <span
               className={`graph-key-swatch graph-key-swatch-${relationship.swatch}`}
               style={{ backgroundColor: relationship.color }}
@@ -240,7 +265,7 @@ export function GraphKey({
           aria-hidden="true"
         />
         {name}
-        {count !== undefined && count > 0 && <span className="graph-key-count">{count}</span>}
+        {hasCount && <span className="graph-key-count">{count}</span>}
       </button>
     )
   }
@@ -271,7 +296,7 @@ export function GraphKey({
           title="Only show plasmid-borne HARBORS links: genes that spread between bacteria"
           onClick={() => toggleHarborsFilter('spreadable')}
         >
-          <FunnelIconOutline className="graph-key-filter-icon" />
+          <FunnelIconOutline className="graph-key-filter-icon" aria-hidden="true" />
           <span
             className="graph-key-swatch graph-key-swatch-plasmid"
             style={{ backgroundColor: PLASMID_HARBORS_COLOR }}
@@ -288,7 +313,7 @@ export function GraphKey({
           title="Only show HARBORS links without plasmid measurements: genes that stay on the chromosome"
           onClick={() => toggleHarborsFilter('chromosomal')}
         >
-          <FunnelIconOutline className="graph-key-filter-icon" />
+          <FunnelIconOutline className="graph-key-filter-icon" aria-hidden="true" />
           <span
             className="graph-key-swatch graph-key-swatch-harbors"
             style={{ backgroundColor: HARBORS_COLOR }}

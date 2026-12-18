@@ -111,7 +111,7 @@ vi.mock('../../components/GraphCanvas', () => ({
           displayOptions={props.displayOptions}
           onDisplayOptionsChange={props.onDisplayOptionsChange}
           filters={props.filters}
-          counts={{ pathogens: 0, resistanceGenes: 0, drugClasses: 0, mechanisms: 0 }}
+          counts={{ resistanceGenes: 0, drugClasses: 0, mechanisms: 0 }}
         />
         <button type="button" onClick={() => props.onLayoutChange('circular')}>
           Use circular layout
