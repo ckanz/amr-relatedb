@@ -148,7 +148,7 @@ describe('pathogenNamesLayer', () => {
   it('paints an ellipsized subtitle in plain ink at the title opacity', () => {
     const long = {
       ...landmark,
-      resistome: richResistome({ visibleGeneCount: 123456789, totalGeneCount: 987654321 }),
+      resistome: richResistome({ totalGeneCount: 10 ** 20, totalDrugClassCount: 10 ** 20 }),
     }
     const [name] = computeBackdropNames(
       [long],

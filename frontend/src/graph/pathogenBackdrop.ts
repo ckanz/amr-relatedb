@@ -41,7 +41,7 @@ export interface BackdropResistome {
   visiblePlasmidCount: number
   /** Total plasmid-borne genes, using `plasmidGeneCount` when available. */
   totalPlasmidGeneCount: number
-  /** Plasmid share (0–100), based on visible HARBORS links or total genes as a fallback. */
+  /** Share (0–100) of the pathogen's total genes that are plasmid-borne. */
   plasmidPercentage: number
   /** Up to three visible genes ranked by active prevalence, then name and id. */
   signatureGenes: BackdropSignatureGene[]
@@ -94,7 +94,7 @@ export const BACKDROP_LABEL_HEIGHT_RATIO = 1.15
 /** World-space subtitle font size for compact landmark labels at the base title size. */
 export const BACKDROP_SUBTITLE_FONT_SIZE = 28
 /** Maximum world-space width of the one-line compact subtitle at the base title size. */
-export const BACKDROP_COMPACT_SUBTITLE_MAX_WIDTH = 900
+export const BACKDROP_COMPACT_SUBTITLE_MAX_WIDTH = 1400
 /** Largest title scale used when only a handful of pathogens share the map. */
 export const BACKDROP_MAX_FONT_SCALE = 3
 /** Pathogen count at or above which titles use the base {@link BACKDROP_WORLD_FONT_SIZE}. */
@@ -185,11 +185,9 @@ function deriveResistome(
     pathogen.properties.plasmidGeneCount,
     plasmidGeneIds.size,
   )
-  const plasmidPercentage = harbors.length > 0
-    ? (visiblePlasmidCount / harbors.length) * 100
-    : totalGeneCount > 0
-      ? (totalPlasmidGeneCount / totalGeneCount) * 100
-      : 0
+  const plasmidPercentage = totalGeneCount > 0
+    ? (totalPlasmidGeneCount / totalGeneCount) * 100
+    : 0
   const signatureGenes = [...signatures.values()]
     .sort(
       (a, b) =>
@@ -224,9 +222,10 @@ function deriveResistome(
 
 /**
  * Collects landmarks for every visible pinned pathogen and derives its pure CARD
- * resistome metadata from node properties and the visible incident subgraph. Visible
- * HARBORS links determine gene breadth, plasmid share, and active-prevalence signatures;
- * visible CONFERS_RESISTANCE_TO links determine distinct resisted DrugClasses. The pin
+ * resistome metadata from node properties and the visible incident subgraph. CARD
+ * totals (`geneCount`, `drugClassCount`, `plasmidGeneCount`) give the gene, drug-class,
+ * and plasmid figures; visible HARBORS links give visible gene counts and active-prevalence
+ * signatures, and visible CONFERS_RESISTANCE_TO links give visible DrugClasses. The pin
  * map's deterministic order is preserved and no input is mutated.
  */
 export function collectBackdropLandmarks(
@@ -294,10 +293,9 @@ export function collectBackdropLandmarks(
   return landmarks
 }
 
-/** Formats a visible/total count, omitting the total when it is identical. */
-function breadthCount(visible: number, total: number, singular: string, plural: string): string {
-  const count = total === visible ? `${visible}` : `${visible}/${total}`
-  return `${count} ${visible === 1 && total === 1 ? singular : plural}`
+/** Formats a count with its singular or plural noun. */
+function countNoun(count: number, singular: string, plural: string): string {
+  return `${count} ${count === 1 ? singular : plural}`
 }
 
 /** Separator between compact subtitle segments. */
@@ -314,7 +312,9 @@ export interface BackdropSubtitleSegment {
 /**
  * Splits the compact resistome subtitle into segments coloured like the graph key:
  * priority in the pathogen colour, genes and drug classes in their node colours, and
- * the plasmid share in the plasmid-borne HARBORS colour.
+ * the plasmid share in the plasmid-borne HARBORS colour. Counts are the pathogen's CARD
+ * totals, not what the current view shows, and read with their relationship verbs, e.g.
+ * "harbors 627 genes · resists 31 drug classes · 44% plasmid-borne".
  */
 export function formatResistomeSubtitleSegments(
   resistome: BackdropResistome | undefined,
@@ -327,19 +327,17 @@ export function formatResistomeSubtitleSegments(
     : [{ text: resistome.priorityLabel, color: LABEL_COLORS.Pathogen }]
   segments.push(
     {
-      text: breadthCount(resistome.visibleGeneCount, resistome.totalGeneCount, 'gene', 'genes'),
+      text: `harbors ${countNoun(resistome.totalGeneCount, 'gene', 'genes')}`,
       color: LABEL_COLORS.ResistanceGene,
     },
     {
-      text: breadthCount(
-        resistome.visibleDrugClassCount,
-        resistome.totalDrugClassCount,
-        'drug class',
-        'drug classes',
-      ),
+      text: `resists ${countNoun(resistome.totalDrugClassCount, 'drug class', 'drug classes')}`,
       color: LABEL_COLORS.DrugClass,
     },
-    { text: `${Math.round(resistome.plasmidPercentage)}% plasmid`, color: PLASMID_HARBORS_COLOR },
+    {
+      text: `${Math.round(resistome.plasmidPercentage)}% plasmid-borne`,
+      color: PLASMID_HARBORS_COLOR,
+    },
   )
   return segments
 }

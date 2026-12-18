@@ -214,7 +214,7 @@ describe('GraphBackdrop', () => {
     expect(context.fill).not.toHaveBeenCalled()
     expect(paintedNames()).toEqual([
       'Klebsiella pneumoniae',
-      'Priority · 1/2 genes · 1 drug class · 50% plasmid',
+      'Priority · harbors 2 genes · resists 1 drug class · 50% plasmid-borne',
     ])
     // A lone pathogen gets the largest title, scaled by the zoom like a map label.
     expect(paintedFontSize('Klebsiella pneumoniae')).toBeCloseTo(SINGLE_TITLE_SIZE)
@@ -226,7 +226,7 @@ describe('GraphBackdrop', () => {
     expect(context.fill).not.toHaveBeenCalled()
     expect(paintedNames()).toEqual([
       'Klebsiella pneumoniae',
-      'Priority · 1/2 genes · 1 drug class · 50% plasmid',
+      'Priority · harbors 2 genes · resists 1 drug class · 50% plasmid-borne',
     ])
     expect(paintedFontSize('Klebsiella pneumoniae')).toBeCloseTo(SINGLE_TITLE_SIZE * 0.4)
     // The subtitle keeps its proportion to the title.
@@ -251,7 +251,7 @@ describe('GraphBackdrop', () => {
       expect(context.fill).not.toHaveBeenCalled()
       expect(paintedNames()).toEqual([
         'Klebsiella pneumoniae',
-        'Priority · 1/2 genes · 1 drug class · 50% plasmid',
+        'Priority · harbors 2 genes · resists 1 drug class · 50% plasmid-borne',
       ])
       expect(paintedFontSize('Klebsiella pneumoniae')).toBeCloseTo(SINGLE_TITLE_SIZE * 0.4)
 
@@ -262,7 +262,7 @@ describe('GraphBackdrop', () => {
       expect(context.fill).not.toHaveBeenCalled()
       expect(paintedNames()).toEqual([
         'Klebsiella pneumoniae',
-        'Priority · 1/2 genes · 1 drug class · 50% plasmid',
+        'Priority · harbors 2 genes · resists 1 drug class · 50% plasmid-borne',
       ])
       expect(paintedFontSize('Klebsiella pneumoniae')).toBeCloseTo(SINGLE_TITLE_SIZE * 0.9)
     } finally {
@@ -297,7 +297,7 @@ describe('GraphBackdrop', () => {
     expect(context.fill).not.toHaveBeenCalled()
     expect(paintedNames()).toEqual([
       longName,
-      'Priority · 0/42 genes · 0/9 drug classes · 38% plasmid',
+      'Priority · harbors 42 genes · resists 9 drug classes · 38% plasmid-borne',
     ])
   })
 
@@ -319,12 +319,12 @@ describe('GraphBackdrop', () => {
 
     rerender({
       landmarks: [richLandmark({
-        resistome: resistome({ visibleGeneCount: 2, totalGeneCount: 2 }),
+        resistome: resistome({ visibleGeneCount: 2, totalGeneCount: 3 }),
       })],
     })
 
     expect(onRender).toHaveBeenCalledTimes(1)
-    expect(paintedNames()).toContain('Priority · 2 genes · 1 drug class · 50% plasmid')
+    expect(paintedNames()).toContain('Priority · harbors 3 genes · resists 1 drug class · 50% plasmid-borne')
     expect(paintedPosition('Klebsiella pneumoniae')).toEqual(before)
 
     // The refreshed decoration is cached back into the settled placement. Later

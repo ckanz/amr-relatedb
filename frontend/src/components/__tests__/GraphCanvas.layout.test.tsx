@@ -972,7 +972,7 @@ describe('GraphCanvas backdrop wiring', () => {
     expect(paintedName('p1')).toBeDefined()
   })
 
-  it('derives compact landmark subtitles from visible relationships and active filters', () => {
+  it('shows CARD totals in landmark subtitles whatever the visible graph and filters', () => {
     const graphState = makeGraphState(
       [
         makeNode('p1', 'Pathogen', {
@@ -1011,7 +1011,7 @@ describe('GraphCanvas backdrop wiring', () => {
 
     const initialTexts = paintedLines(context.fillText.mock.calls)
     expect(context.fill).not.toHaveBeenCalled()
-    expect(initialTexts).toContain('Priority · 1/2 genes · 1 drug class · 100% plasmid')
+    expect(initialTexts).toContain('Priority · harbors 2 genes · resists 1 drug class · 50% plasmid-borne')
 
     context.fillText.mockClear()
     nvlMocks.getNodePositions.mockReturnValue([
@@ -1029,7 +1029,8 @@ describe('GraphCanvas backdrop wiring', () => {
 
     const updatedTexts = paintedLines(context.fillText.mock.calls)
     expect(context.fill).not.toHaveBeenCalled()
-    expect(updatedTexts).toContain('Priority · 1/2 genes · 0/1 drug classes · 0% plasmid')
+    // Hiding drug classes and switching prevalence modes leaves the totals unchanged.
+    expect(updatedTexts).toContain('Priority · harbors 2 genes · resists 1 drug class · 50% plasmid-borne')
   })
 
   it('repaints the backdrop through the NVL pan and zoom callbacks', () => {

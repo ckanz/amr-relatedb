@@ -145,14 +145,15 @@ describe('CARD resistome metadata', () => {
       visibleHarborsCount: 2,
       visiblePlasmidCount: 1,
       totalPlasmidGeneCount: 16,
-      plasmidPercentage: 50,
     })
+    // The plasmid share uses CARD totals, not the visible links.
+    expect(landmark.resistome?.plasmidPercentage).toBeCloseTo((16 / 42) * 100)
     expect(landmark.resistome?.signatureGenes).toEqual([
       { id: 'g1', name: 'KPC-2', prevalence: 11.5 },
       { id: 'g2', name: 'OXA-48', prevalence: 4 },
     ])
     expect(formatResistomeSubtitle(landmark.resistome)).toBe(
-      'Priority · 2/42 genes · 2/9 drug classes · 50% plasmid',
+      'Priority · harbors 42 genes · resists 9 drug classes · 38% plasmid-borne',
     )
 
     const [strict] = collectBackdropLandmarks(
@@ -240,7 +241,7 @@ describe('title and subtitle decoration', () => {
 
   it('ellipsizes an over-long subtitle and paints it without coloured segments', () => {
     const decoration = decorateBackdropLandmark(
-      longLandmark({ visibleGeneCount: 123456789, totalGeneCount: 987654321 }),
+      longLandmark({ totalGeneCount: 10 ** 20, totalDrugClassCount: 10 ** 20 }),
       estimateLabelWidth,
     )
 
