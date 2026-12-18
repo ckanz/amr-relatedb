@@ -54,18 +54,12 @@ export interface GraphCanvasProps {
   emptyStateDescription?: string
   /** Active app theme, used for canvas-native colours such as the minimap viewport outline. */
   theme: AppTheme
+  /** Legend summary of the focused or compared entities; omit when nothing is focused. */
+  focusSummary?: string | null
 }
 
 const DEFAULT_EMPTY_STATE_DESCRIPTION =
   'Choose a curated view or search the graph to start tracing relationships between pathogens, genes, and drug classes.'
-
-/** Singular/plural nouns used in the legend's focus summary, per node label. */
-const FOCUS_NOUNS = {
-  Pathogen: ['pathogen', 'pathogens'],
-  DrugClass: ['antibiotic', 'antibiotics'],
-  ResistanceGene: ['resistance gene', 'resistance genes'],
-  Mechanism: ['mechanism', 'mechanisms'],
-} as const
 
 /** Empty node snapshot map returned before NVL is initialized (names wait for positions). */
 const NO_BACKDROP_NODES: ReadonlyMap<string, BackdropNodeSnapshot> = new Map()
@@ -109,6 +103,7 @@ export function GraphCanvas({
   protectedNodeIds,
   emptyStateDescription = DEFAULT_EMPTY_STATE_DESCRIPTION,
   theme,
+  focusSummary = null,
 }: GraphCanvasProps) {
   const { nodes, relationships, selectedNodeId, clear, setSelectedNodeId } = graphState
   const { invalidate } = expansion
@@ -215,24 +210,6 @@ export function GraphCanvas({
   const { highlightIds: dimHighlightIds, dimOpacity } = useHoverDimTransition(hoverHighlightIds, {
     animate: visibleNodes.size + visibleRelationships.size <= HOVER_DIM_ANIMATION_MAX_ELEMENTS,
   })
-  // The focused entities are the query's protected IDs (focused or compared pathogens,
-  // antibiotics, or the efflux mechanism); summarise those present in the loaded graph.
-  const focusSummary = useMemo(() => {
-    const counts = new Map<string, number>()
-    for (const id of protectedNodeIds ?? []) {
-      const label = nodes.get(id)?.label
-      if (label !== undefined) {
-        counts.set(label, (counts.get(label) ?? 0) + 1)
-      }
-    }
-    const [entry] = [...counts.entries()].sort((a, b) => b[1] - a[1])
-    if (entry === undefined) {
-      return null
-    }
-    const [label, count] = entry
-    const noun = FOCUS_NOUNS[label as keyof typeof FOCUS_NOUNS] ?? ['node', 'nodes']
-    return count === 1 ? `Focused on 1 ${noun[0]}` : `Comparing ${count} ${noun[1]}`
-  }, [protectedNodeIds, nodes])
   const keyCounts = useMemo<GraphKeyCounts>(() => {
     const counts: GraphKeyCounts = {
       pathogens: 0,

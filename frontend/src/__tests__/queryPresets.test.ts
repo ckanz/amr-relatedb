@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  getFocusSummary,
   getProtectedNodeIds,
   type ActiveQuery,
   DEFAULT_ACTIVE_QUERY,
@@ -136,5 +137,32 @@ describe('getProtectedNodeIds', () => {
     ).toEqual(['drug_a', 'drug_b'])
     expect(getProtectedNodeIds({ type: 'preset', presetId: 'superbug-hubs' })).toEqual([])
     expect(getProtectedNodeIds({ type: 'search', term: 'kpc' })).toEqual([])
+  })
+})
+
+describe('getFocusSummary', () => {
+  it('summarises focused or compared pathogens and antibiotics', () => {
+    const pathogens = (...ids: string[]): ActiveQuery => ({
+      type: 'pathogens',
+      pathogenIds: ids,
+      pathogenNames: ids,
+    })
+    const antibiotics = (...ids: string[]): ActiveQuery => ({
+      type: 'drugClasses',
+      drugClassIds: ids,
+      drugClassNames: ids,
+    })
+
+    expect(getFocusSummary(pathogens('a'))).toBe('Focused on 1 pathogen')
+    expect(getFocusSummary(pathogens('a', 'b', 'c'))).toBe('Comparing 3 pathogens')
+    expect(getFocusSummary(antibiotics('a'))).toBe('Focused on 1 antibiotic')
+    expect(getFocusSummary(antibiotics('a', 'b'))).toBe('Comparing 2 antibiotics')
+    expect(getFocusSummary(pathogens())).toBeNull()
+  })
+
+  it('returns no summary for searches, presets, or no query', () => {
+    expect(getFocusSummary(null)).toBeNull()
+    expect(getFocusSummary({ type: 'search', term: 'kpc' })).toBeNull()
+    expect(getFocusSummary({ type: 'preset', presetId: 'superbug-hubs' })).toBeNull()
   })
 })

@@ -14,7 +14,7 @@ import { useExplorerState, type ExplorerDataSource } from './hooks/useExplorerSt
 import { useHydration } from './hooks/useHydration'
 import { usePersistentTheme } from './hooks/usePersistentTheme'
 import { useQueryRunner } from './hooks/useQueryRunner'
-import { getProtectedNodeIds } from './queryPresets'
+import { getFocusSummary, getProtectedNodeIds } from './queryPresets'
 
 configureRelateInit(async () => {
   await init({ module_or_path: wasmUrl })
@@ -56,6 +56,7 @@ function App() {
     queryElapsedRef.current = recordQueryElapsed
   }, [recordQueryElapsed])
   const protectedNodeIds = useMemo(() => getProtectedNodeIds(activeQuery), [activeQuery])
+  const focusSummary = useMemo(() => getFocusSummary(activeQuery), [activeQuery])
 
   return (
     <div className={`app-shell ndl-theme-${theme}`}>
@@ -87,6 +88,7 @@ function App() {
             isReady={isReady}
             protectedNodeIds={protectedNodeIds}
             theme={theme}
+            focusSummary={focusSummary}
           />
         </main>
       </div>

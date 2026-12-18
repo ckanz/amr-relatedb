@@ -37,6 +37,8 @@ export interface GraphWorkspaceProps {
   as?: 'main' | 'section'
   /** Active app theme for canvas-native colours. */
   theme: AppTheme
+  /** Legend summary of the focused or compared entities; omit when nothing is focused. */
+  focusSummary?: string | null
 }
 
 /**
@@ -57,6 +59,7 @@ export function GraphWorkspace({
   emptyStateDescription,
   as: Container = 'section',
   theme,
+  focusSummary,
 }: GraphWorkspaceProps) {
   return (
     <Container className="app-canvas-region">
@@ -72,6 +75,7 @@ export function GraphWorkspace({
         protectedNodeIds={protectedNodeIds}
         emptyStateDescription={emptyStateDescription}
         theme={theme}
+        focusSummary={focusSummary}
       />
       <InspectorDrawer
         filters={filters}

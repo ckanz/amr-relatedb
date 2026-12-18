@@ -201,6 +201,7 @@ describe('App GraphWorkspace props', () => {
 
     expect(latestProps().layout).toBe('forceDirected')
     expect(latestProps().protectedNodeIds).toEqual(['drug-a', 'drug-b'])
+    expect(latestProps().focusSummary).toBe('Comparing 2 antibiotics')
   })
 
   it('keeps the shell-owned props for preset queries', async () => {
@@ -216,6 +217,7 @@ describe('App GraphWorkspace props', () => {
     await expectNodes('hub-gene-1')
     expect(latestProps().layout).toBe('forceDirected')
     expect(latestProps().protectedNodeIds).toEqual([])
+    expect(latestProps().focusSummary).toBeNull()
   })
 
   it('keeps the shell-owned props for search queries', async () => {

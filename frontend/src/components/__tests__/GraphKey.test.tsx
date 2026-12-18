@@ -432,23 +432,26 @@ describe('GraphCanvas key toggling', () => {
     expect(latestProps().nodes.find((n) => n.id === 'p1')?.pinned).toBe(true)
   })
 
-  it('summarises the focused pathogens from the protected node IDs in the legend', () => {
-    render(
-      <GraphCanvas
-        filters={makeDefaultFilters()}
-        isReady
-        graphState={graphState}
-        expansion={makeExpansion()}
-        layout="forceDirected"
-        onLayoutChange={vi.fn()}
-        theme="dark"
-        displayOptions={DEFAULT_GRAPH_DISPLAY_OPTIONS}
-        onDisplayOptionsChange={vi.fn()}
-        protectedNodeIds={['p1']}
-      />,
-    )
+  it('shows the focus summary it is given, not one derived from protected node IDs', () => {
+    const props = {
+      filters: makeDefaultFilters(),
+      isReady: true,
+      graphState,
+      expansion: makeExpansion(),
+      layout: 'forceDirected' as const,
+      onLayoutChange: vi.fn(),
+      theme: 'dark' as const,
+      displayOptions: DEFAULT_GRAPH_DISPLAY_OPTIONS,
+      onDisplayOptionsChange: vi.fn(),
+      protectedNodeIds: ['p1'],
+    }
+    const { rerender } = render(<GraphCanvas {...props} />)
 
+    // Protected IDs alone (e.g. an MCP search result) produce no summary.
     const key = screen.getByRole('complementary', { name: 'Graph key' })
+    expect(within(key).queryByText(/Focused on|Comparing/)).toBeNull()
+
+    rerender(<GraphCanvas {...props} focusSummary="Focused on 1 pathogen" />)
     expect(within(key).getByText('Focused on 1 pathogen')).toBeDefined()
   })
 

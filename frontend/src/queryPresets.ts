@@ -67,6 +67,27 @@ export function getProtectedNodeIds(query: ActiveQuery | null): string[] {
   return []
 }
 
+/**
+ * Legend summary of what the user focused or compared from the sidebar, e.g. "Focused on
+ * 1 pathogen" or "Comparing 3 antibiotics". Searches and presets return `null`.
+ */
+export function getFocusSummary(query: ActiveQuery | null): string | null {
+  if (query?.type === 'pathogens') {
+    return focusSummary(query.pathogenIds.length, 'pathogen', 'pathogens')
+  }
+  if (query?.type === 'drugClasses') {
+    return focusSummary(query.drugClassIds.length, 'antibiotic', 'antibiotics')
+  }
+  return null
+}
+
+function focusSummary(count: number, singular: string, plural: string): string | null {
+  if (count === 0) {
+    return null
+  }
+  return count === 1 ? `Focused on 1 ${singular}` : `Comparing ${count} ${plural}`
+}
+
 /** Builds a compact active-view label from query-specific names, terms, or preset labels. */
 export function getActiveViewTitle(query: ActiveQuery): string {
   if (query.type === 'search') {
