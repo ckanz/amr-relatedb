@@ -1,4 +1,5 @@
 import type { ExplorerStateApi } from '../hooks/useExplorerState'
+import type { AppTheme } from '../theme'
 import GraphWorkspace from './GraphWorkspace'
 
 /** Props for the shared explorer canvas backed by the `useExplorerState` shell. */
@@ -17,6 +18,8 @@ export interface ExplorerCanvasProps {
   emptyStateDescription?: string
   /** Landmark element; use `main` when the workspace is the page's primary content. */
   as?: 'main' | 'section'
+  /** Active app theme for canvas-native colours. */
+  theme?: AppTheme
 }
 
 /**
@@ -30,6 +33,7 @@ export function ExplorerCanvas({
   protectedNodeIds,
   emptyStateDescription,
   as: Container,
+  theme,
 }: ExplorerCanvasProps) {
   return (
     <GraphWorkspace
@@ -45,6 +49,7 @@ export function ExplorerCanvas({
       protectedNodeIds={protectedNodeIds ?? explorer.protectedNodeIds}
       emptyStateDescription={emptyStateDescription}
       as={Container}
+      theme={theme}
     />
   )
 }

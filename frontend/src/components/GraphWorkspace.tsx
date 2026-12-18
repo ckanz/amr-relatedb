@@ -2,6 +2,7 @@ import type { GraphStateApi } from '../hooks/useGraphState'
 import type { NodeExpansionApi } from '../hooks/useNodeExpansion'
 import type { GraphDisplayOptions, LayoutMode, QueryFilters } from '../types/amr'
 import type { InspectorLoaders } from '../types/inspector'
+import type { AppTheme } from '../theme'
 import GraphCanvas from './GraphCanvas'
 import InspectorDrawer from './InspectorDrawer'
 
@@ -31,6 +32,8 @@ export interface GraphWorkspaceProps {
   emptyStateDescription?: string
   /** Landmark element; use `main` when the workspace is the page's primary content. */
   as?: 'main' | 'section'
+  /** Active app theme for canvas-native colours. */
+  theme?: AppTheme
 }
 
 /**
@@ -50,6 +53,7 @@ export function GraphWorkspace({
   protectedNodeIds,
   emptyStateDescription,
   as: Container = 'section',
+  theme,
 }: GraphWorkspaceProps) {
   return (
     <Container className="app-canvas-region">
@@ -64,6 +68,7 @@ export function GraphWorkspace({
         onDisplayOptionsChange={onDisplayOptionsChange}
         protectedNodeIds={protectedNodeIds}
         emptyStateDescription={emptyStateDescription}
+        theme={theme}
       />
       <InspectorDrawer
         filters={filters}

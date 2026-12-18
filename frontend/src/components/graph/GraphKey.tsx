@@ -1,4 +1,5 @@
 import { Typography } from '@neo4j-ndl/react'
+import { FunnelIconOutline } from '@neo4j-ndl/react/icons'
 import {
   DEFAULT_RELATIONSHIP_COLOR,
   HARBORS_COLOR,
@@ -27,12 +28,23 @@ interface GraphKeyProps {
   counts: GraphKeyCounts
 }
 
+type DisplayFlag = keyof GraphDisplayOptions
+
 interface KeyEntry {
-  key: keyof GraphDisplayOptions
+  /** Stable React key and primary flag. */
+  key: DisplayFlag
+  /** Every flag this toggle switches together (a node label and its incoming relationship). */
+  flags: ReadonlyArray<DisplayFlag>
   name: string
   hint: string
   swatch: 'node' | 'harbors' | 'plasmid' | 'relationship'
   color: string
+  /** Relationship swatch shown beside a combined node toggle. */
+  relationship?: { swatch: 'harbors' | 'relationship'; color: string; name: string }
+  /** Live loaded-node count shown on node toggles. */
+  count?: number
+  /** Disabled while the resistance-gene/HARBORS layer is off. */
+  dependsOnGenes?: boolean
 }
 
 /** Plain-English display names for the node labels, matching the graph's captions. */
@@ -43,60 +55,61 @@ const NODE_DISPLAY_NAMES: Record<NodeLabel, string> = {
   Mechanism: 'Mechanism',
 }
 
-/** Live loaded-node counts per label, matched to toggles by display name. */
-const NODE_LABEL_KEYS: Record<NodeLabel, keyof GraphDisplayOptions> = {
-  Pathogen: 'showPathogens',
-  ResistanceGene: 'showResistanceGenes',
-  DrugClass: 'showDrugClasses',
-  Mechanism: 'showMechanisms',
-}
-
-const NODE_ENTRIES: Array<{ label: NodeLabel; hint: string }> = [
-  { label: 'Pathogen', hint: 'Show or hide bacteria in the graph' },
-  { label: 'ResistanceGene', hint: 'Show or hide resistance genes in the graph' },
-  { label: 'DrugClass', hint: 'Show or hide the antibiotic classes each gene resists' },
-  { label: 'Mechanism', hint: 'Show or hide the mechanisms genes use to resist antibiotics' },
-]
-
-const RELATIONSHIP_ENTRIES: KeyEntry[] = [
+/**
+ * Node layers, each combined with the relationship that leads to it: a gene, drug class,
+ * or mechanism without its incoming links would only float unconnected, so the two are
+ * always shown or hidden together.
+ */
+const NODE_ENTRIES: Array<{
+  label: NodeLabel
+  flags: ReadonlyArray<DisplayFlag>
+  hint: string
+  relationship?: KeyEntry['relationship']
+  dependsOnGenes?: boolean
+}> = [
   {
-    key: 'showHarbors',
-    name: 'HARBORS',
-    hint: 'Show or hide the links between bacteria and the resistance genes they carry',
-    swatch: 'harbors',
-    color: HARBORS_COLOR,
+    label: 'ResistanceGene',
+    flags: ['showResistanceGenes', 'showHarbors'],
+    hint: 'Show or hide resistance genes and the HARBORS links from the bacteria that carry them',
+    relationship: { swatch: 'harbors', color: HARBORS_COLOR, name: 'HARBORS' },
   },
   {
-    key: 'showPlasmidBorne',
-    name: 'Plasmid-borne',
-    hint: 'Show or hide HARBORS links measured on plasmids, which spread between bacteria',
-    swatch: 'plasmid',
-    color: PLASMID_HARBORS_COLOR,
+    label: 'DrugClass',
+    flags: ['showDrugClasses', 'showConfersResistance'],
+    hint: 'Show or hide antibiotic classes and the CONFERS_RESISTANCE_TO links from genes',
+    relationship: {
+      swatch: 'relationship',
+      color: DEFAULT_RELATIONSHIP_COLOR,
+      name: 'CONFERS_RESISTANCE_TO',
+    },
+    dependsOnGenes: true,
   },
   {
-    key: 'showConfersResistance',
-    name: 'CONFERS_RESISTANCE_TO',
-    hint: 'Show or hide the links from genes to the antibiotics they resist',
-    swatch: 'relationship',
-    color: DEFAULT_RELATIONSHIP_COLOR,
-  },
-  {
-    key: 'showUsesMechanism',
-    name: 'USES_MECHANISM',
-    hint: 'Show or hide the links from genes to the mechanisms they use to resist',
-    swatch: 'relationship',
-    color: DEFAULT_RELATIONSHIP_COLOR,
+    label: 'Mechanism',
+    flags: ['showMechanisms', 'showUsesMechanism'],
+    hint: 'Show or hide resistance mechanisms and the USES_MECHANISM links from genes',
+    relationship: {
+      swatch: 'relationship',
+      color: DEFAULT_RELATIONSHIP_COLOR,
+      name: 'USES_MECHANISM',
+    },
+    dependsOnGenes: true,
   },
 ]
+
+/** Mutually exclusive HARBORS filters; turning either on always shows less of the graph. */
+type HarborsFilter = 'spreadable' | 'chromosomal'
 
 /**
- * Combined graph key and layer switches, rendered once at the top of the canvas. Every
- * node label and relationship type is an `aria-pressed` toggle that hides or shows that
- * group in the projected graph, so the key can never drift from what is rendered.
- * Toggling only updates `displayOptions`; the graph is re-projected client-side from the
- * loaded graph, so no query runs and no expansion state is lost. Pathogen pinning is
- * always active in the force-directed layout, so it has no entry here; "Spreadable only"
- * keeps its plain-English pill because it filters `HARBORS` rather than one group.
+ * Combined graph key and layer switches, rendered once at the top of the canvas. Each
+ * node label is an `aria-pressed` toggle that hides or shows that group together with
+ * the relationship leading to it (genes with HARBORS, drug classes with
+ * CONFERS_RESISTANCE_TO, mechanisms with USES_MECHANISM), so the key can never drift
+ * from what is rendered. Toggling only updates `displayOptions`; the graph is
+ * re-projected client-side from the loaded graph, so no query runs and no expansion
+ * state is lost. Pathogen pinning is always active in the force-directed layout, so it
+ * has no entry here. Below a divider, "Spreadable only" and "Chromosomal only" are
+ * mutually exclusive filters on `HARBORS` links: turning either on shows less.
  */
 export function GraphKey({
   displayOptions,
@@ -104,36 +117,89 @@ export function GraphKey({
   filters,
   counts,
 }: GraphKeyProps) {
-  const nodeEntries: KeyEntry[] = NODE_ENTRIES.map(({ label, hint }) => ({
-    key: NODE_LABEL_KEYS[label],
-    name: NODE_DISPLAY_NAMES[label],
-    hint,
-    swatch: 'node',
-    color: LABEL_COLORS[label],
-  }))
-  const nodeCounts: Record<string, number | undefined> = {
+  const nodeCounts: Record<NodeLabel, number> = {
     Pathogen: counts.pathogens,
-    'Resistance gene': counts.resistanceGenes,
-    'Drug class': counts.drugClasses,
+    ResistanceGene: counts.resistanceGenes,
+    DrugClass: counts.drugClasses,
     Mechanism: counts.mechanisms,
   }
+  // A combined toggle is on only when every flag it controls is on; clicking sets them
+  // all to the opposite, which also repairs options whose flags disagree.
+  const isPressed = (flags: ReadonlyArray<DisplayFlag>) =>
+    flags.every((flag) => displayOptions[flag])
+  const genesEnabled = displayOptions.showResistanceGenes && displayOptions.showHarbors
+  const nodeEntries: KeyEntry[] = NODE_ENTRIES.map(
+    ({ label, flags, hint, relationship, dependsOnGenes }) => ({
+      key: flags[0],
+      flags,
+      name: NODE_DISPLAY_NAMES[label],
+      hint,
+      swatch: 'node',
+      color: LABEL_COLORS[label],
+      relationship,
+      count: nodeCounts[label],
+      dependsOnGenes: dependsOnGenes === true && !genesEnabled,
+    }),
+  )
 
-  const toggle = (key: KeyEntry['key']) => {
-    onDisplayOptionsChange({ ...displayOptions, [key]: !displayOptions[key] })
+  const toggle = (flags: ReadonlyArray<DisplayFlag>) => {
+    const next = !isPressed(flags)
+    const updated = { ...displayOptions }
+    for (const flag of flags) {
+      updated[flag] = next
+    }
+    onDisplayOptionsChange(updated)
   }
 
-  const renderToggle = ({ key, name, hint, swatch, color }: KeyEntry) => {
-    const pressed = displayOptions[key]
-    const count = nodeCounts[name]
+  // "Spreadable only" keeps plasmid-borne HARBORS links (`plasmidOnly`); "Chromosomal
+  // only" hides them (`showPlasmidBorne: false`). Both reduce the graph when on, and
+  // turning one on turns the other off, so they can never hide every HARBORS link.
+  const harborsFilter: HarborsFilter | null = displayOptions.plasmidOnly
+    ? 'spreadable'
+    : !displayOptions.showPlasmidBorne
+      ? 'chromosomal'
+      : null
+  const toggleHarborsFilter = (filter: HarborsFilter) => {
+    const next = harborsFilter === filter ? null : filter
+    onDisplayOptionsChange({
+      ...displayOptions,
+      plasmidOnly: next === 'spreadable',
+      showPlasmidBorne: next !== 'chromosomal',
+    })
+  }
+
+  const renderToggle = ({
+    key,
+    flags,
+    name,
+    hint,
+    swatch,
+    color,
+    relationship,
+    count,
+    dependsOnGenes,
+  }: KeyEntry) => {
+    const pressed = isPressed(flags)
     return (
       <button
         key={key}
         type="button"
         className={`graph-key-toggle${pressed ? ' graph-key-toggle-active' : ''}`}
         aria-pressed={pressed}
+        disabled={dependsOnGenes}
         title={hint}
-        onClick={() => toggle(key)}
+        onClick={() => toggle(flags)}
       >
+        {relationship !== undefined && (
+          <span className="graph-key-relationship" title={relationship.name}>
+            <span
+              className={`graph-key-swatch graph-key-swatch-${relationship.swatch}`}
+              style={{ backgroundColor: relationship.color }}
+              aria-hidden="true"
+            />
+            <span className="graph-key-relationship-name">{relationship.name}</span>
+          </span>
+        )}
         <span
           className={`graph-key-swatch graph-key-swatch-${swatch}`}
           style={{ backgroundColor: color }}
@@ -152,17 +218,44 @@ export function GraphKey({
       </Typography>
       <div className="graph-key-toggles" role="group" aria-label="Graph layers">
         {nodeEntries.map(renderToggle)}
-        {RELATIONSHIP_ENTRIES.map(renderToggle)}
+        <div
+          className="graph-key-divider"
+          role="separator"
+          aria-orientation="horizontal"
+        />
         <button
           type="button"
           className={`graph-key-toggle graph-key-plasmid${
-            displayOptions.plasmidOnly ? ' graph-key-toggle-active' : ''
+            harborsFilter === 'spreadable' ? ' graph-key-toggle-active' : ''
           }`}
-          aria-pressed={displayOptions.plasmidOnly}
-          title="Only show genes that spread between bacteria on plasmids"
-          onClick={() => toggle('plasmidOnly')}
+          aria-pressed={harborsFilter === 'spreadable'}
+          title="Only show plasmid-borne HARBORS links: genes that spread between bacteria"
+          onClick={() => toggleHarborsFilter('spreadable')}
         >
+          <FunnelIconOutline className="graph-key-filter-icon" />
+          <span
+            className="graph-key-swatch graph-key-swatch-plasmid"
+            style={{ backgroundColor: PLASMID_HARBORS_COLOR }}
+            aria-hidden="true"
+          />
           Spreadable only
+        </button>
+        <button
+          type="button"
+          className={`graph-key-toggle${
+            harborsFilter === 'chromosomal' ? ' graph-key-toggle-active' : ''
+          }`}
+          aria-pressed={harborsFilter === 'chromosomal'}
+          title="Only show HARBORS links without plasmid measurements: genes that stay on the chromosome"
+          onClick={() => toggleHarborsFilter('chromosomal')}
+        >
+          <FunnelIconOutline className="graph-key-filter-icon" />
+          <span
+            className="graph-key-swatch graph-key-swatch-harbors"
+            style={{ backgroundColor: HARBORS_COLOR }}
+            aria-hidden="true"
+          />
+          Chromosomal only
         </button>
       </div>
       {!filters.priorityOnly && (

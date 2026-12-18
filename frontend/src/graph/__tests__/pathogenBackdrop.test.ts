@@ -3,7 +3,9 @@ import { DEFAULT_QUERY_FILTERS, type GraphNode, type GraphRel } from '../../type
 import { computePathogenPinMap } from '../pathogenAnchors'
 import {
   BACKDROP_CARD_WORLD_WIDTH,
+  BACKDROP_COMPACT_SUBTITLE_MAX_WIDTH,
   BACKDROP_FADE_END_ZOOM,
+  BACKDROP_SUBTITLE_FONT_SIZE,
   BACKDROP_GLYPH_WIDTH_RATIO,
   backdropInkAlpha,
   backdropSemanticMode,
@@ -255,7 +257,9 @@ describe('semantic zoom and field-card layout', () => {
     const decoration = decorateBackdropLandmark(landmark, estimateLabelWidth)
     expect(decoration.width).toBeGreaterThanOrEqual(card.width)
     expect(decoration.height).toBeGreaterThanOrEqual(card.height)
-    expect(estimateLabelWidth(decoration.subtitle, 22)).toBeLessThanOrEqual(720)
+    expect(
+      estimateLabelWidth(decoration.subtitle, BACKDROP_SUBTITLE_FONT_SIZE),
+    ).toBeLessThanOrEqual(BACKDROP_COMPACT_SUBTITLE_MAX_WIDTH)
   })
 })
 

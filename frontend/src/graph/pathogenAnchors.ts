@@ -41,10 +41,14 @@ export function pathogenRingRadius(nodeCount: number, pathogenCount: number): nu
  * outside while the connected nodes settle inside and adjacent names have room. Two
  * pathogens use the same dynamic offset on horizontal poles so heavily connected pairs
  * separate cleanly. Returns an empty map when disabled or when no pathogens exist.
+ *
+ * @param totalNodeCount Graph node count used for the ring radius. Defaults to `nodes.length`;
+ *   pass the full loaded graph size so toggling layers never moves the pinned anchors.
  */
 export function computePathogenPinMap(
   nodes: ReadonlyArray<GraphNode>,
   enabled: boolean,
+  totalNodeCount: number = nodes.length,
 ): ReadonlyMap<string, PinPosition> {
   const pathogens = nodes
     .filter((node) => node.label === 'Pathogen')
@@ -62,11 +66,11 @@ export function computePathogenPinMap(
   if (pathogens.length === 1) {
     pinMap.set(pathogens[0].id, { x: 0, y: 0 })
   } else if (pathogens.length === 2) {
-    const offset = pathogenRingRadius(nodes.length, pathogens.length)
+    const offset = pathogenRingRadius(totalNodeCount, pathogens.length)
     pinMap.set(pathogens[0].id, { x: -offset, y: 0 })
     pinMap.set(pathogens[1].id, { x: offset, y: 0 })
   } else {
-    const radius = pathogenRingRadius(nodes.length, pathogens.length)
+    const radius = pathogenRingRadius(totalNodeCount, pathogens.length)
     pathogens.forEach((pathogen, index) => {
       const angle = -Math.PI / 2 + (2 * Math.PI * index) / pathogens.length
       pinMap.set(pathogen.id, {

@@ -115,7 +115,7 @@ describe('projectVisibleGraph', () => {
     expect(withEdges.relationships.has('c1')).toBe(false)
   })
 
-  it('hides each node label with its own flag while keeping protected IDs visible', () => {
+  it('hides each node label with its own flag, even for protected IDs', () => {
     const { nodes: visibleNodes, relationships: noPathogenRels } = project({
       showPathogens: false,
     })
@@ -127,8 +127,11 @@ describe('projectVisibleGraph', () => {
     expect(noGenes.relationships.has('h1')).toBe(false)
     expect(noGenes.nodes.has('p1')).toBe(true)
 
+    // An explicit legend toggle wins over protection (e.g. a highlighted antibiotic).
     const protectedGenes = project({ showResistanceGenes: false }, ['g_chromo'])
-    expect(protectedGenes.nodes.has('g_chromo')).toBe(true)
+    expect(protectedGenes.nodes.has('g_chromo')).toBe(false)
+    const protectedDrugs = project({ showDrugClasses: false }, ['d_carb'])
+    expect(protectedDrugs.nodes.has('d_carb')).toBe(false)
   })
 
   it('hides HARBORS edges and plasmid-borne HARBORS edges independently', () => {
@@ -145,6 +148,14 @@ describe('projectVisibleGraph', () => {
     const noPlasmidSpreadable = project({ showPlasmidBorne: false, plasmidOnly: true })
     expect(noPlasmidSpreadable.relationships.has('h1')).toBe(false)
     expect(noPlasmidSpreadable.relationships.has('h2')).toBe(false)
+  })
+
+  it('shows only chromosomal HARBORS edges for the "Chromosomal only" legend filter', () => {
+    const chromosomal = project({ showPlasmidBorne: false, plasmidOnly: false })
+
+    expect(chromosomal.relationships.has('h1')).toBe(false)
+    expect(chromosomal.relationships.has('h2')).toBe(true)
+    expect(chromosomal.nodes.has('g_chromo')).toBe(true)
   })
 
   it('shows USES_MECHANISM edges only when the mechanism nodes are visible too', () => {
@@ -201,15 +212,14 @@ describe('projectVisibleGraph', () => {
     expect(visibleNodes.has('p1')).toBe(true)
   })
 
-  it('preserves protected node IDs from every pruning rule', () => {
+  it('preserves protected node IDs from indirect pruning rules', () => {
     const { nodes: visibleNodes, relationships: visibleRels } = project(
-      { plasmidOnly: true, showDrugClasses: false },
+      { plasmidOnly: true },
       new Set(['g_chromo', 'd_chromo']),
     )
 
     expect(visibleNodes.has('g_chromo')).toBe(true)
     expect(visibleNodes.has('d_chromo')).toBe(true)
-    expect(visibleNodes.has('d_carb')).toBe(false)
     expect(visibleRels.has('h2')).toBe(false)
   })
 

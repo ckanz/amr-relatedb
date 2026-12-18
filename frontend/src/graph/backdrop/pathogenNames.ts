@@ -1,5 +1,5 @@
 import {
-  BACKDROP_WORLD_FONT_SIZE,
+  backdropFontSizeForPathogenCount,
   decorateBackdropLandmark,
   paintPathogenBackdrop,
   type BackdropLandmark,
@@ -54,7 +54,7 @@ export function computeBackdropNames(
   nodes: ReadonlyMap<string, BackdropNodeSnapshot>,
   relationships: ReadonlyArray<BackdropRelationship>,
   measure: (name: string, fontSize: number) => number,
-  fontSize: number = BACKDROP_WORLD_FONT_SIZE,
+  fontSize: number = backdropFontSizeForPathogenCount(landmarks.length),
 ): BackdropName[] {
   const clusters = assignClusters(landmarks, nodes, relationships)
   const members = new Map<string, ClusterNodePosition[]>()

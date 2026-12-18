@@ -249,10 +249,9 @@ describe('App hydration and query composition', () => {
       ),
     )
 
-    // Hiding the pathogen layer keeps the focused (protected) pathogen visible,
-    // so only the unprotected pathogen drops out of the sidebar.
+    // An explicitly hidden layer hides every node of that label, protected or not.
     await user.click(screen.getByRole('button', { name: 'Toggle pathogens' }))
-    expect(sidebar.getAttribute('data-graph-node-ids')).toBe(LANDING_PATHOGEN.id)
+    expect(sidebar.getAttribute('data-graph-node-ids')).toBe('')
 
     await user.click(screen.getByRole('button', { name: 'Toggle pathogens' }))
     expect(sidebar.getAttribute('data-graph-node-ids')).toBe(

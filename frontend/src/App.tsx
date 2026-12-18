@@ -92,6 +92,7 @@ function App() {
             explorer={explorer}
             isReady={isReady}
             protectedNodeIds={protectedNodeIds}
+            theme={theme}
           />
         </main>
       </div>

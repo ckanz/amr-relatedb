@@ -1,12 +1,13 @@
 import { activePrevalence, isPlasmidBorne } from '../db/filters'
 import {
   EXPLORER_QUERY_FILTERS,
+  LABEL_COLORS,
   type GraphNode,
   type GraphRel,
   type QueryFilters,
 } from '../types/amr'
 import type { PinPosition } from './pathogenAnchors'
-import { toHarborsPrevalence } from './nvlStyling'
+import { PLASMID_HARBORS_COLOR, toHarborsPrevalence } from './nvlStyling'
 
 /** One signature resistance gene and its prevalence under the active filters. */
 export interface BackdropSignatureGene {
@@ -102,10 +103,29 @@ export const BACKDROP_CARD_WORLD_WIDTH = 420
 export const BACKDROP_CARD_TITLE_FONT_SIZE = 26
 /** World-space body font size inside a Resistome Field Card. */
 export const BACKDROP_CARD_BODY_FONT_SIZE = 16
-/** World-space subtitle font size for compact landmark labels. */
-export const BACKDROP_SUBTITLE_FONT_SIZE = 22
-/** Maximum world-space width of the one-line compact subtitle. */
-export const BACKDROP_COMPACT_SUBTITLE_MAX_WIDTH = 720
+/** World-space subtitle font size for compact landmark labels at the base title size. */
+export const BACKDROP_SUBTITLE_FONT_SIZE = 28
+/** Maximum world-space width of the one-line compact subtitle at the base title size. */
+export const BACKDROP_COMPACT_SUBTITLE_MAX_WIDTH = 900
+/** Largest title scale used when only a handful of pathogens share the map. */
+export const BACKDROP_MAX_FONT_SCALE = 3
+/** Pathogen count at or above which titles use the base {@link BACKDROP_WORLD_FONT_SIZE}. */
+export const BACKDROP_FONT_SCALE_PATHOGEN_COUNT = 12
+
+/**
+ * World-space title font size for a map with `pathogenCount` pinned pathogens. Sparse
+ * maps have plenty of room, so titles grow up to {@link BACKDROP_MAX_FONT_SCALE}× the base
+ * size; the scale shrinks with the square root of the count and reaches the base size at
+ * {@link BACKDROP_FONT_SCALE_PATHOGEN_COUNT} pathogens.
+ */
+export function backdropFontSizeForPathogenCount(pathogenCount: number): number {
+  const count = Math.max(1, pathogenCount)
+  const scale = Math.min(
+    BACKDROP_MAX_FONT_SCALE,
+    Math.max(1, Math.sqrt(BACKDROP_FONT_SCALE_PATHOGEN_COUNT / count)),
+  )
+  return BACKDROP_WORLD_FONT_SIZE * scale
+}
 
 const CARD_PADDING = 16
 const CARD_TITLE_LINE_HEIGHT = 32
@@ -298,28 +318,55 @@ function breadthCount(visible: number, total: number, singular: string, plural: 
   return `${count} ${visible === 1 && total === 1 ? singular : plural}`
 }
 
+/** Separator between compact subtitle segments. */
+export const BACKDROP_SUBTITLE_SEPARATOR = ' · '
+
+/** One coloured segment of the compact resistome subtitle. */
+export interface BackdropSubtitleSegment {
+  /** Segment text, without separators. */
+  text: string
+  /** Graph-key colour for the segment's node or relationship role. */
+  color: string
+}
+
+/**
+ * Splits the compact resistome subtitle into segments coloured like the graph key:
+ * priority in the pathogen colour, genes and drug classes in their node colours, and
+ * the plasmid share in the plasmid-borne HARBORS colour.
+ */
+export function formatResistomeSubtitleSegments(
+  resistome: BackdropResistome | undefined,
+): BackdropSubtitleSegment[] {
+  if (resistome === undefined) {
+    return []
+  }
+  const segments: BackdropSubtitleSegment[] = resistome.priorityLabel === null
+    ? []
+    : [{ text: resistome.priorityLabel, color: LABEL_COLORS.Pathogen }]
+  segments.push(
+    {
+      text: breadthCount(resistome.visibleGeneCount, resistome.totalGeneCount, 'gene', 'genes'),
+      color: LABEL_COLORS.ResistanceGene,
+    },
+    {
+      text: breadthCount(
+        resistome.visibleDrugClassCount,
+        resistome.totalDrugClassCount,
+        'drug class',
+        'drug classes',
+      ),
+      color: LABEL_COLORS.DrugClass,
+    },
+    { text: `${Math.round(resistome.plasmidPercentage)}% plasmid`, color: PLASMID_HARBORS_COLOR },
+  )
+  return segments
+}
+
 /** Formats the compact one-line resistome subtitle used beside overview landmark titles. */
 export function formatResistomeSubtitle(resistome: BackdropResistome | undefined): string {
-  if (resistome === undefined) {
-    return ''
-  }
-  const segments: string[] = resistome.priorityLabel === null ? [] : [resistome.priorityLabel]
-  segments.push(
-    breadthCount(
-      resistome.visibleGeneCount,
-      resistome.totalGeneCount,
-      'gene',
-      'genes',
-    ),
-    breadthCount(
-      resistome.visibleDrugClassCount,
-      resistome.totalDrugClassCount,
-      'drug class',
-      'drug classes',
-    ),
-    `${Math.round(resistome.plasmidPercentage)}% plasmid`,
-  )
-  return segments.join(' · ')
+  return formatResistomeSubtitleSegments(resistome)
+    .map((segment) => segment.text)
+    .join(BACKDROP_SUBTITLE_SEPARATOR)
 }
 
 /** Formats the field-card plasmid line, including its visible-link or total-gene basis. */
@@ -439,12 +486,30 @@ export interface BackdropLandmarkDecoration {
   height: number
   /** Ellipsized one-line compact subtitle. */
   subtitle: string
+  /** Subtitle font size in world units, proportional to the title font size. */
+  subtitleFontSize: number
+  /**
+   * Graph-key-coloured subtitle pieces (segments and separators) with widths measured in
+   * world units once at placement, so pan and zoom frames paint without measuring text.
+   * Empty when the subtitle was truncated, which paints it in plain ink instead.
+   */
+  subtitleParts: ReadonlyArray<BackdropSubtitlePart>
   /** Title centre offset from the landmark label centre, in world units. */
   compactTitleY: number
   /** Subtitle centre offset from the landmark label centre, in world units. */
   compactSubtitleY: number
   /** Measured field-card layout. */
   card: BackdropCardLayout
+}
+
+/** One measured piece of the coloured subtitle. */
+export interface BackdropSubtitlePart {
+  /** Text painted for this piece. */
+  text: string
+  /** Fill colour; `null` uses the theme ink (separators). */
+  color: string | null
+  /** Width in world units at the decoration's subtitle font size. */
+  width: number
 }
 
 function truncateText(
@@ -575,26 +640,50 @@ export function decorateBackdropLandmark(
   measure: (text: string, fontSize: number) => number,
   fontSize: number = BACKDROP_WORLD_FONT_SIZE,
 ): BackdropLandmarkDecoration {
+  // The subtitle keeps its proportion to the title when sparse maps enlarge the title.
+  const subtitleScale = fontSize / BACKDROP_WORLD_FONT_SIZE
+  const subtitleFontSize = BACKDROP_SUBTITLE_FONT_SIZE * subtitleScale
   const titleHeight = fontSize * BACKDROP_LABEL_HEIGHT_RATIO
-  const subtitleHeight = BACKDROP_SUBTITLE_FONT_SIZE * BACKDROP_LABEL_HEIGHT_RATIO
-  const compactHeight = titleHeight + COMPACT_SUBTITLE_GAP + subtitleHeight
+  const subtitleHeight = subtitleFontSize * BACKDROP_LABEL_HEIGHT_RATIO
+  const compactHeight = titleHeight + COMPACT_SUBTITLE_GAP * subtitleScale + subtitleHeight
   const subtitle = truncateText(
     formatResistomeSubtitle(landmark.resistome),
-    BACKDROP_COMPACT_SUBTITLE_MAX_WIDTH,
-    BACKDROP_SUBTITLE_FONT_SIZE,
+    BACKDROP_COMPACT_SUBTITLE_MAX_WIDTH * subtitleScale,
+    subtitleFontSize,
     measure,
   )
   const compactWidth = Math.max(
     measure(landmark.name, fontSize),
-    measure(subtitle, BACKDROP_SUBTITLE_FONT_SIZE),
+    measure(subtitle, subtitleFontSize),
   )
   const card = layoutResistomeFieldCard(landmark, measure)
   const width = Math.max(compactWidth, card.width)
   const height = Math.max(compactHeight, card.height)
+  const segments = formatResistomeSubtitleSegments(landmark.resistome)
+  const subtitleParts: BackdropSubtitlePart[] = []
+  // A truncated subtitle no longer matches its segments; it is painted in plain ink.
+  if (segments.length > 0 && subtitle === formatResistomeSubtitle(landmark.resistome)) {
+    segments.forEach((segment, index) => {
+      if (index > 0) {
+        subtitleParts.push({
+          text: BACKDROP_SUBTITLE_SEPARATOR,
+          color: null,
+          width: measure(BACKDROP_SUBTITLE_SEPARATOR, subtitleFontSize),
+        })
+      }
+      subtitleParts.push({
+        text: segment.text,
+        color: segment.color,
+        width: measure(segment.text, subtitleFontSize),
+      })
+    })
+  }
   return {
     width,
     height,
     subtitle,
+    subtitleFontSize,
+    subtitleParts,
     compactTitleY: -compactHeight / 2 + titleHeight / 2,
     compactSubtitleY: compactHeight / 2 - subtitleHeight / 2,
     card,
@@ -658,10 +747,56 @@ function paintHaloedText(
 }
 
 /**
- * Paints every pathogen landmark as the same haloed large title at every zoom level.
- * Titles keep their settled world-space positions and scale with the viewport, even when
- * that takes them outside the visible canvas. Resistome metadata remains available for
- * placement, but never replaces the title with a smaller semantic-zoom card or subtitle.
+ * Paints the subtitle as graph-key-coloured segments separated by ink separators,
+ * centred on `x`. Uses the widths measured at placement scaled to screen pixels, so no
+ * text is measured during pan and zoom. Falls back to plain ink when there are no parts.
+ */
+function paintSubtitle(
+  context: PathogenBackdropPaintContext,
+  decoration: BackdropLandmarkDecoration,
+  x: number,
+  y: number,
+  cssZoom: number,
+  alpha: number,
+): void {
+  const fontSize = decoration.subtitleFontSize * cssZoom
+  const parts = decoration.subtitleParts
+  // Subtitles are painted at full colour strength once settled: cancel the title's ink
+  // opacity so graph-key colours read as brightly as the nodes, while keeping the
+  // fade-in and far-zoom fade multipliers intact.
+  const paintAlpha = Math.min(1, alpha / BACKDROP_INK_OPACITY)
+  if (parts.length === 0) {
+    paintHaloedText(context, decoration.subtitle, x, y, fontSize, paintAlpha)
+    return
+  }
+
+  const { ctx } = context
+  const total = parts.reduce((sum, part) => sum + part.width, 0) * cssZoom
+  ctx.font = `600 ${fontSize}px sans-serif`
+  ctx.textAlign = 'left'
+  ctx.globalAlpha = paintAlpha
+  ctx.strokeStyle = context.background
+  ctx.lineWidth = Math.max(3, fontSize * 0.18)
+  // Halos first, so a later piece's halo never covers an earlier piece's fill.
+  let left = x - total / 2
+  for (const part of parts) {
+    ctx.strokeText(part.text, left, y)
+    left += part.width * cssZoom
+  }
+  left = x - total / 2
+  for (const part of parts) {
+    ctx.fillStyle = part.color ?? context.ink
+    ctx.fillText(part.text, left, y)
+    left += part.width * cssZoom
+  }
+  ctx.textAlign = 'center'
+}
+
+/**
+ * Paints every pathogen landmark as a haloed title and, when CARD resistome data is
+ * available, a crisp one-line subtitle. The compact label style is kept at every zoom
+ * level so names never switch into a larger field card.
+ * This is the compatibility entry point used by the ordered `graph/backdrop` layer pipeline.
  */
 export function paintPathogenBackdrop(context: PathogenBackdropPaintContext): void {
   const { ctx, viewport, names, namesOpacity } = context
@@ -679,8 +814,28 @@ export function paintPathogenBackdrop(context: PathogenBackdropPaintContext): vo
     if (titleFontSize < 4) {
       continue
     }
-    const centre = layoutToClientPosition(name.x, name.y, viewport)
-    paintHaloedText(context, name.text, centre.x, centre.y, titleFontSize, baseAlpha * name.alpha)
+    const alpha = baseAlpha * name.alpha
+    const landmark = name.landmark
+    if (landmark?.resistome?.hasResistomeData !== true) {
+      const centre = layoutToClientPosition(name.x, name.y, viewport)
+      paintHaloedText(context, name.text, centre.x, centre.y, titleFontSize, alpha)
+      continue
+    }
+    const decoration =
+      name.decoration ?? decorateBackdropLandmark(landmark, estimateLabelWidth, name.fontSize)
+
+    const title = layoutToClientPosition(
+      name.x,
+      name.y + decoration.compactTitleY,
+      viewport,
+    )
+    paintHaloedText(context, landmark.name, title.x, title.y, titleFontSize, alpha)
+    const subtitle = layoutToClientPosition(
+      name.x,
+      name.y + decoration.compactSubtitleY,
+      viewport,
+    )
+    paintSubtitle(context, decoration, subtitle.x, subtitle.y, cssZoom, alpha)
   }
   ctx.globalAlpha = 1
 }

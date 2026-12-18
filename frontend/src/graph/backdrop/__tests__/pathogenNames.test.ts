@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   BACKDROP_INK_OPACITY,
+  BACKDROP_MAX_FONT_SCALE,
   BACKDROP_WORLD_FONT_SIZE,
+  backdropFontSizeForPathogenCount,
   estimateLabelWidth,
   type BackdropLandmark,
   type BackdropResistome,
@@ -120,6 +122,26 @@ describe('pathogenNamesLayer', () => {
     expect(context.font).toContain(`${BACKDROP_WORLD_FONT_SIZE}px`)
   })
 
+  it('paints coloured subtitle segments at full graph brightness', () => {
+    const rich = { ...landmark, resistome: richResistome() }
+    const [name] = computeBackdropNames(
+      [rich],
+      new Map([['p1', { x: 0, y: 0, radius: BACKDROP_DEFAULT_NODE_WORLD_RADIUS }]]),
+      [],
+      estimateLabelWidth,
+    )
+    const { context, alphas } = fakeContext()
+
+    pathogenNamesLayer.paint(paintContext(context, { names: [name] }))
+
+    // The title keeps the mural's ink opacity; subtitle pieces are fully opaque.
+    expect(alphas[0]).toBeCloseTo(BACKDROP_INK_OPACITY)
+    expect(alphas.length).toBeGreaterThan(2)
+    for (const alpha of alphas.slice(1)) {
+      expect(alpha).toBeCloseTo(1)
+    }
+  })
+
   it('takes the halo colour from the theme background, light or dark', () => {
     const dark = fakeContext()
 
@@ -192,9 +214,22 @@ describe('computeBackdropNames', () => {
     // A lone pathogen gets its name centred below it, clear of its own node.
     expect(name.x).toBeCloseTo(0)
     expect(name.y).toBeGreaterThan(BACKDROP_DEFAULT_NODE_WORLD_RADIUS)
-    expect(name.fontSize).toBe(BACKDROP_WORLD_FONT_SIZE)
+    // A lone pathogen has the whole map to itself, so its name uses the largest scale.
+    expect(name.fontSize).toBe(BACKDROP_WORLD_FONT_SIZE * BACKDROP_MAX_FONT_SCALE)
     expect(name.text).toBe(landmark.name)
     expect(name.alpha).toBe(1)
+  })
+
+  it('enlarges names on sparse maps and returns to the base size on crowded ones', () => {
+    expect(backdropFontSizeForPathogenCount(1)).toBe(BACKDROP_WORLD_FONT_SIZE * BACKDROP_MAX_FONT_SCALE)
+    expect(backdropFontSizeForPathogenCount(3)).toBeCloseTo(BACKDROP_WORLD_FONT_SIZE * 2)
+    expect(backdropFontSizeForPathogenCount(12)).toBe(BACKDROP_WORLD_FONT_SIZE)
+    expect(backdropFontSizeForPathogenCount(40)).toBe(BACKDROP_WORLD_FONT_SIZE)
+    for (let count = 1; count < 20; count += 1) {
+      expect(backdropFontSizeForPathogenCount(count + 1)).toBeLessThanOrEqual(
+        backdropFontSizeForPathogenCount(count),
+      )
+    }
   })
 
   it('moves the name clear of a cluster member sitting where it would go', () => {

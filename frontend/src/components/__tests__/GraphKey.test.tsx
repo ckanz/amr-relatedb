@@ -3,7 +3,7 @@ import '../../test/setupDom'
 
 import type NVL from '@neo4j-nvl/base'
 import type { InteractiveNvlWrapperProps } from '@neo4j-nvl/react'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -94,20 +94,88 @@ describe('GraphKey', () => {
     return onChange
   }
 
-  it('exposes every node label and relationship type as an aria-pressed toggle', () => {
-    renderKey({}, { showMechanisms: true, plasmidOnly: true })
+  it('combines each relationship with its node label, relationship first, without a pathogen filter', () => {
+    renderKey({}, { showMechanisms: true, showUsesMechanism: true, plasmidOnly: true })
 
-    const pressed = (name: RegExp) =>
-      screen.getByRole('button', { name }).getAttribute('aria-pressed')
-    expect(pressed(/^Pathogen/)).toBe('true')
-    expect(pressed(/Resistance gene/)).toBe('true')
-    expect(pressed(/Drug class/)).toBe('true')
-    expect(pressed(/Mechanism/)).toBe('true')
-    expect(pressed(/HARBORS/)).toBe('true')
-    expect(pressed(/Plasmid-borne/)).toBe('true')
-    expect(pressed(/CONFERS_RESISTANCE_TO/)).toBe('true')
-    expect(pressed(/USES_MECHANISM/)).toBe('false')
+    const button = (name: RegExp) => screen.getByRole('button', { name })
+    const pressed = (name: RegExp) => button(name).getAttribute('aria-pressed')
+    expect(pressed(/HARBORS.*Resistance gene/)).toBe('true')
+    expect(pressed(/CONFERS_RESISTANCE_TO.*Drug class/)).toBe('true')
+    expect(pressed(/USES_MECHANISM.*Mechanism/)).toBe('true')
     expect(pressed(/Spreadable only/)).toBe('true')
+    expect(pressed(/Chromosomal only/)).toBe('false')
+
+    const resistance = button(/HARBORS.*Resistance gene/).textContent ?? ''
+    expect(resistance.indexOf('HARBORS')).toBeLessThan(resistance.indexOf('Resistance gene'))
+    const drugClass = button(/CONFERS_RESISTANCE_TO.*Drug class/).textContent ?? ''
+    expect(drugClass.indexOf('CONFERS_RESISTANCE_TO')).toBeLessThan(drugClass.indexOf('Drug class'))
+    const mechanism = button(/USES_MECHANISM.*Mechanism/).textContent ?? ''
+    expect(mechanism.indexOf('USES_MECHANISM')).toBeLessThan(mechanism.indexOf('Mechanism'))
+
+    expect(screen.queryByRole('button', { name: /Pathogen/ })).toBeNull()
+    expect(screen.getAllByRole('button')).toHaveLength(5)
+  })
+
+  it('separates the HARBORS filters with a divider and gives both a filter icon', () => {
+    renderKey()
+
+    const group = screen.getByRole('group', { name: 'Graph layers' })
+    const divider = within(group).getByRole('separator')
+    const spreadable = screen.getByRole('button', { name: /Spreadable only/ })
+    const chromosomal = screen.getByRole('button', { name: /Chromosomal only/ })
+
+    expect(divider.getAttribute('aria-orientation')).toBe('horizontal')
+    expect(divider.compareDocumentPosition(spreadable) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(divider.compareDocumentPosition(chromosomal) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(spreadable.querySelector('svg')).not.toBeNull()
+    expect(chromosomal.querySelector('svg')).not.toBeNull()
+    // Only the two HARBORS filters get the filter icon.
+    expect(screen.getByRole('button', { name: /Resistance gene/ }).querySelector('svg')).toBeNull()
+  })
+
+  it('makes the HARBORS filters mutually exclusive and both reduce the graph when on', async () => {
+    const user = userEvent.setup()
+    const onChange = renderKey()
+
+    // Both are off by default: every HARBORS link is shown.
+    expect(screen.getByRole('button', { name: /Spreadable only/ }).getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByRole('button', { name: /Chromosomal only/ }).getAttribute('aria-pressed')).toBe('false')
+
+    await user.click(screen.getByRole('button', { name: /Chromosomal only/ }))
+    expect(onChange).toHaveBeenLastCalledWith({
+      ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
+      plasmidOnly: false,
+      showPlasmidBorne: false,
+    })
+  })
+
+  it('switches from one HARBORS filter to the other and back to showing all', async () => {
+    const user = userEvent.setup()
+    const onChange = renderKey({}, { plasmidOnly: true })
+
+    expect(screen.getByRole('button', { name: /Spreadable only/ }).getAttribute('aria-pressed')).toBe('true')
+
+    await user.click(screen.getByRole('button', { name: /Chromosomal only/ }))
+    expect(onChange).toHaveBeenLastCalledWith({
+      ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
+      plasmidOnly: false,
+      showPlasmidBorne: false,
+    })
+
+    await user.click(screen.getByRole('button', { name: /Spreadable only/ }))
+    expect(onChange).toHaveBeenLastCalledWith({
+      ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
+      plasmidOnly: false,
+      showPlasmidBorne: true,
+    })
+  })
+
+  it('shows a combined toggle as off when its node and relationship flags disagree', () => {
+    renderKey({}, { showMechanisms: true, showUsesMechanism: false })
+
+    expect(screen.getByRole('button', { name: /Mechanism/ }).getAttribute('aria-pressed')).toBe(
+      'false',
+    )
   })
 
   it('shows live loaded-node counts on the node label toggles', () => {
@@ -117,42 +185,80 @@ describe('GraphKey', () => {
     expect(screen.getByRole('button', { name: /Mechanism/ }).textContent).not.toContain('1')
   })
 
-  it('reports the full next options object when a node label is toggled', async () => {
+  it('reports the full next options object when a combined label is toggled', async () => {
     const user = userEvent.setup()
     const onChange = renderKey()
 
-    await user.click(screen.getByRole('button', { name: /^Pathogen/ }))
+    await user.click(screen.getByRole('button', { name: /Resistance gene/ }))
 
-    expect(onChange).toHaveBeenCalledWith({ ...DEFAULT_GRAPH_DISPLAY_OPTIONS, showPathogens: false })
+    expect(onChange).toHaveBeenCalledWith({
+      ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
+      showResistanceGenes: false,
+      showHarbors: false,
+    })
   })
 
-  it('toggles each relationship type independently', async () => {
+  it('switches each node label and its incoming relationship together', async () => {
     const user = userEvent.setup()
     const onChange = renderKey()
 
-    await user.click(screen.getByRole('button', { name: /^HARBORS/ }))
-    expect(onChange).toHaveBeenLastCalledWith({ ...DEFAULT_GRAPH_DISPLAY_OPTIONS, showHarbors: false })
-
-    await user.click(screen.getByRole('button', { name: /Plasmid-borne/ }))
+    await user.click(screen.getByRole('button', { name: /Resistance gene/ }))
     expect(onChange).toHaveBeenLastCalledWith({
       ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
-      showPlasmidBorne: false,
+      showResistanceGenes: false,
+      showHarbors: false,
     })
 
-    await user.click(screen.getByRole('button', { name: /CONFERS_RESISTANCE_TO/ }))
+    await user.click(screen.getByRole('button', { name: /Drug class/ }))
     expect(onChange).toHaveBeenLastCalledWith({
       ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
+      showDrugClasses: false,
       showConfersResistance: false,
     })
 
-    await user.click(screen.getByRole('button', { name: /USES_MECHANISM/ }))
+    await user.click(screen.getByRole('button', { name: /Mechanism/ }))
     expect(onChange).toHaveBeenLastCalledWith({
       ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
+      showMechanisms: true,
       showUsesMechanism: true,
     })
 
     await user.click(screen.getByRole('button', { name: /Spreadable only/ }))
-    expect(onChange).toHaveBeenLastCalledWith({ ...DEFAULT_GRAPH_DISPLAY_OPTIONS, plasmidOnly: true })
+    expect(onChange).toHaveBeenLastCalledWith({
+      ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
+      plasmidOnly: true,
+      showPlasmidBorne: true,
+    })
+  })
+
+  it('disables drug class and mechanism while resistance genes and HARBORS are off', async () => {
+    const user = userEvent.setup()
+    const onChange = renderKey(
+      {},
+      { showResistanceGenes: false, showHarbors: false, showMechanisms: true, showUsesMechanism: true },
+    )
+
+    const drugClass = screen.getByRole('button', { name: /Drug class/ }) as HTMLButtonElement
+    const mechanism = screen.getByRole('button', { name: /Mechanism/ }) as HTMLButtonElement
+    expect(drugClass.disabled).toBe(true)
+    expect(mechanism.disabled).toBe(true)
+
+    await user.click(drugClass)
+    await user.click(mechanism)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('turns both flags on when a half-enabled combined toggle is clicked', async () => {
+    const user = userEvent.setup()
+    const onChange = renderKey({}, { showMechanisms: true, showUsesMechanism: false })
+
+    await user.click(screen.getByRole('button', { name: /Mechanism/ }))
+
+    expect(onChange).toHaveBeenLastCalledWith({
+      ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
+      showMechanisms: true,
+      showUsesMechanism: true,
+    })
   })
 
   it('keeps the non-priority pathogen swatch in step with the priority filter', () => {
@@ -211,11 +317,9 @@ describe('GraphCanvas key toggling', () => {
     expect(visibleIds()).toEqual(['p1', 'g1', 'g2', 'd1'])
     expect(latestProps().rels?.map((r) => r.type)).toEqual(['HARBORS', 'HARBORS', 'CONFERS_RESISTANCE_TO'])
 
+    // One click shows mechanisms together with their USES_MECHANISM links.
     await user.click(screen.getByRole('button', { name: /Mechanism/ }))
     expect(visibleIds()).toEqual(['p1', 'g1', 'g2', 'd1', 'm1'])
-    expect(latestProps().rels?.map((r) => r.type)).not.toContain('USES_MECHANISM')
-
-    await user.click(screen.getByRole('button', { name: /USES_MECHANISM/ }))
     expect(latestProps().rels?.map((r) => r.type)).toContain('USES_MECHANISM')
 
     await user.click(screen.getByRole('button', { name: /Drug class/ }))
@@ -239,28 +343,30 @@ describe('GraphCanvas key toggling', () => {
     expect(graphState.relationships.size).toBe(RELATIONSHIPS.size)
   })
 
-  it('toggles node labels and relationship types independently of each other', async () => {
+  it('hides a node group together with the relationship leading to it and disables dependents', async () => {
     const user = userEvent.setup()
     render(<Harness />)
 
-    await user.click(screen.getByRole('button', { name: /^Pathogen/ }))
-    expect(visibleIds()).toEqual(['g1', 'g2', 'd1'])
-    expect(latestProps().rels?.map((r) => r.type)).toEqual(['CONFERS_RESISTANCE_TO'])
+    await user.click(screen.getByRole('button', { name: /Resistance gene/ }))
+    expect(visibleIds()).toEqual(['p1', 'd1'])
+    expect(latestProps().rels?.map((r) => r.type) ?? []).toEqual([])
+    expect((screen.getByRole('button', { name: /Drug class/ }) as HTMLButtonElement).disabled).toBe(
+      true,
+    )
+    expect((screen.getByRole('button', { name: /Mechanism/ }) as HTMLButtonElement).disabled).toBe(
+      true,
+    )
 
-    await user.click(screen.getByRole('button', { name: /^Pathogen/ }))
-    expect(visibleIds()).toEqual(['p1', 'g1', 'g2', 'd1'])
-
-    await user.click(screen.getByRole('button', { name: /^HARBORS/ }))
-    expect(visibleIds()).toEqual(['p1', 'g1', 'g2', 'd1'])
-    expect(latestProps().rels?.map((r) => r.type)).toEqual(['CONFERS_RESISTANCE_TO'])
-
-    await user.click(screen.getByRole('button', { name: /^HARBORS/ }))
+    await user.click(screen.getByRole('button', { name: /Resistance gene/ }))
     expect(visibleIds()).toEqual(['p1', 'g1', 'g2', 'd1'])
     expect(latestProps().rels?.map((r) => r.type)).toEqual([
       'HARBORS',
       'HARBORS',
       'CONFERS_RESISTANCE_TO',
     ])
+    expect((screen.getByRole('button', { name: /Drug class/ }) as HTMLButtonElement).disabled).toBe(
+      false,
+    )
   })
 
   it('keeps bacteria pinned while other key entries are toggled', async () => {

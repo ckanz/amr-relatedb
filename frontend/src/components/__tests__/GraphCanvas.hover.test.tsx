@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_GRAPH_DISPLAY_OPTIONS, type GraphNode, type GraphRel, type NodeLabel } from '../../types/amr'
 import { makeDefaultFilters, makeExpansion, makeGraphState } from '../../test/componentTestUtils'
 import { GraphCanvas, type GraphCanvasProps } from '../GraphCanvas'
+import { HOVER_DIM_TRANSITION_MS } from '../../hooks/useHoverDimTransition'
 
 const nvlMocks = vi.hoisted(() => ({
   setNodePositions: vi.fn(),
@@ -296,7 +297,7 @@ describe('GraphCanvas node hover tooltip debounce', () => {
 })
 
 describe('GraphCanvas hover neighborhood highlighting', () => {
-  it('dims unrelated nodes immediately and restores their colors when hover ends', () => {
+  it('eases unrelated nodes down to the dim opacity and back when hover ends', () => {
     const nodes = [
       makeNode('pathogen-1'),
       makeNode('gene-1', 'ResistanceGene'),
@@ -331,13 +332,20 @@ describe('GraphCanvas hover neighborhood highlighting', () => {
 
     hover(nodeElement('gene-1'))
 
+    // Part-way through the fade, unrelated nodes are translucent but not yet fully dimmed.
+    advance(HOVER_DIM_TRANSITION_MS / 3)
+    const midAlpha = Number(latestNodesById().get('gene-2')?.color?.match(/, ([\d.]+)\)$/)?.[1])
+    expect(midAlpha).toBeGreaterThan(0.3)
+    expect(midAlpha).toBeLessThan(1)
+
+    advance(HOVER_DIM_TRANSITION_MS)
     const highlighted = latestNodesById()
     expect(highlighted.get('gene-1')?.color).toBe('#FB8C00')
     expect(highlighted.get('pathogen-1')?.color).toBe('#E53935')
     expect(highlighted.get('drug-1')?.color).toBe('#1E88E5')
     expect(highlighted.get('mechanism-1')?.color).toBe('#00897B')
-    expect(highlighted.get('gene-2')?.color).toBe('rgba(251, 140, 0, 0.7)')
-    expect(highlighted.get('drug-2')?.color).toBe('rgba(30, 136, 229, 0.7)')
+    expect(highlighted.get('gene-2')?.color).toBe('rgba(251, 140, 0, 0.3)')
+    expect(highlighted.get('drug-2')?.color).toBe('rgba(30, 136, 229, 0.3)')
 
     // Relationships inside the hovered connection keep their color; the rest fade
     // with the nodes.
@@ -345,10 +353,11 @@ describe('GraphCanvas hover neighborhood highlighting', () => {
     expect(highlightedRels.get('harbors-1')?.color).toBe('#607D8B')
     expect(highlightedRels.get('confers-1')?.color).toBe('#90A4AE')
     expect(highlightedRels.get('uses-1')?.color).toBe('#90A4AE')
-    expect(highlightedRels.get('harbors-2')?.color).toBe('rgba(96, 125, 139, 0.7)')
-    expect(highlightedRels.get('confers-2')?.color).toBe('rgba(144, 164, 174, 0.7)')
+    expect(highlightedRels.get('harbors-2')?.color).toBe('rgba(96, 125, 139, 0.3)')
+    expect(highlightedRels.get('confers-2')?.color).toBe('rgba(144, 164, 174, 0.3)')
 
     hover(undefined)
+    advance(HOVER_DIM_TRANSITION_MS * 2)
 
     const restored = latestNodesById()
     expect(restored.get('gene-2')?.color).toBe('#FB8C00')
@@ -395,7 +404,7 @@ describe('GraphCanvas protected nodes', () => {
     return (props?.nodes ?? []).map((node) => String(node.id))
   }
 
-  it('keeps protected nodes visible when their layer is toggled off', () => {
+  it('hides protected nodes when their layer is explicitly toggled off', () => {
     render(
       <GraphCanvas
         {...makeProps()}
@@ -404,8 +413,9 @@ describe('GraphCanvas protected nodes', () => {
       />,
     )
 
-    // The DrugClass layer is off, but the server-protected drug class stays.
-    expect(visibleNodeIds()).toContain('drug-1')
+    // The legend toggle wins over protection, e.g. an antibiotic highlighted from the
+    // Antibiotics tab still disappears when the Drug class layer is switched off.
+    expect(visibleNodeIds()).not.toContain('drug-1')
     expect(visibleNodeIds()).toContain('pathogen-1')
   })
 

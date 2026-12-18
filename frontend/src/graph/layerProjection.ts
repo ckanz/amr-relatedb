@@ -32,8 +32,11 @@ function labeledEndpointIds(
  * - `plasmidOnly` keeps only plasmid-borne `HARBORS` edges, then prunes resistance genes
  *   that had `HARBORS` edges but none survive (with their downstream edges), and drug
  *   classes or mechanisms left orphaned.
- * - Any ID in `protectedNodeIds` is never pruned, even when its label is toggled off;
- *   edges whose endpoints are hidden disappear with them.
+ * - An explicitly toggled-off node label always hides its nodes, including protected IDs
+ *   (e.g. drug classes highlighted from the Antibiotics tab), so the legend stays truthful.
+ * - Any ID in `protectedNodeIds` is otherwise never pruned by indirect rules
+ *   (`plasmidOnly` gene pruning, orphaned drug classes/mechanisms); edges whose
+ *   endpoints are hidden disappear with them.
  */
 export function projectVisibleGraph(
   nodes: ReadonlyMap<string, GraphNode>,
@@ -73,7 +76,7 @@ export function projectVisibleGraph(
     }
   }
   for (const node of nodes.values()) {
-    if (!isProtected(node) && isLabelHidden(node)) removedNodeIds.add(node.id)
+    if (isLabelHidden(node)) removedNodeIds.add(node.id)
   }
 
   if (displayOptions.plasmidOnly) {

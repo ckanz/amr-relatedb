@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import '../../test/setupDom'
+import { paintedLines } from '../../test/paintedText'
 
 import { cleanup, render } from '@testing-library/react'
 import { Profiler } from 'react'
@@ -139,8 +140,7 @@ function giveSize(canvas: HTMLCanvasElement, width: number, height: number): voi
   Object.defineProperty(canvas, 'clientHeight', { configurable: true, get: () => height })
 }
 
-const paintedNames = () => context.fillText.mock.calls.map(([text]) => text as string)
-const paintedFontSize = () => Number(context.font.match(/ ([\d.]+)px/)?.[1])
+const paintedNames = () => paintedLines(context.fillText.mock.calls)
 const paintedPosition = (name: string) => {
   const call = (context.fillText.mock.calls as unknown as Array<[string, number, number]>).find(
     ([text]) => text === name,
@@ -182,7 +182,7 @@ describe('GraphBackdrop', () => {
     expect(paintedNames()).toEqual(['Klebsiella pneumoniae', 'Escherichia coli'])
   })
 
-  it('keeps the same large pathogen title without switching to cards or subtitles', () => {
+  it('keeps the compact title and one-line subtitle at every zoom level', () => {
     let viewport = { zoom: 1, panX: 0, panY: 0 }
     const { canvas, handle } = renderBackdrop(() => viewport, {
       landmarks: [richLandmark()],
@@ -193,19 +193,23 @@ describe('GraphBackdrop', () => {
     handle()?.settle()
 
     expect(context.fill).not.toHaveBeenCalled()
-    expect(paintedNames()).toEqual(['Klebsiella pneumoniae'])
-    expect(paintedFontSize()).toBe(64)
+    expect(paintedNames()).toEqual([
+      'Klebsiella pneumoniae',
+      'WHO Priority · 1/2 genes · 1 drug class · 50% plasmid',
+    ])
 
     context.fillText.mockClear()
-    viewport = { zoom: 2, panX: 0, panY: 0 }
+    viewport = { zoom: 0.4, panX: 0, panY: 0 }
     handle()?.repaint()
 
     expect(context.fill).not.toHaveBeenCalled()
-    expect(paintedNames()).toEqual(['Klebsiella pneumoniae'])
-    expect(paintedFontSize()).toBe(128)
+    expect(paintedNames()).toEqual([
+      'Klebsiella pneumoniae',
+      'WHO Priority · 1/2 genes · 1 drug class · 50% plasmid',
+    ])
   })
 
-  it('keeps large titles at high device pixel ratios without semantic cards', () => {
+  it('keeps compact labels in CSS pixels at high device pixel ratios', () => {
     const originalRatio = window.devicePixelRatio
     Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 2 })
     try {
@@ -217,16 +221,22 @@ describe('GraphBackdrop', () => {
       giveSize(canvas, 800, 600)
 
       handle()?.settle()
+      // 0.8 device-pixel zoom / DPR 2 = 0.4 CSS zoom.
       expect(context.fill).not.toHaveBeenCalled()
-      expect(paintedNames()).toEqual(['Klebsiella pneumoniae'])
-      expect(paintedFontSize()).toBeCloseTo(25.6)
+      expect(paintedNames()).toEqual([
+        'Klebsiella pneumoniae',
+        'WHO Priority · 1/2 genes · 1 drug class · 50% plasmid',
+      ])
 
       context.fillText.mockClear()
       viewport = { zoom: 1.8, panX: 0, panY: 0 }
       handle()?.repaint()
+      // 1.8 / 2 = 0.9 CSS zoom keeps the same compact label.
       expect(context.fill).not.toHaveBeenCalled()
-      expect(paintedNames()).toEqual(['Klebsiella pneumoniae'])
-      expect(paintedFontSize()).toBeCloseTo(57.6)
+      expect(paintedNames()).toEqual([
+        'Klebsiella pneumoniae',
+        'WHO Priority · 1/2 genes · 1 drug class · 50% plasmid',
+      ])
     } finally {
       Object.defineProperty(window, 'devicePixelRatio', {
         configurable: true,
@@ -235,8 +245,7 @@ describe('GraphBackdrop', () => {
     }
   })
 
-  it('paints long pathogen names in full without wrapping or card metadata', () => {
-    const fullName = 'An exceptionally long pathogen name that remains one large canvas label'
+  it('keeps zero-edge fallback subtitles informative without card rendering', () => {
     const zeroEdge = resistome({
       visibleGeneCount: 0,
       totalGeneCount: 42,
@@ -248,8 +257,9 @@ describe('GraphBackdrop', () => {
       plasmidPercentage: (16 / 42) * 100,
       signatureGenes: [],
     })
+    const longName = 'An exceptionally long pathogen name that stays one compact label'
     const { canvas, handle } = renderBackdrop(() => ({ zoom: 1, panX: 0, panY: 0 }), {
-      landmarks: [richLandmark({ name: fullName, resistome: zeroEdge })],
+      landmarks: [richLandmark({ name: longName, resistome: zeroEdge })],
       getNodes: () => singleSettledNode,
     })
     giveSize(canvas, 800, 600)
@@ -257,10 +267,13 @@ describe('GraphBackdrop', () => {
     handle()?.settle()
 
     expect(context.fill).not.toHaveBeenCalled()
-    expect(paintedNames()).toEqual([fullName])
+    expect(paintedNames()).toEqual([
+      longName,
+      'WHO Priority · 0/42 genes · 0/9 drug classes · 38% plasmid',
+    ])
   })
 
-  it('refreshes metadata once without moving the large title or rendering on later pan/zoom', () => {
+  it('refreshes metadata once without moving the label or rendering on later pan/zoom', () => {
     const initial = richLandmark()
     const onRender = vi.fn()
     const { canvas, handle, rerender } = renderBackdrop(
@@ -283,7 +296,7 @@ describe('GraphBackdrop', () => {
     })
 
     expect(onRender).toHaveBeenCalledTimes(1)
-    expect(paintedNames()).toEqual(['Klebsiella pneumoniae', 'Klebsiella pneumoniae'])
+    expect(paintedNames()).toContain('WHO Priority · 2 genes · 1 drug class · 50% plasmid')
     expect(paintedPosition('Klebsiella pneumoniae')).toEqual(before)
 
     // The refreshed decoration is cached back into the settled placement. Later

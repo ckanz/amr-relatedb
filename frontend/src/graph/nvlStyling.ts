@@ -19,20 +19,22 @@ export const HARBORS_COLOR = '#607D8B'
 /** Highlight color for HARBORS relationships with plasmid prevalence. */
 export const PLASMID_HARBORS_COLOR = '#8E24AA'
 /** Alpha applied to nodes and relationships outside the active hover neighborhood. */
-export const HOVER_DIM_OPACITY = 0.7
+export const HOVER_DIM_OPACITY = 0.3
 
 /**
  * Converts an NVL hex color to an equivalent translucent color for hover de-emphasis.
  * NVL's WebGL shader applies this alpha to both the node face and its icon.
  */
-export function dimNvlColor(color: string): string {
+export function dimNvlColor(color: string, opacity: number = HOVER_DIM_OPACITY): string {
   const match = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(color)
-  if (match === null) {
+  if (match === null || opacity >= 1) {
     return color
   }
 
   const [, red, green, blue] = match
-  return `rgba(${parseInt(red, 16)}, ${parseInt(green, 16)}, ${parseInt(blue, 16)}, ${HOVER_DIM_OPACITY})`
+  // Round so animated frames produce stable, comparable color strings.
+  const alpha = Math.round(Math.max(0, opacity) * 1000) / 1000
+  return `rgba(${parseInt(red, 16)}, ${parseInt(green, 16)}, ${parseInt(blue, 16)}, ${alpha})`
 }
 
 const PATHOGEN_NODE_SIZE = 38
@@ -59,12 +61,16 @@ export interface NvlNodeOptions {
   pinPosition?: { x: number; y: number }
   /** Reduce the node's alpha when it is outside the active hover neighborhood. */
   dimmed?: boolean
+  /** Alpha used when dimmed; animated by the canvas. Defaults to {@link HOVER_DIM_OPACITY}. */
+  dimOpacity?: number
 }
 
 /** Presentation controls for converting a domain relationship to NVL. */
 export interface NvlRelationshipOptions {
   /** Reduce the relationship's alpha when it is outside the active hover neighborhood. */
   dimmed?: boolean
+  /** Alpha used when dimmed; animated by the canvas. Defaults to {@link HOVER_DIM_OPACITY}. */
+  dimOpacity?: number
 }
 
 function nullableNumber(value: unknown): number | null {
@@ -102,7 +108,7 @@ export function toHarborsPrevalence(rel: GraphRel): HarborsPrevalence {
  */
 export function toNvlNode(
   node: GraphNode,
-  { selectedNodeId = null, pinPosition, dimmed = false }: NvlNodeOptions = {},
+  { selectedNodeId = null, pinPosition, dimmed = false, dimOpacity }: NvlNodeOptions = {},
 ): Node {
   const name = node.properties.name
   const isNonPriorityPathogen = node.label === 'Pathogen' && node.properties.isPriority === false
@@ -110,7 +116,7 @@ export function toNvlNode(
 
   return {
     id: node.id,
-    color: dimmed ? dimNvlColor(color) : color,
+    color: dimmed ? dimNvlColor(color, dimOpacity) : color,
     icon: NODE_ICONS[node.label],
     caption: typeof name === 'string' ? name : node.id,
     size: isNonPriorityPathogen ? NON_PRIORITY_PATHOGEN_NODE_SIZE : ROLE_NODE_SIZES[node.label],
@@ -126,7 +132,7 @@ export function toNvlNode(
 export function toNvlRelationship(
   rel: GraphRel,
   filters: QueryFilters,
-  { dimmed = false }: NvlRelationshipOptions = {},
+  { dimmed = false, dimOpacity }: NvlRelationshipOptions = {},
 ): Relationship {
   const plasmidBorne = rel.type === 'HARBORS' && isPlasmidBorne(toHarborsPrevalence(rel), filters)
   const color = plasmidBorne
@@ -141,7 +147,7 @@ export function toNvlRelationship(
     to: rel.to,
     type: rel.type,
     caption: plasmidBorne ? `${rel.type} (plasmid)` : rel.type,
-    color: dimmed ? dimNvlColor(color) : color,
+    color: dimmed ? dimNvlColor(color, dimOpacity) : color,
     width: plasmidBorne
       ? PLASMID_HARBORS_WIDTH
       : rel.type === 'HARBORS'
