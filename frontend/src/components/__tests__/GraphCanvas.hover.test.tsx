@@ -10,7 +10,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_GRAPH_DISPLAY_OPTIONS, type GraphNode, type GraphRel, type NodeLabel } from '../../types/amr'
 import { makeDefaultFilters, makeExpansion, makeGraphState } from '../../test/componentTestUtils'
 import { GraphCanvas, type GraphCanvasProps } from '../GraphCanvas'
-import { HOVER_DIM_TRANSITION_MS } from '../../hooks/useHoverDimTransition'
+import {
+  HOVER_DIM_ANIMATION_MAX_ELEMENTS,
+  HOVER_DIM_TRANSITION_MS,
+} from '../../hooks/useHoverDimTransition'
 
 const nvlMocks = vi.hoisted(() => ({
   setNodePositions: vi.fn(),
@@ -66,6 +69,7 @@ function makeProps(overrides: Partial<GraphCanvasProps> = {}): GraphCanvasProps 
     onLayoutChange: vi.fn(),
     displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS },
     onDisplayOptionsChange: vi.fn(),
+    theme: 'dark',
     ...overrides,
   }
 }
@@ -363,6 +367,19 @@ describe('GraphCanvas hover neighborhood highlighting', () => {
     expect(restored.get('gene-2')?.color).toBe('#FB8C00')
     expect(restored.get('drug-2')?.color).toBe('#1E88E5')
     expect(latestRelationshipsById().get('harbors-2')?.color).toBe('#607D8B')
+  })
+
+  it('dims large graphs immediately instead of re-styling every element per frame', () => {
+    const genes = Array.from({ length: HOVER_DIM_ANIMATION_MAX_ELEMENTS }, (_, index) =>
+      makeNode(`gene-${index + 1}`, 'ResistanceGene'),
+    )
+    render(
+      <GraphCanvas {...makeProps({ graphState: makeGraphState([makeNode('pathogen-1'), ...genes]) })} />,
+    )
+
+    hover(nodeElement('gene-1'))
+
+    expect(latestNodesById().get('gene-2')?.color).toBe('rgba(251, 140, 0, 0.3)')
   })
 
   it('clears highlighting when the hovered node is hidden by a layer toggle', () => {

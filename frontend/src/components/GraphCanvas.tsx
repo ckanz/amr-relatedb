@@ -22,7 +22,10 @@ import {
 import { getHoverHighlightNodeIds, NODE_HOVER_DEBOUNCE_MS } from '../graph/nodeHover'
 import { toNvlNode, toNvlRelationship } from '../graph/nvlStyling'
 import { GRAPH_MAX_ZOOM, useGraphLayout } from '../hooks/useGraphLayout'
-import { useHoverDimTransition } from '../hooks/useHoverDimTransition'
+import {
+  HOVER_DIM_ANIMATION_MAX_ELEMENTS,
+  useHoverDimTransition,
+} from '../hooks/useHoverDimTransition'
 import { useVisibleGraph } from '../hooks/useVisibleGraph'
 import type { GraphStateApi } from '../hooks/useGraphState'
 import type { NodeExpansionApi } from '../hooks/useNodeExpansion'
@@ -204,8 +207,11 @@ export function GraphCanvas({
       ? null
       : getHoverHighlightNodeIds(hoveredNode, visibleNodes, visibleRelationships)
   }, [hoverHighlightNodeId, visibleNodes, visibleRelationships])
-  // Ease the de-emphasis in and out rather than snapping between opacities.
-  const { highlightIds: dimHighlightIds, dimOpacity } = useHoverDimTransition(hoverHighlightIds)
+  // Ease the de-emphasis in and out rather than snapping between opacities. Every fade
+  // level re-styles each dimmed element, so large graphs snap instead.
+  const { highlightIds: dimHighlightIds, dimOpacity } = useHoverDimTransition(hoverHighlightIds, {
+    animate: visibleNodes.size + visibleRelationships.size <= HOVER_DIM_ANIMATION_MAX_ELEMENTS,
+  })
   // The focused entities are the query's protected IDs (focused or compared pathogens,
   // antibiotics, or the efflux mechanism); summarise those present in the loaded graph.
   const focusSummary = useMemo(() => {
