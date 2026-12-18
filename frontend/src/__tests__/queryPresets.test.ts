@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  getFocusSummary,
   getProtectedNodeIds,
   type ActiveQuery,
   DEFAULT_ACTIVE_QUERY,
@@ -11,7 +12,6 @@ import { DEFAULT_QUERY_FILTERS } from '../types/amr'
 
 const queryMocks = vi.hoisted(() => ({
   searchSubgraph: vi.fn(),
-  expandNodeNeighborhood: vi.fn(),
   getSuperbugHubs: vi.fn(),
 }))
 
@@ -40,10 +40,7 @@ describe('active explorer queries', () => {
 
     expect(queryMocks.getSuperbugHubs).toHaveBeenCalledWith(DEFAULT_QUERY_FILTERS)
     expect(getActiveViewTitle(DEFAULT_ACTIVE_QUERY)).toBe('Superbug Hubs')
-    expect(PRESET_QUERIES.map((preset) => preset.label)).toEqual([
-      'Superbug Hubs',
-      'Efflux Pumps',
-    ])
+    expect(PRESET_QUERIES.map((preset) => preset.label)).toEqual(['Superbug Hubs'])
   })
 
   it('passes a search term and the current filters through unchanged', async () => {
@@ -53,17 +50,6 @@ describe('active explorer queries', () => {
 
     expect(queryMocks.searchSubgraph).toHaveBeenCalledWith('KPC-2', filters)
     expect(getActiveViewTitle(query)).toBe('Search: KPC-2')
-  })
-
-  it('routes the efflux preset to the static mechanism expansion', async () => {
-    const filters = { ...DEFAULT_QUERY_FILTERS, includeStrictVariants: true }
-    await executeActiveQuery({ type: 'preset', presetId: 'efflux-pumps' }, filters)
-
-    expect(queryMocks.expandNodeNeighborhood).toHaveBeenCalledWith(
-      'mech_antibiotic_efflux',
-      'Mechanism',
-      filters,
-    )
   })
 
   it('routes pathogen focus and comparison queries and titles them by count', async () => {
@@ -133,7 +119,7 @@ describe('active explorer queries', () => {
 })
 
 describe('getProtectedNodeIds', () => {
-  it('protects the efflux mechanism and focused or compared pathogens and antibiotics', () => {
+  it('protects focused or compared pathogens and antibiotics', () => {
     expect(getProtectedNodeIds(null)).toEqual([])
     expect(
       getProtectedNodeIds({
@@ -149,10 +135,34 @@ describe('getProtectedNodeIds', () => {
         drugClassNames: ['A', 'B'],
       }),
     ).toEqual(['drug_a', 'drug_b'])
-    expect(getProtectedNodeIds({ type: 'preset', presetId: 'efflux-pumps' })).toEqual([
-      'mech_antibiotic_efflux',
-    ])
     expect(getProtectedNodeIds({ type: 'preset', presetId: 'superbug-hubs' })).toEqual([])
     expect(getProtectedNodeIds({ type: 'search', term: 'kpc' })).toEqual([])
+  })
+})
+
+describe('getFocusSummary', () => {
+  it('summarises focused or compared pathogens and antibiotics', () => {
+    const pathogens = (...ids: string[]): ActiveQuery => ({
+      type: 'pathogens',
+      pathogenIds: ids,
+      pathogenNames: ids,
+    })
+    const antibiotics = (...ids: string[]): ActiveQuery => ({
+      type: 'drugClasses',
+      drugClassIds: ids,
+      drugClassNames: ids,
+    })
+
+    expect(getFocusSummary(pathogens('a'))).toBe('Focused on 1 pathogen')
+    expect(getFocusSummary(pathogens('a', 'b', 'c'))).toBe('Comparing 3 pathogens')
+    expect(getFocusSummary(antibiotics('a'))).toBe('Focused on 1 antibiotic')
+    expect(getFocusSummary(antibiotics('a', 'b'))).toBe('Comparing 2 antibiotics')
+    expect(getFocusSummary(pathogens())).toBeNull()
+  })
+
+  it('returns no summary for searches, presets, or no query', () => {
+    expect(getFocusSummary(null)).toBeNull()
+    expect(getFocusSummary({ type: 'search', term: 'kpc' })).toBeNull()
+    expect(getFocusSummary({ type: 'preset', presetId: 'superbug-hubs' })).toBeNull()
   })
 })

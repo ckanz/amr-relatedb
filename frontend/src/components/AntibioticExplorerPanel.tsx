@@ -7,6 +7,11 @@ import {
 } from '../db/drugClassQueries'
 import { compareIds, compareNames } from '../db/sorting'
 import { useAsyncResource } from '../hooks/useAsyncResource'
+import {
+  compareModifierLabel,
+  hasCompareModifier,
+  useModifierKey,
+} from '../hooks/useModifierKey'
 import type { ActiveQuery } from '../queryPresets'
 import type { GraphNode, QueryFilters } from '../types/amr'
 
@@ -27,7 +32,7 @@ export interface AntibioticExplorerPanelProps {
   isQuerying: boolean
   /** Query whose ordering and type are reflected in the selection. */
   activeQuery: ActiveQuery | null
-  /** Visible scene nodes used to keep comparison ticks synchronized with the canvas. */
+  /** Loaded scene nodes used to keep comparison ticks synchronized with the canvas. */
   graphNodes: ReadonlyMap<string, GraphNode>
   /** Emits a single-antibiotic focus or a multi-antibiotic comparison. */
   onQueryChange: (query: ActiveQuery) => void
@@ -62,6 +67,8 @@ export function AntibioticExplorerPanel({
 }: AntibioticExplorerPanelProps) {
   const [filterText, setFilterText] = useState('')
   const [showSelectedOnly, setShowSelectedOnly] = useState(false)
+  const modifierPressed = useModifierKey()
+  const modifierLabel = compareModifierLabel()
   const { data, status, error } = useAsyncResource(
     () => getDrugClassDirectory(filters),
     [filters],
@@ -116,15 +123,6 @@ export function AntibioticExplorerPanel({
 
   return (
     <div className="entity-browser antibiotic-explorer-panel">
-      {selection.length > 0 && (
-        <div className="pathogen-compare-tray" aria-label="Selected antibiotics">
-          <Typography variant="body-small" className="entity-browser-muted" aria-live="polite">
-            {selection.length === 1
-              ? 'Focused on 1 antibiotic'
-              : `Comparing ${selection.length} antibiotics`}
-          </Typography>
-        </div>
-      )}
       <TextInput
         label="Filter antibiotics"
         placeholder="Filter by drug class…"
@@ -146,6 +144,9 @@ export function AntibioticExplorerPanel({
         />
         <span>Selected only</span>
       </label>
+      <Typography variant="body-small" className="entity-browser-hint">
+        Click a card to focus only it. Use + Compare or {modifierLabel}-click to add or remove.
+      </Typography>
       <Typography variant="body-small" className="entity-browser-count" aria-live="polite">
         {visibleAntibiotics.length} matching{' '}
         {visibleAntibiotics.length === 1 ? 'antibiotic' : 'antibiotics'}
@@ -166,7 +167,6 @@ export function AntibioticExplorerPanel({
           error === null &&
           visibleAntibiotics.map((antibiotic) => {
             const isSelected = selectedIds.has(antibiotic.id)
-            const isFocused = isSelected && selection.length === 1
             const compareDisabled =
               disabled || isQuerying || (isSelected && selection.length === 1)
             return (
@@ -175,8 +175,23 @@ export function AntibioticExplorerPanel({
                   type="button"
                   className="entity-browser-item pathogen-row-focus"
                   disabled={disabled}
-                  aria-pressed={isFocused}
-                  onClick={() => emit([{ id: antibiotic.id, name: antibiotic.name }])}
+                  aria-current={isSelected ? 'true' : undefined}
+                  data-modifier={modifierPressed && !isQuerying ? 'true' : undefined}
+                  title={
+                    modifierPressed
+                      ? 'Add or remove from comparison'
+                      : `Focus only this antibiotic (${modifierLabel}-click to compare)`
+                  }
+                  onClick={(event) => {
+                    if (hasCompareModifier(event)) {
+                      // Like the + Compare checkbox, comparison waits for the running query.
+                      if (!isQuerying) {
+                        toggleCompare({ id: antibiotic.id, name: antibiotic.name })
+                      }
+                    } else {
+                      emit([{ id: antibiotic.id, name: antibiotic.name }])
+                    }
+                  }}
                 >
                   <span className="entity-browser-item-heading">
                     <span className="entity-browser-item-name">{antibiotic.name}</span>
@@ -189,7 +204,12 @@ export function AntibioticExplorerPanel({
                     </span>
                   </span>
                 </button>
-                <label className="pathogen-compare-toggle">
+                <label
+                  className={`pathogen-compare-toggle${
+                    compareDisabled ? ' pathogen-compare-toggle-disabled' : ''
+                  }`}
+                  title="Add or remove from comparison without changing the other cards"
+                >
                   <input
                     type="checkbox"
                     checked={isSelected}

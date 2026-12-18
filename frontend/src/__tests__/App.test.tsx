@@ -80,11 +80,11 @@ vi.mock('../components/GraphCanvas', () => ({
         onClick={() =>
           onDisplayOptionsChange({
             ...displayOptions,
-            showPathogens: !displayOptions.showPathogens,
+            showDrugClasses: !displayOptions.showDrugClasses,
           })
         }
       >
-        Toggle pathogens
+        Toggle drug classes
       </button>
     </div>
   ),
@@ -224,20 +224,20 @@ describe('App hydration and query composition', () => {
     expect(hydrateDatabase).toHaveBeenCalledTimes(2)
   })
 
-  it('keeps sidebar pathogen selection in sync with the visible pathogen layer', async () => {
+  it('keeps the sidebar selection on the loaded graph when a layer is hidden', async () => {
     const pathogen: GraphNode = {
       id: LANDING_PATHOGEN.id,
       label: 'Pathogen',
       properties: { name: LANDING_PATHOGEN.name },
     }
-    const otherPathogen: GraphNode = {
-      id: 'path_other',
-      label: 'Pathogen',
-      properties: { name: 'Other pathogen' },
+    const drugClass: GraphNode = {
+      id: 'drug_carbapenem',
+      label: 'DrugClass',
+      properties: { name: 'carbapenem' },
     }
     vi.mocked(executeActiveQuery).mockResolvedValue({
       ...EMPTY_QUERY_RESULT,
-      data: { nodes: [pathogen, otherPathogen], rels: [] },
+      data: { nodes: [pathogen, drugClass], rels: [] },
     })
     const user = userEvent.setup()
     render(<App />)
@@ -245,18 +245,15 @@ describe('App hydration and query composition', () => {
     const sidebar = screen.getByTestId('explorer-sidebar')
     await waitFor(() =>
       expect(sidebar.getAttribute('data-graph-node-ids')).toBe(
-        `${LANDING_PATHOGEN.id},path_other`,
+        `${LANDING_PATHOGEN.id},drug_carbapenem`,
       ),
     )
 
-    // Hiding the pathogen layer keeps the focused (protected) pathogen visible,
-    // so only the unprotected pathogen drops out of the sidebar.
-    await user.click(screen.getByRole('button', { name: 'Toggle pathogens' }))
-    expect(sidebar.getAttribute('data-graph-node-ids')).toBe(LANDING_PATHOGEN.id)
-
-    await user.click(screen.getByRole('button', { name: 'Toggle pathogens' }))
+    // Hiding the Drug class layer only changes what the canvas draws; the Antibiotics
+    // tab keeps the drug class selected.
+    await user.click(screen.getByRole('button', { name: 'Toggle drug classes' }))
     expect(sidebar.getAttribute('data-graph-node-ids')).toBe(
-      `${LANDING_PATHOGEN.id},path_other`,
+      `${LANDING_PATHOGEN.id},drug_carbapenem`,
     )
   })
 

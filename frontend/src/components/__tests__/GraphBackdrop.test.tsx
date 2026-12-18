@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
 import '../../test/setupDom'
+import { paintedLines } from '../../test/paintedText'
 
 import { cleanup, render } from '@testing-library/react'
 import { Profiler } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BackdropLandmark, BackdropResistome } from '../../graph/pathogenBackdrop'
+import {
+  backdropFontSizeForPathogenCount,
+  type BackdropLandmark,
+  type BackdropResistome,
+} from '../../graph/pathogenBackdrop'
 import type { BackdropNodeSnapshot } from '../../graph/backdrop/pipeline'
 import type { BackdropRelationship } from '../../graph/backdrop/namePlacement'
 import {
@@ -27,7 +32,7 @@ const settledNodes = new Map<string, BackdropNodeSnapshot>([
 const resistome = (overrides: Partial<BackdropResistome> = {}): BackdropResistome => ({
   hasResistomeData: true,
   isPriority: true,
-  priorityLabel: 'WHO Priority',
+  priorityLabel: 'Priority',
   visibleGeneCount: 1,
   totalGeneCount: 2,
   visibleDrugClassCount: 1,
@@ -53,29 +58,36 @@ const singleSettledNode = new Map<string, BackdropNodeSnapshot>([
   ['p1', { x: 0, y: 0, radius: 38 }],
 ])
 
-const fakeContext = () => ({
-  clearRect: vi.fn(),
-  setTransform: vi.fn(),
-  beginPath: vi.fn(),
-  moveTo: vi.fn(),
-  lineTo: vi.fn(),
-  quadraticCurveTo: vi.fn(),
-  closePath: vi.fn(),
-  stroke: vi.fn(),
-  fill: vi.fn(),
-  fillRect: vi.fn(),
-  strokeText: vi.fn(),
-  fillText: vi.fn(),
-  measureText: vi.fn(() => ({ width: 0 })),
-  font: '',
-  textAlign: '',
-  textBaseline: '',
-  lineJoin: '',
-  lineWidth: 0,
-  strokeStyle: '',
-  fillStyle: '',
-  globalAlpha: 1,
-})
+const fakeContext = () => {
+  const context = {
+    clearRect: vi.fn(),
+    setTransform: vi.fn(),
+    beginPath: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    quadraticCurveTo: vi.fn(),
+    closePath: vi.fn(),
+    stroke: vi.fn(),
+    fill: vi.fn(),
+    fillRect: vi.fn(),
+    strokeText: vi.fn(),
+    // Records the font each text was last painted with, so tests can assert on sizes.
+    fillText: vi.fn((text: string) => {
+      context.fontByText.set(text, context.font)
+    }),
+    fontByText: new Map<string, string>(),
+    measureText: vi.fn(() => ({ width: 0 })),
+    font: '',
+    textAlign: '',
+    textBaseline: '',
+    lineJoin: '',
+    lineWidth: 0,
+    strokeStyle: '',
+    fillStyle: '',
+    globalAlpha: 1,
+  }
+  return context
+}
 
 let context: ReturnType<typeof fakeContext>
 const originalGetContext = HTMLCanvasElement.prototype.getContext
@@ -139,8 +151,12 @@ function giveSize(canvas: HTMLCanvasElement, width: number, height: number): voi
   Object.defineProperty(canvas, 'clientHeight', { configurable: true, get: () => height })
 }
 
-const paintedNames = () => context.fillText.mock.calls.map(([text]) => text as string)
-const paintedFontSize = () => Number(context.font.match(/ ([\d.]+)px/)?.[1])
+const paintedNames = () => paintedLines(context.fillText.mock.calls)
+/** CSS-pixel font size the given text was last painted at. */
+const paintedFontSize = (text: string) =>
+  Number(context.fontByText.get(text)?.match(/ ([\d.]+)px/)?.[1])
+/** World-space title size for a map with one pinned pathogen. */
+const SINGLE_TITLE_SIZE = backdropFontSizeForPathogenCount(1)
 const paintedPosition = (name: string) => {
   const call = (context.fillText.mock.calls as unknown as Array<[string, number, number]>).find(
     ([text]) => text === name,
@@ -180,9 +196,12 @@ describe('GraphBackdrop', () => {
     handle()?.settle()
 
     expect(paintedNames()).toEqual(['Klebsiella pneumoniae', 'Escherichia coli'])
+    // Titles shrink as more pathogens share the map.
+    expect(paintedFontSize('Escherichia coli')).toBeCloseTo(backdropFontSizeForPathogenCount(2))
+    expect(backdropFontSizeForPathogenCount(2)).toBeLessThan(SINGLE_TITLE_SIZE)
   })
 
-  it('keeps the same large pathogen title without switching to cards or subtitles', () => {
+  it('keeps the compact title and one-line subtitle at every zoom level', () => {
     let viewport = { zoom: 1, panX: 0, panY: 0 }
     const { canvas, handle } = renderBackdrop(() => viewport, {
       landmarks: [richLandmark()],
@@ -193,19 +212,30 @@ describe('GraphBackdrop', () => {
     handle()?.settle()
 
     expect(context.fill).not.toHaveBeenCalled()
-    expect(paintedNames()).toEqual(['Klebsiella pneumoniae'])
-    expect(paintedFontSize()).toBe(64)
+    expect(paintedNames()).toEqual([
+      'Klebsiella pneumoniae',
+      'Priority · harbors 2 genes · resists 1 drug class · 50% plasmid-borne',
+    ])
+    // A lone pathogen gets the largest title, scaled by the zoom like a map label.
+    expect(paintedFontSize('Klebsiella pneumoniae')).toBeCloseTo(SINGLE_TITLE_SIZE)
 
     context.fillText.mockClear()
-    viewport = { zoom: 2, panX: 0, panY: 0 }
+    viewport = { zoom: 0.4, panX: 0, panY: 0 }
     handle()?.repaint()
 
     expect(context.fill).not.toHaveBeenCalled()
-    expect(paintedNames()).toEqual(['Klebsiella pneumoniae'])
-    expect(paintedFontSize()).toBe(128)
+    expect(paintedNames()).toEqual([
+      'Klebsiella pneumoniae',
+      'Priority · harbors 2 genes · resists 1 drug class · 50% plasmid-borne',
+    ])
+    expect(paintedFontSize('Klebsiella pneumoniae')).toBeCloseTo(SINGLE_TITLE_SIZE * 0.4)
+    // The subtitle keeps its proportion to the title.
+    expect(paintedFontSize('Priority') / paintedFontSize('Klebsiella pneumoniae')).toBeCloseTo(
+      28 / 64,
+    )
   })
 
-  it('keeps large titles at high device pixel ratios without semantic cards', () => {
+  it('keeps compact labels in CSS pixels at high device pixel ratios', () => {
     const originalRatio = window.devicePixelRatio
     Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 2 })
     try {
@@ -217,16 +247,24 @@ describe('GraphBackdrop', () => {
       giveSize(canvas, 800, 600)
 
       handle()?.settle()
+      // 0.8 device-pixel zoom / DPR 2 = 0.4 CSS zoom.
       expect(context.fill).not.toHaveBeenCalled()
-      expect(paintedNames()).toEqual(['Klebsiella pneumoniae'])
-      expect(paintedFontSize()).toBeCloseTo(25.6)
+      expect(paintedNames()).toEqual([
+        'Klebsiella pneumoniae',
+        'Priority · harbors 2 genes · resists 1 drug class · 50% plasmid-borne',
+      ])
+      expect(paintedFontSize('Klebsiella pneumoniae')).toBeCloseTo(SINGLE_TITLE_SIZE * 0.4)
 
       context.fillText.mockClear()
       viewport = { zoom: 1.8, panX: 0, panY: 0 }
       handle()?.repaint()
+      // 1.8 / 2 = 0.9 CSS zoom keeps the same compact label.
       expect(context.fill).not.toHaveBeenCalled()
-      expect(paintedNames()).toEqual(['Klebsiella pneumoniae'])
-      expect(paintedFontSize()).toBeCloseTo(57.6)
+      expect(paintedNames()).toEqual([
+        'Klebsiella pneumoniae',
+        'Priority · harbors 2 genes · resists 1 drug class · 50% plasmid-borne',
+      ])
+      expect(paintedFontSize('Klebsiella pneumoniae')).toBeCloseTo(SINGLE_TITLE_SIZE * 0.9)
     } finally {
       Object.defineProperty(window, 'devicePixelRatio', {
         configurable: true,
@@ -235,8 +273,7 @@ describe('GraphBackdrop', () => {
     }
   })
 
-  it('paints long pathogen names in full without wrapping or card metadata', () => {
-    const fullName = 'An exceptionally long pathogen name that remains one large canvas label'
+  it('keeps zero-edge fallback subtitles informative without card rendering', () => {
     const zeroEdge = resistome({
       visibleGeneCount: 0,
       totalGeneCount: 42,
@@ -248,8 +285,9 @@ describe('GraphBackdrop', () => {
       plasmidPercentage: (16 / 42) * 100,
       signatureGenes: [],
     })
+    const longName = 'An exceptionally long pathogen name that stays one compact label'
     const { canvas, handle } = renderBackdrop(() => ({ zoom: 1, panX: 0, panY: 0 }), {
-      landmarks: [richLandmark({ name: fullName, resistome: zeroEdge })],
+      landmarks: [richLandmark({ name: longName, resistome: zeroEdge })],
       getNodes: () => singleSettledNode,
     })
     giveSize(canvas, 800, 600)
@@ -257,10 +295,13 @@ describe('GraphBackdrop', () => {
     handle()?.settle()
 
     expect(context.fill).not.toHaveBeenCalled()
-    expect(paintedNames()).toEqual([fullName])
+    expect(paintedNames()).toEqual([
+      longName,
+      'Priority · harbors 42 genes · resists 9 drug classes · 38% plasmid-borne',
+    ])
   })
 
-  it('refreshes metadata once without moving the large title or rendering on later pan/zoom', () => {
+  it('refreshes metadata once without moving the label or rendering on later pan/zoom', () => {
     const initial = richLandmark()
     const onRender = vi.fn()
     const { canvas, handle, rerender } = renderBackdrop(
@@ -278,12 +319,12 @@ describe('GraphBackdrop', () => {
 
     rerender({
       landmarks: [richLandmark({
-        resistome: resistome({ visibleGeneCount: 2, totalGeneCount: 2 }),
+        resistome: resistome({ visibleGeneCount: 2, totalGeneCount: 3 }),
       })],
     })
 
     expect(onRender).toHaveBeenCalledTimes(1)
-    expect(paintedNames()).toEqual(['Klebsiella pneumoniae', 'Klebsiella pneumoniae'])
+    expect(paintedNames()).toContain('Priority · harbors 3 genes · resists 1 drug class · 50% plasmid-borne')
     expect(paintedPosition('Klebsiella pneumoniae')).toEqual(before)
 
     // The refreshed decoration is cached back into the settled placement. Later

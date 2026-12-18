@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   BACKDROP_INK_OPACITY,
+  BACKDROP_MAX_FONT_SCALE,
   BACKDROP_WORLD_FONT_SIZE,
+  backdropFontSizeForPathogenCount,
   estimateLabelWidth,
+  formatResistomeSubtitle,
   type BackdropLandmark,
   type BackdropResistome,
   type BackdropViewport,
@@ -27,7 +30,7 @@ const landmark: BackdropLandmark = { id: 'p1', name: 'Klebsiella pneumoniae', x:
 const richResistome = (overrides: Partial<BackdropResistome> = {}): BackdropResistome => ({
   hasResistomeData: true,
   isPriority: true,
-  priorityLabel: 'WHO Priority',
+  priorityLabel: 'Priority',
   visibleGeneCount: 1,
   totalGeneCount: 2,
   visibleDrugClassCount: 1,
@@ -120,6 +123,69 @@ describe('pathogenNamesLayer', () => {
     expect(context.font).toContain(`${BACKDROP_WORLD_FONT_SIZE}px`)
   })
 
+  it('paints coloured subtitle segments at full graph brightness', () => {
+    const rich = { ...landmark, resistome: richResistome() }
+    const [name] = computeBackdropNames(
+      [rich],
+      new Map([['p1', { x: 0, y: 0, radius: BACKDROP_DEFAULT_NODE_WORLD_RADIUS }]]),
+      [],
+      estimateLabelWidth,
+    )
+    const { context, alphas } = fakeContext()
+
+    pathogenNamesLayer.paint(paintContext(context, { names: [name] }))
+
+    // The title keeps the mural's ink opacity; subtitle pieces are fully opaque.
+    expect(alphas[0]).toBeCloseTo(BACKDROP_INK_OPACITY)
+    expect(alphas.length).toBeGreaterThan(2)
+    for (const alpha of alphas.slice(1)) {
+      expect(alpha).toBeCloseTo(1)
+    }
+    // Segments are painted left-aligned, then the caller's alignment is restored.
+    expect(context.textAlign).toBe('center')
+  })
+
+  it('paints an ellipsized subtitle in plain ink at the title opacity', () => {
+    const long = {
+      ...landmark,
+      resistome: richResistome({ totalGeneCount: 10 ** 20, totalDrugClassCount: 10 ** 20 }),
+    }
+    const [name] = computeBackdropNames(
+      [long],
+      new Map([['p1', { x: 0, y: 0, radius: BACKDROP_DEFAULT_NODE_WORLD_RADIUS }]]),
+      [],
+      estimateLabelWidth,
+    )
+    const { context, alphas } = fakeContext()
+
+    pathogenNamesLayer.paint(paintContext(context, { names: [name] }))
+
+    const texts = (context.fillText.mock.calls as unknown as Array<[string]>).map(([text]) => text)
+    expect(texts).toHaveLength(2)
+    expect(texts[1].endsWith('…')).toBe(true)
+    expect(alphas).toEqual([BACKDROP_INK_OPACITY, BACKDROP_INK_OPACITY].map((a) => expect.closeTo(a)))
+  })
+
+  it('measures on the paint context when a name has no placement decoration', () => {
+    const { context } = fakeContext()
+    const measureText = vi.fn((text: string) => ({ width: text.length * 10 }))
+    const rich = { ...landmark, resistome: richResistome() }
+
+    pathogenNamesLayer.paint(
+      paintContext(Object.assign(context, { measureText }), {
+        names: [{ ...placed, landmark: rich }],
+      }),
+    )
+
+    expect(measureText).toHaveBeenCalled()
+    // Segments are laid out with the measured widths: each starts where the last ended.
+    const segments = (context.fillText.mock.calls as unknown as Array<[string, number]>).slice(1)
+    for (let index = 1; index < segments.length; index += 1) {
+      const [previousText, previousX] = segments[index - 1]
+      expect(segments[index][1]).toBeCloseTo(previousX + previousText.length * 10)
+    }
+  })
+
   it('takes the halo colour from the theme background, light or dark', () => {
     const dark = fakeContext()
 
@@ -192,9 +258,22 @@ describe('computeBackdropNames', () => {
     // A lone pathogen gets its name centred below it, clear of its own node.
     expect(name.x).toBeCloseTo(0)
     expect(name.y).toBeGreaterThan(BACKDROP_DEFAULT_NODE_WORLD_RADIUS)
-    expect(name.fontSize).toBe(BACKDROP_WORLD_FONT_SIZE)
+    // A lone pathogen has the whole map to itself, so its name uses the largest scale.
+    expect(name.fontSize).toBe(BACKDROP_WORLD_FONT_SIZE * BACKDROP_MAX_FONT_SCALE)
     expect(name.text).toBe(landmark.name)
     expect(name.alpha).toBe(1)
+  })
+
+  it('enlarges names on sparse maps and returns to the base size on crowded ones', () => {
+    expect(backdropFontSizeForPathogenCount(1)).toBe(BACKDROP_WORLD_FONT_SIZE * BACKDROP_MAX_FONT_SCALE)
+    expect(backdropFontSizeForPathogenCount(3)).toBeCloseTo(BACKDROP_WORLD_FONT_SIZE * 2)
+    expect(backdropFontSizeForPathogenCount(12)).toBe(BACKDROP_WORLD_FONT_SIZE)
+    expect(backdropFontSizeForPathogenCount(40)).toBe(BACKDROP_WORLD_FONT_SIZE)
+    for (let count = 1; count < 20; count += 1) {
+      expect(backdropFontSizeForPathogenCount(count + 1)).toBeLessThanOrEqual(
+        backdropFontSizeForPathogenCount(count),
+      )
+    }
   })
 
   it('moves the name clear of a cluster member sitting where it would go', () => {
@@ -248,7 +327,7 @@ describe('computeBackdropNames', () => {
     expect(name.alpha).toBeCloseTo(BACKDROP_LABEL_ALPHA_FLOOR)
   })
 
-  it('carries measured field-card bounds and ample angular space into painting', () => {
+  it('carries the measured title/subtitle bounds and ample angular space into painting', () => {
     const rich = { ...landmark, resistome: richResistome() }
     const [name] = computeBackdropNames(
       [rich],
@@ -260,9 +339,10 @@ describe('computeBackdropNames', () => {
     expect(name.landmark).toBe(rich)
     expect(name.ampleAngularSpace).toBe(true)
     expect(name.decoration).toBeDefined()
-    expect(name.decoration?.width).toBeGreaterThanOrEqual(name.decoration?.card.width ?? 0)
-    expect(name.decoration?.height).toBeGreaterThanOrEqual(name.decoration?.card.height ?? 0)
-    expect(name.decoration?.card.signatureLines).toEqual(['Signature: KPC-2 (11.5%)'])
+    expect(name.decoration?.width).toBeGreaterThanOrEqual(
+      estimateLabelWidth(rich.name, name.fontSize),
+    )
+    expect(name.decoration?.subtitle).toBe(formatResistomeSubtitle(rich.resistome))
   })
 
   it('refreshes only decoration while preserving the settled placement and angular metadata', () => {

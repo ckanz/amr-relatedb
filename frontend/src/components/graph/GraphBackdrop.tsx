@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, type Ref } from 'react'
 import type { BackdropLandmark } from '../../graph/pathogenBackdrop'
-import { BACKDROP_DEFAULT_INK, estimateLabelWidth } from '../../graph/pathogenBackdrop'
+import { BACKDROP_DEFAULT_INK, measureBackdropText } from '../../graph/pathogenBackdrop'
 import type { BackdropRelationship } from '../../graph/backdrop/namePlacement'
 import {
-  backdropNameFont,
   computeBackdropNames,
   refreshBackdropNameDecoration,
 } from '../../graph/backdrop/pathogenNames'
@@ -90,22 +89,6 @@ function now(): number {
   return typeof performance !== 'undefined' && typeof performance.now === 'function'
     ? performance.now()
     : Date.now()
-}
-
-/** Measures backdrop text on the canvas, with a deterministic fallback in jsdom. */
-function measureCanvasText(
-  context: CanvasRenderingContext2D | null,
-  text: string,
-  fontSize: number,
-): number {
-  if (context !== null && typeof context.measureText === 'function') {
-    context.font = backdropNameFont(fontSize)
-    const measured = context.measureText(text).width
-    if (Number.isFinite(measured) && measured > 0) {
-      return measured
-    }
-  }
-  return estimateLabelWidth(text, fontSize)
 }
 
 /**
@@ -230,7 +213,7 @@ export function GraphBackdrop({
           placement.names[index] = refreshBackdropNameDecoration(
             name,
             landmark,
-            (text, fontSize) => measureCanvasText(context, text, fontSize),
+            (text, fontSize) => measureBackdropText(context, text, fontSize),
           )
         }
         visibleNames.push(placement.names[index])
@@ -280,7 +263,7 @@ export function GraphBackdrop({
 
     const context = canvasRef.current?.getContext('2d') ?? null
     const measure = (name: string, fontSize: number): number =>
-      measureCanvasText(context, name, fontSize)
+      measureBackdropText(context, name, fontSize)
 
     placementRef.current = {
       key,

@@ -14,8 +14,7 @@ import { useExplorerState, type ExplorerDataSource } from './hooks/useExplorerSt
 import { useHydration } from './hooks/useHydration'
 import { usePersistentTheme } from './hooks/usePersistentTheme'
 import { useQueryRunner } from './hooks/useQueryRunner'
-import { useVisibleGraph } from './hooks/useVisibleGraph'
-import { getProtectedNodeIds } from './queryPresets'
+import { getFocusSummary, getProtectedNodeIds } from './queryPresets'
 
 configureRelateInit(async () => {
   await init({ module_or_path: wasmUrl })
@@ -57,13 +56,7 @@ function App() {
     queryElapsedRef.current = recordQueryElapsed
   }, [recordQueryElapsed])
   const protectedNodeIds = useMemo(() => getProtectedNodeIds(activeQuery), [activeQuery])
-  const visibleGraph = useVisibleGraph(
-    explorer.graphState.nodes,
-    explorer.graphState.relationships,
-    explorer.filters,
-    explorer.displayOptions,
-    protectedNodeIds,
-  )
+  const focusSummary = useMemo(() => getFocusSummary(activeQuery), [activeQuery])
 
   return (
     <div className={`app-shell ndl-theme-${theme}`}>
@@ -84,7 +77,9 @@ function App() {
           disabled={!isReady}
           isQuerying={queryUi.isQuerying}
           activeQuery={activeQuery}
-          graphNodes={visibleGraph.nodes}
+          // The loaded graph, not the drawn one: hiding a layer must not clear the
+          // sidebar's focus or comparison.
+          graphNodes={explorer.graphState.nodes}
           onQueryChange={handleQueryChange}
         />
         <main className="app-main">
@@ -92,6 +87,8 @@ function App() {
             explorer={explorer}
             isReady={isReady}
             protectedNodeIds={protectedNodeIds}
+            theme={theme}
+            focusSummary={focusSummary}
           />
         </main>
       </div>

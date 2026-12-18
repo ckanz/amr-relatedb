@@ -3,9 +3,15 @@ import { Banner, Skeleton, TextInput, Typography } from '@neo4j-ndl/react'
 import { MagnifyingGlassOutlineIcon } from '@neo4j-ndl/react/icons'
 import { getAtlasHubSummaries, type AtlasHubSummary } from '../db/directoryQueries'
 import { compareIds, compareNames } from '../db/sorting'
+import { NON_PRIORITY_PATHOGEN_COLOR } from '../graph/nvlStyling'
 import { useAsyncResource } from '../hooks/useAsyncResource'
+import {
+  compareModifierLabel,
+  hasCompareModifier,
+  useModifierKey,
+} from '../hooks/useModifierKey'
 import type { ActiveQuery } from '../queryPresets'
-import type { GraphNode, QueryFilters } from '../types/amr'
+import { LABEL_COLORS, type GraphNode, type QueryFilters } from '../types/amr'
 
 type PathogensQuery = Extract<ActiveQuery, { type: 'pathogens' }>
 
@@ -20,7 +26,7 @@ export interface PathogenExplorerPanelProps {
   /** Prevents successive toggles from overwriting a comparison query that is still pending. */
   isQuerying: boolean
   activeQuery: ActiveQuery | null
-  /** Nodes currently visible in the scene, used to keep compare ticks in sync with the canvas. */
+  /** Nodes loaded in the scene, used to keep compare ticks in sync with the canvas. */
   graphNodes: ReadonlyMap<string, GraphNode>
   onQueryChange: (query: ActiveQuery) => void
 }
@@ -56,6 +62,8 @@ export function PathogenExplorerPanel({
 }: PathogenExplorerPanelProps) {
   const [filterText, setFilterText] = useState('')
   const [showSelectedOnly, setShowSelectedOnly] = useState(false)
+  const modifierPressed = useModifierKey()
+  const modifierLabel = compareModifierLabel()
   // `disabled` is true until the database is hydrated, so the load must wait for it.
   const { data, status, error } = useAsyncResource(
     () => getAtlasHubSummaries('Pathogen', filters),
@@ -113,15 +121,6 @@ export function PathogenExplorerPanel({
 
   return (
     <div className="entity-browser pathogen-explorer-panel">
-      {selection.length > 0 && (
-        <div className="pathogen-compare-tray" aria-label="Selected pathogens">
-          <Typography variant="body-small" className="entity-browser-muted" aria-live="polite">
-            {selection.length === 1
-              ? 'Focused on 1 pathogen'
-              : `Comparing ${selection.length} pathogens`}
-          </Typography>
-        </div>
-      )}
       <TextInput
         label="Filter pathogens"
         placeholder="Filter by name…"
@@ -143,6 +142,9 @@ export function PathogenExplorerPanel({
         />
         <span>Selected only</span>
       </label>
+      <Typography variant="body-small" className="entity-browser-hint">
+        Click a card to focus only it. Use + Compare or {modifierLabel}-click to add or remove.
+      </Typography>
       <Typography variant="body-small" className="entity-browser-count" aria-live="polite">
         {visiblePathogens.length} matching{' '}
         {visiblePathogens.length === 1 ? 'pathogen' : 'pathogens'}
@@ -163,7 +165,6 @@ export function PathogenExplorerPanel({
           error === null &&
           visiblePathogens.map((pathogen) => {
             const isSelected = selectedIds.has(pathogen.id)
-            const isFocused = isSelected && selection.length === 1
             const compareDisabled =
               disabled || isQuerying || (isSelected && selection.length === 1)
             return (
@@ -172,28 +173,53 @@ export function PathogenExplorerPanel({
                   type="button"
                   className="entity-browser-item pathogen-row-focus"
                   disabled={disabled}
-                  aria-pressed={isFocused}
-                  onClick={() => emit([{ id: pathogen.id, name: pathogen.name }])}
+                  aria-current={isSelected ? 'true' : undefined}
+                  data-modifier={modifierPressed && !isQuerying ? 'true' : undefined}
+                  title={
+                    modifierPressed
+                      ? 'Add or remove from comparison'
+                      : `Focus only this pathogen (${modifierLabel}-click to compare)`
+                  }
+                  onClick={(event) => {
+                    if (hasCompareModifier(event)) {
+                      // Like the + Compare checkbox, comparison waits for the running query.
+                      if (!isQuerying) {
+                        toggleCompare({ id: pathogen.id, name: pathogen.name })
+                      }
+                    } else {
+                      emit([{ id: pathogen.id, name: pathogen.name }])
+                    }
+                  }}
                 >
                   <span className="entity-browser-item-heading">
                     <span className="entity-browser-item-name">{pathogen.name}</span>
                   </span>
                   <span className="entity-browser-item-metadata">
-                    {pathogen.isPriority && (
-                      <span
-                        className="pathogen-priority-dot"
-                        role="img"
-                        title="Priority pathogen"
-                        aria-label="Priority pathogen"
-                      />
-                    )}
+                    <span
+                      className="pathogen-priority-dot"
+                      style={{
+                        backgroundColor: pathogen.isPriority
+                          ? LABEL_COLORS.Pathogen
+                          : NON_PRIORITY_PATHOGEN_COLOR,
+                      }}
+                      role="img"
+                      title={pathogen.isPriority ? 'Priority pathogen' : 'Non-priority pathogen'}
+                      aria-label={
+                        pathogen.isPriority ? 'Priority pathogen' : 'Non-priority pathogen'
+                      }
+                    />
                     <span className="pathogen-row-meta">
                       {pathogen.geneCount} {pathogen.geneCount === 1 ? 'gene' : 'genes'} ·{' '}
                       {pathogen.plasmidBorneCount} spreadable
                     </span>
                   </span>
                 </button>
-                <label className="pathogen-compare-toggle">
+                <label
+                  className={`pathogen-compare-toggle${
+                    compareDisabled ? ' pathogen-compare-toggle-disabled' : ''
+                  }`}
+                  title="Add or remove from comparison without changing the other cards"
+                >
                   <input
                     type="checkbox"
                     checked={isSelected}

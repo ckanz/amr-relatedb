@@ -229,7 +229,7 @@ async function expectNodes(...ids: string[]): Promise<void> {
   )
 }
 
-async function clickButton(name: string): Promise<void> {
+async function clickButton(name: string | RegExp): Promise<void> {
   await userEvent.setup().click(screen.getByRole('button', { name }))
 }
 
@@ -282,8 +282,8 @@ async function runInteractionSequence(side: 'app' | 'widget'): Promise<void> {
     await expectNodes(LANDING.id)
   }
 
-  // 1. Toggle a layer (the Mechanism layer pill in the shared graph key).
-  await clickButton('Mechanism')
+  // 1. Toggle a layer (the Mechanism pill, which also covers USES_MECHANISM links).
+  await clickButton(/Mechanism/)
 
   // 2. Pick a layout through the shared canvas controls.
   await clickButton('Circular')
@@ -366,6 +366,7 @@ describe('Canvas tab and MCP widget parity', () => {
     expect(widgetProps.displayOptions).toEqual({
       ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
       showMechanisms: true,
+      showUsesMechanism: true,
     })
     expect([...(widgetProps.protectedNodeIds ?? [])]).toEqual(['path-a', 'path-b'])
   })

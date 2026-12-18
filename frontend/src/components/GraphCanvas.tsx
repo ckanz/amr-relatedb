@@ -22,10 +22,15 @@ import {
 import { getHoverHighlightNodeIds, NODE_HOVER_DEBOUNCE_MS } from '../graph/nodeHover'
 import { toNvlNode, toNvlRelationship } from '../graph/nvlStyling'
 import { GRAPH_MAX_ZOOM, useGraphLayout } from '../hooks/useGraphLayout'
+import {
+  HOVER_DIM_ANIMATION_MAX_ELEMENTS,
+  useHoverDimTransition,
+} from '../hooks/useHoverDimTransition'
 import { useVisibleGraph } from '../hooks/useVisibleGraph'
 import type { GraphStateApi } from '../hooks/useGraphState'
 import type { NodeExpansionApi } from '../hooks/useNodeExpansion'
 import type { GraphDisplayOptions, LayoutMode, QueryFilters } from '../types/amr'
+import type { AppTheme } from '../theme'
 import { GraphBackdrop, type GraphBackdropHandle, type NvlViewportSnapshot } from './graph/GraphBackdrop'
 import { GraphControls } from './graph/GraphControls'
 import { GraphKey, type GraphKeyCounts } from './graph/GraphKey'
@@ -41,9 +46,16 @@ export interface GraphCanvasProps {
   onLayoutChange: (layout: LayoutMode) => void
   displayOptions: GraphDisplayOptions
   onDisplayOptionsChange: (options: GraphDisplayOptions) => void
-  /** IDs (e.g. a searched gene or hub) that layer toggles must never hide. */
+  /**
+   * IDs of the view's subject (focused or compared pathogens and antibiotics). Layer
+   * toggles still hide them; automatic clean-up of nodes left without links never does.
+   */
   protectedNodeIds?: ReadonlySet<string> | ReadonlyArray<string>
   emptyStateDescription?: string
+  /** Active app theme, used for canvas-native colours such as the minimap viewport outline. */
+  theme: AppTheme
+  /** Legend summary of the focused or compared entities; omit when nothing is focused. */
+  focusSummary?: string | null
 }
 
 const DEFAULT_EMPTY_STATE_DESCRIPTION =
@@ -90,6 +102,8 @@ export function GraphCanvas({
   onDisplayOptionsChange,
   protectedNodeIds,
   emptyStateDescription = DEFAULT_EMPTY_STATE_DESCRIPTION,
+  theme,
+  focusSummary = null,
 }: GraphCanvasProps) {
   const { nodes, relationships, selectedNodeId, clear, setSelectedNodeId } = graphState
   const { invalidate } = expansion
@@ -124,12 +138,31 @@ export function GraphCanvas({
     protectedNodeIds,
   )
   const { nodes: visibleNodes, relationships: visibleRelationships } = visibleGraph
-  const { nvlOptions } = useGraphLayout(layout, minimapContainer)
+  const { nvlOptions } = useGraphLayout(layout, minimapContainer, theme)
+  // NVL reads its styling at construction; restart with the new overlay colour when the
+  // app theme flips so the minimap viewport outline stays visible on the new background.
+  const previousThemeRef = useRef(theme)
+  useEffect(() => {
+    if (previousThemeRef.current === theme) {
+      return
+    }
+    previousThemeRef.current = theme
+    if (typeof nvlRef.current?.restart === 'function') {
+      nvlRef.current.restart({ styling: nvlOptions.styling }, true)
+    }
+  }, [theme, nvlOptions.styling])
   // Pinning is always active in the force-directed layout, with no cap on how many
-  // pathogens can be pinned.
+  // pathogens can be pinned. The ring radius uses the full loaded graph size so layer
+  // toggles that hide nodes never move the pinned anchors.
+  const totalNodeCount = nodes.size
   const pinMap = useMemo(
-    () => computePathogenPinMap(Array.from(visibleNodes.values()), layout === 'forceDirected'),
-    [visibleNodes, layout],
+    () =>
+      computePathogenPinMap(
+        Array.from(visibleNodes.values()),
+        layout === 'forceDirected',
+        totalNodeCount,
+      ),
+    [visibleNodes, layout, totalNodeCount],
   )
   // Pinned pathogens become map landmarks with metadata from the same visible subgraph.
   const backdropLandmarks = useMemo(
@@ -172,16 +205,19 @@ export function GraphCanvas({
       ? null
       : getHoverHighlightNodeIds(hoveredNode, visibleNodes, visibleRelationships)
   }, [hoverHighlightNodeId, visibleNodes, visibleRelationships])
+  // Ease the de-emphasis in and out rather than snapping between opacities. Every fade
+  // level re-styles each dimmed element, so large graphs snap instead.
+  const { highlightIds: dimHighlightIds, dimOpacity } = useHoverDimTransition(hoverHighlightIds, {
+    animate: visibleNodes.size + visibleRelationships.size <= HOVER_DIM_ANIMATION_MAX_ELEMENTS,
+  })
   const keyCounts = useMemo<GraphKeyCounts>(() => {
     const counts: GraphKeyCounts = {
-      pathogens: 0,
       resistanceGenes: 0,
       drugClasses: 0,
       mechanisms: 0,
     }
     for (const node of nodes.values()) {
-      if (node.label === 'Pathogen') counts.pathogens += 1
-      else if (node.label === 'ResistanceGene') counts.resistanceGenes += 1
+      if (node.label === 'ResistanceGene') counts.resistanceGenes += 1
       else if (node.label === 'DrugClass') counts.drugClasses += 1
       else if (node.label === 'Mechanism') counts.mechanisms += 1
     }
@@ -394,8 +430,9 @@ export function GraphCanvas({
       },
       onZoomAndPan: (zoom, panX, panY) => {
         hideNodeHover()
-        // NVL reports the requested zoom before applying maxZoom. Clamp the override
-        // so the backdrop cannot paint a frame beyond the nodes' capped viewport.
+        // NVL clamps its own viewport to maxZoom but reports the requested zoom here.
+        // Clamp the override so the backdrop cannot paint a frame beyond the nodes'
+        // capped viewport.
         repaintBackdrop({ zoom: Math.min(zoom, GRAPH_MAX_ZOOM), panX, panY })
       },
       onHover: handleNodeHover,
@@ -442,16 +479,18 @@ export function GraphCanvas({
         const nvlNode = toNvlNode(node, {
           selectedNodeId,
           pinPosition,
-          dimmed: hoverHighlightIds !== null && !hoverHighlightIds.has(node.id),
+          dimmed: dimHighlightIds !== null && !dimHighlightIds.has(node.id),
+          dimOpacity,
         })
         return pinPosition === undefined && node.label === 'Pathogen'
           ? { ...nvlNode, pinned: false }
           : nvlNode
       }),
-    [visibleNodes, selectedNodeId, pinMap, hoverHighlightIds],
+    [visibleNodes, selectedNodeId, pinMap, dimHighlightIds, dimOpacity],
   )
   const pinnedPositions = useMemo<Node[]>(
-    () => Array.from(pinMap, ([id, { x, y }]) => ({ id, x, y })),
+    // Include `pinned: true` so each layer-driven reapply also reaffirms NVL's pin flag.
+    () => Array.from(pinMap, ([id, { x, y }]) => ({ id, x, y, pinned: true })),
     [pinMap],
   )
   // The wrapper's `positions` prop would not wake a settled force layout, so apply the anchors
@@ -468,11 +507,12 @@ export function GraphCanvas({
         toNvlRelationship(rel, filters, {
           // A relationship belongs to the hovered connection only when both ends do.
           dimmed:
-            hoverHighlightIds !== null &&
-            !(hoverHighlightIds.has(rel.from) && hoverHighlightIds.has(rel.to)),
+            dimHighlightIds !== null &&
+            !(dimHighlightIds.has(rel.from) && dimHighlightIds.has(rel.to)),
+          dimOpacity,
         }),
       ),
-    [filters, visibleRelationships, hoverHighlightIds],
+    [filters, visibleRelationships, dimHighlightIds, dimOpacity],
   )
   const nvlCallbacks = useMemo<ExternalCallbacks>(
     () => ({
@@ -634,19 +674,23 @@ export function GraphCanvas({
         onZoom={handleZoom}
         onClear={handleClear}
       />
-      {nodes.size > 0 && (
-        <GraphKey
-          displayOptions={displayOptions}
-          onDisplayOptionsChange={onDisplayOptionsChange}
-          filters={filters}
-          counts={keyCounts}
+      {/* The legend and notices share one top band so notices never cover the legend. */}
+      <div className="graph-overlay-top">
+        {nodes.size > 0 && (
+          <GraphKey
+            displayOptions={displayOptions}
+            onDisplayOptionsChange={onDisplayOptionsChange}
+            filters={filters}
+            counts={keyCounts}
+            focusSummary={focusSummary}
+          />
+        )}
+        <GraphNotices
+          initializationError={initializationError}
+          onDismissInitializationError={() => setInitializationError(null)}
+          expansion={expansion}
         />
-      )}
-      <GraphNotices
-        initializationError={initializationError}
-        onDismissInitializationError={() => setInitializationError(null)}
-        expansion={expansion}
-      />
+      </div>
     </section>
   )
 }

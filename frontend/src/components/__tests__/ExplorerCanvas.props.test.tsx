@@ -90,12 +90,6 @@ vi.mock('../../components/ExplorerSidebar', () => ({
       >
         load quick view
       </button>
-      <button
-        type="button"
-        onClick={() => onQueryChange({ type: 'preset', presetId: 'efflux-pumps' })}
-      >
-        load efflux pumps
-      </button>
     </div>
   ),
 }))
@@ -207,17 +201,15 @@ describe('App GraphWorkspace props', () => {
 
     expect(latestProps().layout).toBe('forceDirected')
     expect(latestProps().protectedNodeIds).toEqual(['drug-a', 'drug-b'])
+    expect(latestProps().focusSummary).toBe('Comparing 2 antibiotics')
   })
 
-  it('keeps the shell-owned props for preset and quick-view queries', async () => {
-    vi.mocked(executeActiveQuery).mockImplementation(async (query: ActiveQuery) => {
-      if (query.type !== 'preset') {
-        return LANDING_RESULT
-      }
-      return query.presetId === 'efflux-pumps'
-        ? resultOf(graphOf(makeNode('mech_antibiotic_efflux', 'Mechanism')))
-        : resultOf(graphOf(makeNode('hub-gene-1', 'ResistanceGene')))
-    })
+  it('keeps the shell-owned props for preset queries', async () => {
+    vi.mocked(executeActiveQuery).mockImplementation(async (query: ActiveQuery) =>
+      query.type === 'preset'
+        ? resultOf(graphOf(makeNode('hub-gene-1', 'ResistanceGene')))
+        : LANDING_RESULT,
+    )
     render(<App />)
     await expectNodes(LANDING.id)
 
@@ -225,11 +217,7 @@ describe('App GraphWorkspace props', () => {
     await expectNodes('hub-gene-1')
     expect(latestProps().layout).toBe('forceDirected')
     expect(latestProps().protectedNodeIds).toEqual([])
-
-    await clickButton('load efflux pumps')
-    await expectNodes('mech_antibiotic_efflux')
-    expect(latestProps().layout).toBe('forceDirected')
-    expect(latestProps().protectedNodeIds).toEqual(['mech_antibiotic_efflux'])
+    expect(latestProps().focusSummary).toBeNull()
   })
 
   it('keeps the shell-owned props for search queries', async () => {

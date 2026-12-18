@@ -21,6 +21,7 @@ import {
   makeExpansion,
   makeGraphState,
 } from '../../test/componentTestUtils'
+import { paintedLines } from '../../test/paintedText'
 import { GraphCanvas, type GraphCanvasProps } from '../GraphCanvas'
 
 const nvlMocks = vi.hoisted(() => ({
@@ -100,6 +101,7 @@ function makeProps(overrides: Partial<GraphCanvasProps> = {}): GraphCanvasProps 
     onLayoutChange: vi.fn(),
     displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS },
     onDisplayOptionsChange: vi.fn(),
+    theme: 'dark',
     ...overrides,
   }
 }
@@ -208,8 +210,8 @@ describe('GraphCanvas layouts', () => {
 
       expect(nvlMocks.setNodePositions).toHaveBeenCalledWith(
         [
-          { id: 'path-1', x: -380, y: 0 },
-          { id: 'path-2', x: 380, y: 0 },
+          { id: 'path-1', x: -380, y: 0, pinned: true },
+          { id: 'path-2', x: 380, y: 0, pinned: true },
         ],
         true,
       )
@@ -263,6 +265,37 @@ describe('GraphCanvas layouts', () => {
       })
 
       expect(pinned()).toHaveLength(2)
+    })
+
+    it('keeps pinned anchors fixed when layer toggles change the visible node count', () => {
+      const genes = Array.from({ length: 20 }, (_, index) =>
+        makeNode(`gene-${index + 1}`, 'ResistanceGene'),
+      )
+      const props = makeProps({ graphState: makeGraphState([...pathogens(2), ...genes]) })
+      const { rerender } = render(<GraphCanvas {...props} />)
+      const before = pinned().map(({ id, x, y }) => ({ id, x, y }))
+      const offset = 100 * Math.sqrt(22)
+      expect(before[0]?.id).toBe('path-1')
+      expect(before[0]?.x).toBeCloseTo(-offset)
+      expect(before[1]?.x).toBeCloseTo(offset)
+      nvlMocks.setNodePositions.mockClear()
+
+      rerender(
+        <GraphCanvas
+          {...props}
+          displayOptions={{
+            ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
+            showResistanceGenes: false,
+            showHarbors: false,
+          }}
+        />,
+      )
+
+      expect(pinned().map(({ id, x, y }) => ({ id, x, y }))).toEqual(before)
+      expect(nvlMocks.setNodePositions).toHaveBeenCalledWith(
+        before.map((position) => ({ ...position, pinned: true })),
+        true,
+      )
     })
 
     const backdrop = (): HTMLCanvasElement | null =>
@@ -525,20 +558,20 @@ describe('GraphCanvas layouts', () => {
     expect(nvlMocks.fit).toHaveBeenCalledWith(['node-1', 'node-2'])
   })
 
-  it('zooms relative to the current NVL scale without zooming in past level 2', async () => {
+  it('zooms relative to the current NVL scale without zooming in past level 1.2', async () => {
     const user = userEvent.setup()
-    nvlMocks.getScale.mockReturnValue(1.5)
+    nvlMocks.getScale.mockReturnValue(0.9)
     renderCanvas()
-    expect(latestNvlOptions().maxZoom).toBe(2)
+    expect(latestNvlOptions().maxZoom).toBe(1.2)
 
     await user.click(screen.getByRole('button', { name: 'Zoom in' }))
-    nvlMocks.getScale.mockReturnValue(2)
+    nvlMocks.getScale.mockReturnValue(1.2)
     await user.click(screen.getByRole('button', { name: 'Zoom in' }))
     nvlMocks.getScale.mockReturnValue(4)
     await user.click(screen.getByRole('button', { name: 'Zoom out' }))
 
-    expect(nvlMocks.setZoom).toHaveBeenNthCalledWith(1, 1.5 * 1.2)
-    expect(nvlMocks.setZoom).toHaveBeenNthCalledWith(2, 2)
+    expect(nvlMocks.setZoom).toHaveBeenNthCalledWith(1, 0.9 * 1.2)
+    expect(nvlMocks.setZoom).toHaveBeenNthCalledWith(2, 1.2)
     expect(nvlMocks.setZoom).toHaveBeenNthCalledWith(3, 4 / 1.2)
   })
 
@@ -606,6 +639,20 @@ describe('GraphCanvas layouts', () => {
     expect(latestNvlOptions()).toMatchObject({ renderer: 'webgl' })
     expect(nvlMocks.restart).not.toHaveBeenCalled()
     expect(screen.queryByText(/Large-graph mode hides labels/)).toBeNull()
+  })
+
+  it('uses a white minimap viewport outline in dark mode and restarts it on theme flip', () => {
+    const { rerender } = renderCanvas({ theme: 'dark' })
+    expect(latestNvlOptions().styling?.overlayLineColor).toBe('#FFFFFF')
+    expect(nvlMocks.restart).not.toHaveBeenCalled()
+
+    rerender(<GraphCanvas {...makeProps({ theme: 'light' })} />)
+
+    expect(latestNvlOptions().styling?.overlayLineColor).toBe('#1A1B1D')
+    expect(nvlMocks.restart).toHaveBeenCalledWith(
+      { styling: { overlayLineColor: '#1A1B1D' } },
+      true,
+    )
   })
 
   it('restarts on WebGL with retained positions when the WebGL context is lost', () => {
@@ -925,7 +972,7 @@ describe('GraphCanvas backdrop wiring', () => {
     expect(paintedName('p1')).toBeDefined()
   })
 
-  it('keeps large landmark titles when visible relationships and active filters change', () => {
+  it('shows CARD totals in landmark subtitles whatever the visible graph and filters', () => {
     const graphState = makeGraphState(
       [
         makeNode('p1', 'Pathogen', {
@@ -962,9 +1009,9 @@ describe('GraphCanvas backdrop wiring', () => {
     giveCanvasSize(800, 600)
     settleLayout()
 
-    const initialTexts = context.fillText.mock.calls.map(([text]) => text)
+    const initialTexts = paintedLines(context.fillText.mock.calls)
     expect(context.fill).not.toHaveBeenCalled()
-    expect(initialTexts).toEqual(['p1'])
+    expect(initialTexts).toContain('Priority · harbors 2 genes · resists 1 drug class · 50% plasmid-borne')
 
     context.fillText.mockClear()
     nvlMocks.getNodePositions.mockReturnValue([
@@ -980,8 +1027,10 @@ describe('GraphCanvas backdrop wiring', () => {
     )
     settleLayout()
 
-    const updatedTexts = context.fillText.mock.calls.map(([text]) => text)
-    expect(updatedTexts).toEqual(['p1'])
+    const updatedTexts = paintedLines(context.fillText.mock.calls)
+    expect(context.fill).not.toHaveBeenCalled()
+    // Hiding drug classes and switching prevalence modes leaves the totals unchanged.
+    expect(updatedTexts).toContain('Priority · harbors 2 genes · resists 1 drug class · 50% plasmid-borne')
   })
 
   it('repaints the backdrop through the NVL pan and zoom callbacks', () => {
@@ -1031,25 +1080,25 @@ describe('GraphCanvas backdrop wiring', () => {
     nvlMocks.getPan.mockReturnValue({ x: 0, y: 0 })
     settleLayout()
 
-    interact('onZoomAndPan', 2, 100, 50)
+    interact('onZoomAndPan', 1.2, 100, 50)
     flushFrame()
 
-    // The name sits centred under the pathogen at the origin, so at 2x zoom with
-    // panX = 100 it projects to x = (0 - 100) * 2 + 400 = 200.
-    expect(paintedName('p1').x).toBeCloseTo(200)
+    // The name sits centred under the pathogen at the origin, so at 1.2x zoom with
+    // panX = 100 it projects to x = (0 - 100) * 1.2 + 400 = 280.
+    expect(paintedName('p1').x).toBeCloseTo(280)
   })
 
-  it('clamps callback zoom to level 2 so the backdrop does not jitter at the limit', () => {
+  it('clamps callback zoom to level 1.2 so the backdrop does not jitter at the limit', () => {
     nvlMocks.getNodePositions.mockReturnValue(singlePinnedPositions)
     renderCanvas({ graphState: singlePinnedGraph() })
     giveCanvasSize(800, 600)
-    nvlMocks.getScale.mockReturnValue(2)
+    nvlMocks.getScale.mockReturnValue(1.2)
     nvlMocks.getPan.mockReturnValue({ x: 0, y: 0 })
     settleLayout()
     const before = paintedName('p1')
     const font = context.font
 
-    interact('onZoomAndPan', 2.4, 0, 0)
+    interact('onZoomAndPan', 1.5, 0, 0)
     flushFrame()
 
     expect(paintedName('p1')).toEqual(before)

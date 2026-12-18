@@ -13,6 +13,7 @@ import {
   type GraphNode,
 } from '../../types/amr'
 import { makeDefaultFilters } from '../../test/componentTestUtils'
+import { paintedLines } from '../../test/paintedText'
 import { installMatchMedia, type MatchMediaMock } from '../../test/matchMediaMock'
 import { GraphKey } from '../../components/graph/GraphKey'
 import { GraphBackdrop } from '../../components/graph/GraphBackdrop'
@@ -110,7 +111,7 @@ vi.mock('../../components/GraphCanvas', () => ({
           displayOptions={props.displayOptions}
           onDisplayOptionsChange={props.onDisplayOptionsChange}
           filters={props.filters}
-          counts={{ pathogens: 0, resistanceGenes: 0, drugClasses: 0, mechanisms: 0 }}
+          counts={{ resistanceGenes: 0, drugClasses: 0, mechanisms: 0 }}
         />
         <button type="button" onClick={() => props.onLayoutChange('circular')}>
           Use circular layout
@@ -334,9 +335,12 @@ function muralToolResult(names: readonly string[]) {
   }
 }
 
-/** Expected stable large-title content for the shared comparison fixture. */
+/** Expected compact title and subtitle content for the shared comparison fixture. */
 function expectedMural(names: readonly string[]): string[] {
-  return [...names]
+  return names.flatMap((name) => [
+    name,
+    'Priority · harbors 1 gene · resists 0 drug classes · 0% plasmid-borne',
+  ])
 }
 
 beforeEach(() => {
@@ -483,6 +487,7 @@ describe('MCP widget', () => {
     expect(latestCanvasProps().displayOptions).toEqual({
       ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
       showMechanisms: true,
+      showUsesMechanism: true,
       plasmidOnly: true,
     })
 
@@ -491,6 +496,7 @@ describe('MCP widget', () => {
     expect(latestCanvasProps().displayOptions).toEqual({
       ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
       showMechanisms: true,
+      showUsesMechanism: true,
       plasmidOnly: true,
     })
   })
@@ -658,7 +664,7 @@ describe('MCP widget', () => {
     expect(muralContext.clearRect).toHaveBeenCalledWith(0, 0, 720, 560)
     expect(muralContext.stroke).toHaveBeenCalled()
     // Landmarks keep the pin map's deterministic name order.
-    expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(
+    expect(paintedLines(muralContext.fillText.mock.calls)).toEqual(
       expectedMural(names),
     )
   })
@@ -677,7 +683,7 @@ describe('MCP widget', () => {
     giveMuralSize(canvas, 640, 480)
     hostMocks.backdropHandle?.settle()
     expect(muralContext.fill).not.toHaveBeenCalled()
-    expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(
+    expect(paintedLines(muralContext.fillText.mock.calls)).toEqual(
       expectedMural(names),
     )
   })
@@ -691,7 +697,7 @@ describe('MCP widget', () => {
     const canvas = muralCanvas()
     giveMuralSize(canvas, 640, 480)
     hostMocks.backdropHandle?.settle()
-    expect(muralContext.fillText).toHaveBeenCalledTimes(names.length)
+    expect(paintedLines(muralContext.fillText.mock.calls)).toHaveLength(expectedMural(names).length)
     muralContext.fillText.mockClear()
     muralContext.clearRect.mockClear()
 
@@ -700,7 +706,7 @@ describe('MCP widget', () => {
     // The repaint reads the new viewport: the backdrop is cleared and every name is
     // painted again, so the widget's map canvas moves exactly with the graph.
     expect(muralContext.clearRect).toHaveBeenCalledWith(0, 0, 640, 480)
-    expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(
+    expect(paintedLines(muralContext.fillText.mock.calls)).toEqual(
       expectedMural(names),
     )
   })
@@ -791,7 +797,7 @@ describe('MCP widget backdrop parity', () => {
     act(() => hostMocks.backdropHandle?.settle())
 
     expect(muralContext.stroke).toHaveBeenCalled()
-    expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(
+    expect(paintedLines(muralContext.fillText.mock.calls)).toEqual(
       expectedMural(names),
     )
   })
@@ -814,7 +820,7 @@ describe('MCP widget backdrop parity', () => {
     expect(canvas.width).toBe(960)
     expect(canvas.height).toBe(640)
     expect(muralContext.clearRect).toHaveBeenCalledWith(0, 0, 960, 640)
-    expect(muralContext.fillText.mock.calls.map(([text]) => text)).toEqual(
+    expect(paintedLines(muralContext.fillText.mock.calls)).toEqual(
       expectedMural(names),
     )
   })

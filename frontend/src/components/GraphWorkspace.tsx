@@ -2,6 +2,7 @@ import type { GraphStateApi } from '../hooks/useGraphState'
 import type { NodeExpansionApi } from '../hooks/useNodeExpansion'
 import type { GraphDisplayOptions, LayoutMode, QueryFilters } from '../types/amr'
 import type { InspectorLoaders } from '../types/inspector'
+import type { AppTheme } from '../theme'
 import GraphCanvas from './GraphCanvas'
 import InspectorDrawer from './InspectorDrawer'
 
@@ -25,12 +26,19 @@ export interface GraphWorkspaceProps {
   displayOptions: GraphDisplayOptions
   /** Called when display options change (owned by the parent via `useState`). */
   onDisplayOptionsChange: (options: GraphDisplayOptions) => void
-  /** IDs that layer toggles must never hide (e.g. a searched gene or hub). Memoize the value. */
+  /**
+   * IDs of the view's subject, exempt from automatic clean-up of nodes left without links
+   * (layer toggles still hide them). Memoize the value.
+   */
   protectedNodeIds?: ReadonlySet<string> | ReadonlyArray<string>
   /** Optional copy shown when the canvas has no nodes. */
   emptyStateDescription?: string
   /** Landmark element; use `main` when the workspace is the page's primary content. */
   as?: 'main' | 'section'
+  /** Active app theme for canvas-native colours. */
+  theme: AppTheme
+  /** Legend summary of the focused or compared entities; omit when nothing is focused. */
+  focusSummary?: string | null
 }
 
 /**
@@ -50,6 +58,8 @@ export function GraphWorkspace({
   protectedNodeIds,
   emptyStateDescription,
   as: Container = 'section',
+  theme,
+  focusSummary,
 }: GraphWorkspaceProps) {
   return (
     <Container className="app-canvas-region">
@@ -64,6 +74,8 @@ export function GraphWorkspace({
         onDisplayOptionsChange={onDisplayOptionsChange}
         protectedNodeIds={protectedNodeIds}
         emptyStateDescription={emptyStateDescription}
+        theme={theme}
+        focusSummary={focusSummary}
       />
       <InspectorDrawer
         filters={filters}

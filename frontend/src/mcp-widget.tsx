@@ -174,6 +174,7 @@ export function McpWidget() {
         isReady
         emptyStateDescription="Select or expand a node after the host loads a graph."
         as="main"
+        theme={theme}
       />
     </div>
   )

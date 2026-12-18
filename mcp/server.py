@@ -197,9 +197,9 @@ def create_server(
                 minPrevalence=minPrevalence,
                 includeStrictVariants=includeStrictVariants,
             )
-            # Protect the view's subject so widget layer toggles never hide it. A
-            # selector can match several nodes (the query uses name CONTAINS), so
-            # every matching pathogen and drug class in the result is protected.
+            # Protect the view's subject from the widget's automatic clean-up of
+            # nodes left without links. A selector can match several nodes (the query
+            # uses name CONTAINS), so every matching pathogen and drug class is protected.
             protected_node_ids = [
                 node["id"]
                 for label, selector in (("Pathogen", pathogen), ("DrugClass", drugClass))
