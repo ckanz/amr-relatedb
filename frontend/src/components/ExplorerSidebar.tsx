@@ -10,7 +10,7 @@ export interface ExplorerSidebarProps {
   disabled: boolean
   isQuerying: boolean
   activeQuery: ActiveQuery | null
-  /** Nodes currently visible in the scene; pathogen selection is derived from these. */
+  /** Nodes loaded in the scene (before layer toggles); the selection is derived from these. */
   graphNodes: ReadonlyMap<string, GraphNode>
   onQueryChange: (query: ActiveQuery) => void
 }

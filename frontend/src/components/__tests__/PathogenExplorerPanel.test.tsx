@@ -367,7 +367,7 @@ describe('PathogenExplorerPanel', () => {
     rerender(
       <PathogenExplorerPanel
         {...props}
-        activeQuery={{ type: 'preset', presetId: 'efflux-pumps' }}
+        activeQuery={{ type: 'preset', presetId: 'superbug-hubs' }}
         graphNodes={sceneFromPathogens(ECOLI)}
       />,
     )

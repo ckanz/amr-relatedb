@@ -22,7 +22,7 @@ export interface PathogenExplorerPanelProps {
   /** Prevents successive toggles from overwriting a comparison query that is still pending. */
   isQuerying: boolean
   activeQuery: ActiveQuery | null
-  /** Nodes currently visible in the scene, used to keep compare ticks in sync with the canvas. */
+  /** Nodes loaded in the scene, used to keep compare ticks in sync with the canvas. */
   graphNodes: ReadonlyMap<string, GraphNode>
   onQueryChange: (query: ActiveQuery) => void
 }

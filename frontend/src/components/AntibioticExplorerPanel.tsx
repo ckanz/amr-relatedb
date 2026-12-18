@@ -28,7 +28,7 @@ export interface AntibioticExplorerPanelProps {
   isQuerying: boolean
   /** Query whose ordering and type are reflected in the selection. */
   activeQuery: ActiveQuery | null
-  /** Visible scene nodes used to keep comparison ticks synchronized with the canvas. */
+  /** Loaded scene nodes used to keep comparison ticks synchronized with the canvas. */
   graphNodes: ReadonlyMap<string, GraphNode>
   /** Emits a single-antibiotic focus or a multi-antibiotic comparison. */
   onQueryChange: (query: ActiveQuery) => void

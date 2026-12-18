@@ -1,23 +1,10 @@
 import { getDrugClassFocusSubgraph } from './db/drugClassQueries'
-import {
-  expandNodeNeighborhood,
-  getSuperbugHubs,
-  searchSubgraph,
-  type GraphQueryResult,
-} from './db/queries'
+import { getSuperbugHubs, searchSubgraph, type GraphQueryResult } from './db/queries'
 import { getPathogenFocusSubgraph } from './db/pathogenQueries'
 import type { QueryFilters } from './types/amr'
 
-/** Curated query definitions displayed by the preset picker, in display order. */
-export const PRESET_QUERIES = [
-  { id: 'superbug-hubs', label: 'Superbug Hubs' },
-  {
-    id: 'efflux-pumps',
-    label: 'Efflux Pumps',
-    nodeId: 'mech_antibiotic_efflux',
-    nodeLabel: 'Mechanism',
-  },
-] as const
+/** Curated query definitions; the superbug hubs preset is the fallback landing view. */
+export const PRESET_QUERIES = [{ id: 'superbug-hubs', label: 'Superbug Hubs' }] as const
 
 /** Literal identifiers derived from the curated preset definitions. */
 export type PresetId = (typeof PRESET_QUERIES)[number]['id']
@@ -58,15 +45,13 @@ export async function executeActiveQuery(
   switch (query.presetId) {
     case 'superbug-hubs':
       return getSuperbugHubs(filters)
-    case 'efflux-pumps':
-      return expandNodeNeighborhood('mech_antibiotic_efflux', 'Mechanism', filters)
   }
 }
 
 /**
- * IDs of the nodes a query is "about" (the efflux preset's mechanism or the
- * focused/compared pathogens and antibiotics) so display-layer toggles never hide
- * the subject of the current view. The MCP server sends the same IDs as its `protectedNodeIds`
+ * IDs of the nodes a query is "about" (the focused/compared pathogens and antibiotics).
+ * Layer toggles still hide them, but automatic clean-up (e.g. pruning nodes left without
+ * visible links) never does. The MCP server sends the same IDs as its `protectedNodeIds`
  * hint, keeping both entry points identical.
  */
 export function getProtectedNodeIds(query: ActiveQuery | null): string[] {
@@ -78,9 +63,6 @@ export function getProtectedNodeIds(query: ActiveQuery | null): string[] {
   }
   if (query.type === 'drugClasses') {
     return query.drugClassIds
-  }
-  if (query.type === 'preset' && query.presetId === 'efflux-pumps') {
-    return ['mech_antibiotic_efflux']
   }
   return []
 }

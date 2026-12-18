@@ -101,7 +101,7 @@ export interface ExplorerResultInput {
   suggestedLayout?: LayoutMode | null
   /** Partial display-options override merged on top of the current options. */
   displayOptionsHint?: Partial<GraphDisplayOptions>
-  /** Node IDs that layer toggles must never hide for this result. */
+  /** Node IDs exempt from automatic clean-up for this result; layer toggles still hide them. */
   protectedNodeIds?: ReadonlySet<string> | ReadonlyArray<string>
 }
 

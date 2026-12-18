@@ -224,7 +224,7 @@ describe('App hydration and query composition', () => {
     expect(hydrateDatabase).toHaveBeenCalledTimes(2)
   })
 
-  it('keeps sidebar pathogen selection in sync with the visible pathogen layer', async () => {
+  it('keeps the sidebar selection on the loaded graph when a layer is hidden', async () => {
     const pathogen: GraphNode = {
       id: LANDING_PATHOGEN.id,
       label: 'Pathogen',
@@ -249,10 +249,7 @@ describe('App hydration and query composition', () => {
       ),
     )
 
-    // An explicitly hidden layer hides every node of that label, protected or not.
-    await user.click(screen.getByRole('button', { name: 'Toggle pathogens' }))
-    expect(sidebar.getAttribute('data-graph-node-ids')).toBe('')
-
+    // Hiding a layer only changes what the canvas draws; the focus stays selected.
     await user.click(screen.getByRole('button', { name: 'Toggle pathogens' }))
     expect(sidebar.getAttribute('data-graph-node-ids')).toBe(
       `${LANDING_PATHOGEN.id},path_other`,

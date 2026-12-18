@@ -46,7 +46,10 @@ export interface GraphCanvasProps {
   onLayoutChange: (layout: LayoutMode) => void
   displayOptions: GraphDisplayOptions
   onDisplayOptionsChange: (options: GraphDisplayOptions) => void
-  /** IDs (e.g. a searched gene or hub) that layer toggles must never hide. */
+  /**
+   * IDs of the view's subject (focused or compared pathogens and antibiotics). Layer
+   * toggles still hide them; automatic clean-up of nodes left without links never does.
+   */
   protectedNodeIds?: ReadonlySet<string> | ReadonlyArray<string>
   emptyStateDescription?: string
   /** Active app theme, used for canvas-native colours such as the minimap viewport outline. */

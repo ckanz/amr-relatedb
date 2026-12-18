@@ -26,7 +26,10 @@ export interface GraphWorkspaceProps {
   displayOptions: GraphDisplayOptions
   /** Called when display options change (owned by the parent via `useState`). */
   onDisplayOptionsChange: (options: GraphDisplayOptions) => void
-  /** IDs that layer toggles must never hide (e.g. a searched gene or hub). Memoize the value. */
+  /**
+   * IDs of the view's subject, exempt from automatic clean-up of nodes left without links
+   * (layer toggles still hide them). Memoize the value.
+   */
   protectedNodeIds?: ReadonlySet<string> | ReadonlyArray<string>
   /** Optional copy shown when the canvas has no nodes. */
   emptyStateDescription?: string

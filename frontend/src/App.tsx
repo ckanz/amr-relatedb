@@ -14,7 +14,6 @@ import { useExplorerState, type ExplorerDataSource } from './hooks/useExplorerSt
 import { useHydration } from './hooks/useHydration'
 import { usePersistentTheme } from './hooks/usePersistentTheme'
 import { useQueryRunner } from './hooks/useQueryRunner'
-import { useVisibleGraph } from './hooks/useVisibleGraph'
 import { getProtectedNodeIds } from './queryPresets'
 
 configureRelateInit(async () => {
@@ -57,13 +56,6 @@ function App() {
     queryElapsedRef.current = recordQueryElapsed
   }, [recordQueryElapsed])
   const protectedNodeIds = useMemo(() => getProtectedNodeIds(activeQuery), [activeQuery])
-  const visibleGraph = useVisibleGraph(
-    explorer.graphState.nodes,
-    explorer.graphState.relationships,
-    explorer.filters,
-    explorer.displayOptions,
-    protectedNodeIds,
-  )
 
   return (
     <div className={`app-shell ndl-theme-${theme}`}>
@@ -84,7 +76,9 @@ function App() {
           disabled={!isReady}
           isQuerying={queryUi.isQuerying}
           activeQuery={activeQuery}
-          graphNodes={visibleGraph.nodes}
+          // The loaded graph, not the drawn one: hiding a layer must not clear the
+          // sidebar's focus or comparison.
+          graphNodes={explorer.graphState.nodes}
           onQueryChange={handleQueryChange}
         />
         <main className="app-main">
