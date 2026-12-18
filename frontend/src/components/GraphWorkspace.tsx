@@ -33,7 +33,7 @@ export interface GraphWorkspaceProps {
   /** Landmark element; use `main` when the workspace is the page's primary content. */
   as?: 'main' | 'section'
   /** Active app theme for canvas-native colours. */
-  theme?: AppTheme
+  theme: AppTheme
 }
 
 /**

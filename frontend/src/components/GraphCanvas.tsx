@@ -50,7 +50,7 @@ export interface GraphCanvasProps {
   protectedNodeIds?: ReadonlySet<string> | ReadonlyArray<string>
   emptyStateDescription?: string
   /** Active app theme, used for canvas-native colours such as the minimap viewport outline. */
-  theme?: AppTheme
+  theme: AppTheme
 }
 
 const DEFAULT_EMPTY_STATE_DESCRIPTION =
@@ -105,7 +105,7 @@ export function GraphCanvas({
   onDisplayOptionsChange,
   protectedNodeIds,
   emptyStateDescription = DEFAULT_EMPTY_STATE_DESCRIPTION,
-  theme = 'dark',
+  theme,
 }: GraphCanvasProps) {
   const { nodes, relationships, selectedNodeId, clear, setSelectedNodeId } = graphState
   const { invalidate } = expansion

@@ -314,6 +314,7 @@ describe('GraphCanvas key toggling', () => {
         expansion={makeExpansion()}
         layout="forceDirected"
         onLayoutChange={vi.fn()}
+        theme="dark"
         displayOptions={displayOptions}
         onDisplayOptionsChange={setDisplayOptions}
       />
@@ -399,6 +400,7 @@ describe('GraphCanvas key toggling', () => {
         expansion={makeExpansion()}
         layout="forceDirected"
         onLayoutChange={vi.fn()}
+        theme="dark"
         displayOptions={DEFAULT_GRAPH_DISPLAY_OPTIONS}
         onDisplayOptionsChange={vi.fn()}
         protectedNodeIds={['p1']}
@@ -425,6 +427,7 @@ describe('GraphCanvas key toggling', () => {
         expansion={makeExpansion()}
         layout="forceDirected"
         onLayoutChange={vi.fn()}
+        theme="dark"
         displayOptions={DEFAULT_GRAPH_DISPLAY_OPTIONS}
         onDisplayOptionsChange={vi.fn()}
       />,

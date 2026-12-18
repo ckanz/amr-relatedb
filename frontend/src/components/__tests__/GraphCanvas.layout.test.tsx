@@ -103,6 +103,7 @@ function makeProps(overrides: Partial<GraphCanvasProps> = {}): GraphCanvasProps 
     onLayoutChange: vi.fn(),
     displayOptions: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS },
     onDisplayOptionsChange: vi.fn(),
+    theme: 'dark',
     ...overrides,
   }
 }

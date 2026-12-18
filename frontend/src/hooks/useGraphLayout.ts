@@ -27,8 +27,8 @@ const EMPTY_LAYOUT_OPTIONS: LayoutOptions = Object.freeze({})
  */
 export function useGraphLayout(
   layout: LayoutMode,
-  minimapContainer: HTMLElement | null = null,
-  theme: AppTheme = 'dark',
+  minimapContainer: HTMLElement | null,
+  theme: AppTheme,
 ) {
   const layoutOptions = useMemo<LayoutOptions>(() => {
     if (layout !== 'hierarchical') {
