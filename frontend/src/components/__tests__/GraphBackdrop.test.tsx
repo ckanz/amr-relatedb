@@ -28,7 +28,7 @@ const settledNodes = new Map<string, BackdropNodeSnapshot>([
 const resistome = (overrides: Partial<BackdropResistome> = {}): BackdropResistome => ({
   hasResistomeData: true,
   isPriority: true,
-  priorityLabel: 'WHO Priority',
+  priorityLabel: 'Priority',
   visibleGeneCount: 1,
   totalGeneCount: 2,
   visibleDrugClassCount: 1,
@@ -195,7 +195,7 @@ describe('GraphBackdrop', () => {
     expect(context.fill).not.toHaveBeenCalled()
     expect(paintedNames()).toEqual([
       'Klebsiella pneumoniae',
-      'WHO Priority · 1/2 genes · 1 drug class · 50% plasmid',
+      'Priority · 1/2 genes · 1 drug class · 50% plasmid',
     ])
 
     context.fillText.mockClear()
@@ -205,7 +205,7 @@ describe('GraphBackdrop', () => {
     expect(context.fill).not.toHaveBeenCalled()
     expect(paintedNames()).toEqual([
       'Klebsiella pneumoniae',
-      'WHO Priority · 1/2 genes · 1 drug class · 50% plasmid',
+      'Priority · 1/2 genes · 1 drug class · 50% plasmid',
     ])
   })
 
@@ -225,7 +225,7 @@ describe('GraphBackdrop', () => {
       expect(context.fill).not.toHaveBeenCalled()
       expect(paintedNames()).toEqual([
         'Klebsiella pneumoniae',
-        'WHO Priority · 1/2 genes · 1 drug class · 50% plasmid',
+        'Priority · 1/2 genes · 1 drug class · 50% plasmid',
       ])
 
       context.fillText.mockClear()
@@ -235,7 +235,7 @@ describe('GraphBackdrop', () => {
       expect(context.fill).not.toHaveBeenCalled()
       expect(paintedNames()).toEqual([
         'Klebsiella pneumoniae',
-        'WHO Priority · 1/2 genes · 1 drug class · 50% plasmid',
+        'Priority · 1/2 genes · 1 drug class · 50% plasmid',
       ])
     } finally {
       Object.defineProperty(window, 'devicePixelRatio', {
@@ -269,7 +269,7 @@ describe('GraphBackdrop', () => {
     expect(context.fill).not.toHaveBeenCalled()
     expect(paintedNames()).toEqual([
       longName,
-      'WHO Priority · 0/42 genes · 0/9 drug classes · 38% plasmid',
+      'Priority · 0/42 genes · 0/9 drug classes · 38% plasmid',
     ])
   })
 
@@ -296,7 +296,7 @@ describe('GraphBackdrop', () => {
     })
 
     expect(onRender).toHaveBeenCalledTimes(1)
-    expect(paintedNames()).toContain('WHO Priority · 2 genes · 1 drug class · 50% plasmid')
+    expect(paintedNames()).toContain('Priority · 2 genes · 1 drug class · 50% plasmid')
     expect(paintedPosition('Klebsiella pneumoniae')).toEqual(before)
 
     // The refreshed decoration is cached back into the settled placement. Later

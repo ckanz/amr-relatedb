@@ -36,15 +36,10 @@ export function haloWidthForFontSize(fontSize: number): number {
   return Math.max(BACKDROP_MIN_HALO_WIDTH_PX, fontSize * BACKDROP_HALO_WIDTH_RATIO)
 }
 
-/** CSS font for a pathogen name at a given pixel size. */
-export function backdropNameFont(fontSize: number): string {
-  return `600 ${fontSize}px sans-serif`
-}
-
 /**
  * Places every landmark's semantic label on the map in world coordinates from settled
- * node positions. Resistome title/subtitle and field-card layouts share one conservative
- * collision box, so radial placement and outward pushing account for the full plaque.
+ * node positions. Each resistome title and subtitle share one collision box, so radial
+ * placement and outward pushing account for the whole label.
  * The result never depends on the viewport and stays fixed while the user pans and zooms.
  *
  * @param measure Text measurer `(name, fontSize) => width`, linear in `fontSize`.
@@ -78,11 +73,7 @@ export function computeBackdropNames(
     if (landmark.resistome?.hasResistomeData === true) {
       const decoration = decorateBackdropLandmark(landmark, measure, fontSize)
       decorations.set(landmark.id, decoration)
-      labelSizes.set(landmark.id, {
-        width: decoration.width,
-        height: decoration.height,
-        angularWidth: decoration.card.width,
-      })
+      labelSizes.set(landmark.id, { width: decoration.width, height: decoration.height })
     }
   }
 
@@ -141,7 +132,7 @@ export function refreshBackdropNameDecoration(
   }
 }
 
-/** Backdrop layer that paints semantic-zoom pathogen names and Resistome Field Cards. */
+/** Backdrop layer that paints pathogen names with their one-line resistome subtitles. */
 export const pathogenNamesLayer: BackdropLayer = {
   id: 'pathogen-names',
   paint: paintPathogenBackdrop,

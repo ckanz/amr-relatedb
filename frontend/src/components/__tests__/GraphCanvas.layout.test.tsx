@@ -1011,7 +1011,7 @@ describe('GraphCanvas backdrop wiring', () => {
 
     const initialTexts = paintedLines(context.fillText.mock.calls)
     expect(context.fill).not.toHaveBeenCalled()
-    expect(initialTexts).toContain('WHO Priority · 1/2 genes · 1 drug class · 100% plasmid')
+    expect(initialTexts).toContain('Priority · 1/2 genes · 1 drug class · 100% plasmid')
 
     context.fillText.mockClear()
     nvlMocks.getNodePositions.mockReturnValue([
@@ -1029,7 +1029,7 @@ describe('GraphCanvas backdrop wiring', () => {
 
     const updatedTexts = paintedLines(context.fillText.mock.calls)
     expect(context.fill).not.toHaveBeenCalled()
-    expect(updatedTexts).toContain('WHO Priority · 1/2 genes · 0/1 drug classes · 0% plasmid')
+    expect(updatedTexts).toContain('Priority · 1/2 genes · 0/1 drug classes · 0% plasmid')
   })
 
   it('repaints the backdrop through the NVL pan and zoom callbacks', () => {

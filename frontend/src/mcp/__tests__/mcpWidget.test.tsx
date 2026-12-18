@@ -339,7 +339,7 @@ function muralToolResult(names: readonly string[]) {
 function expectedMural(names: readonly string[]): string[] {
   return names.flatMap((name) => [
     name,
-    'WHO Priority · 1 gene · 0 drug classes · 0% plasmid',
+    'Priority · 1 gene · 0 drug classes · 0% plasmid',
   ])
 }
 

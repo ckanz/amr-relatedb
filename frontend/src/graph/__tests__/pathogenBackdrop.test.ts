@@ -2,21 +2,19 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_QUERY_FILTERS, type GraphNode, type GraphRel } from '../../types/amr'
 import { computePathogenPinMap } from '../pathogenAnchors'
 import {
-  BACKDROP_CARD_WORLD_WIDTH,
   BACKDROP_COMPACT_SUBTITLE_MAX_WIDTH,
   BACKDROP_FADE_END_ZOOM,
   BACKDROP_SUBTITLE_FONT_SIZE,
   BACKDROP_GLYPH_WIDTH_RATIO,
   backdropInkAlpha,
-  backdropSemanticMode,
   collectBackdropLandmarks,
   decorateBackdropLandmark,
   estimateLabelWidth,
   formatResistomeSubtitle,
-  formatSignatureGenes,
-  layoutResistomeFieldCard,
   layoutToClientPosition,
+  BACKDROP_WORLD_FONT_SIZE,
   type BackdropLandmark,
+  type BackdropResistome,
   type BackdropViewport,
 } from '../pathogenBackdrop'
 
@@ -139,7 +137,7 @@ describe('CARD resistome metadata', () => {
 
     expect(landmark.resistome).toMatchObject({
       isPriority: true,
-      priorityLabel: 'WHO Priority',
+      priorityLabel: 'Priority',
       visibleGeneCount: 2,
       totalGeneCount: 42,
       visibleDrugClassCount: 2,
@@ -154,10 +152,7 @@ describe('CARD resistome metadata', () => {
       { id: 'g2', name: 'OXA-48', prevalence: 4 },
     ])
     expect(formatResistomeSubtitle(landmark.resistome)).toBe(
-      'WHO Priority · 2/42 genes · 2/9 drug classes · 50% plasmid',
-    )
-    expect(formatSignatureGenes(landmark.resistome)).toBe(
-      'Signature: KPC-2 (11.5%), OXA-48 (4.0%)',
+      'Priority · 2/42 genes · 2/9 drug classes · 50% plasmid',
     )
 
     const [strict] = collectBackdropLandmarks(
@@ -203,63 +198,57 @@ describe('CARD resistome metadata', () => {
       signatureGenes: [],
     })
     expect(landmark.resistome?.plasmidPercentage).toBeCloseTo((16 / 42) * 100)
-    expect(formatSignatureGenes(landmark.resistome)).toBe('Signature: none in active view')
   })
 })
 
-describe('semantic zoom and field-card layout', () => {
-  it('switches between compact overviews/crowded rings and detailed field cards', () => {
-    expect(backdropSemanticMode(viewport({ zoom: 0.4 }), 1, true)).toBe('compact')
-    expect(backdropSemanticMode(viewport({ zoom: 1 }), 7, true)).toBe('compact')
-    expect(backdropSemanticMode(viewport({ zoom: 1 }), 6, true)).toBe('field-card')
-    expect(backdropSemanticMode(viewport({ zoom: 0.6 }), 2, false)).toBe('compact')
-    expect(backdropSemanticMode(viewport({ zoom: 0.9 }), 2, false)).toBe('field-card')
-    expect(backdropSemanticMode(viewport({ zoom: 0.8, devicePixelRatio: 2 }), 1, true)).toBe('compact')
+describe('title and subtitle decoration', () => {
+  const longLandmark = (resistome: Partial<BackdropResistome> = {}): BackdropLandmark => ({
+    id: 'p1',
+    name: 'An exceptionally long pathogen name',
+    x: 0,
+    y: 0,
+    resistome: {
+      hasResistomeData: true,
+      isPriority: true,
+      priorityLabel: 'Priority',
+      visibleGeneCount: 3,
+      totalGeneCount: 42,
+      visibleDrugClassCount: 3,
+      totalDrugClassCount: 9,
+      visibleHarborsCount: 3,
+      visiblePlasmidCount: 1,
+      totalPlasmidGeneCount: 16,
+      plasmidPercentage: 33.3,
+      signatureGenes: [],
+      ...resistome,
+    },
   })
 
-  it('wraps and truncates multiline card text to its measured inner width', () => {
-    const landmark: BackdropLandmark = {
-      id: 'p1',
-      name: 'An exceptionally long pathogen name that cannot fit on one card line',
-      x: 0,
-      y: 0,
-      resistome: {
-        hasResistomeData: true,
-        isPriority: true,
-        priorityLabel: 'WHO Priority',
-        visibleGeneCount: 3,
-        totalGeneCount: 42,
-        visibleDrugClassCount: 3,
-        totalDrugClassCount: 9,
-        visibleHarborsCount: 3,
-        visiblePlasmidCount: 1,
-        totalPlasmidGeneCount: 16,
-        plasmidPercentage: 33.3,
-        signatureGenes: [
-          { id: 'g1', name: 'Extremely long signature gene one', prevalence: 11.5 },
-          { id: 'g2', name: 'Extremely long signature gene two', prevalence: 4 },
-          { id: 'g3', name: 'Extremely long signature gene three', prevalence: 2 },
-        ],
-      },
-    }
-
-    const card = layoutResistomeFieldCard(landmark, estimateLabelWidth)
-    const innerWidth = card.width - card.padding * 2
-    expect(card.width).toBe(BACKDROP_CARD_WORLD_WIDTH)
-    expect(card.titleLines).toHaveLength(2)
-    expect(card.signatureLines).toHaveLength(2)
-    expect([...card.titleLines, ...card.signatureLines].join('')).toContain('…')
-    for (const line of [card.breadthLine, card.plasmidLine, ...card.titleLines, ...card.signatureLines]) {
-      const fontSize = card.titleLines.includes(line) ? 26 : 16
-      expect(estimateLabelWidth(line, fontSize)).toBeLessThanOrEqual(innerWidth)
-    }
-
+  it('reserves only the title and subtitle block for collision avoidance', () => {
+    const landmark = longLandmark()
     const decoration = decorateBackdropLandmark(landmark, estimateLabelWidth)
-    expect(decoration.width).toBeGreaterThanOrEqual(card.width)
-    expect(decoration.height).toBeGreaterThanOrEqual(card.height)
+
+    expect(decoration.width).toBe(
+      Math.max(
+        estimateLabelWidth(landmark.name, BACKDROP_WORLD_FONT_SIZE),
+        estimateLabelWidth(decoration.subtitle, BACKDROP_SUBTITLE_FONT_SIZE),
+      ),
+    )
+    expect(decoration.compactSubtitleY - decoration.compactTitleY).toBeLessThan(decoration.height)
+    expect(decoration.subtitleParts.map((part) => part.text).join('')).toBe(decoration.subtitle)
+  })
+
+  it('ellipsizes an over-long subtitle and paints it without coloured segments', () => {
+    const decoration = decorateBackdropLandmark(
+      longLandmark({ visibleGeneCount: 123456789, totalGeneCount: 987654321 }),
+      estimateLabelWidth,
+    )
+
+    expect(decoration.subtitle.endsWith('…')).toBe(true)
     expect(
       estimateLabelWidth(decoration.subtitle, BACKDROP_SUBTITLE_FONT_SIZE),
     ).toBeLessThanOrEqual(BACKDROP_COMPACT_SUBTITLE_MAX_WIDTH)
+    expect(decoration.subtitleParts).toEqual([])
   })
 })
 

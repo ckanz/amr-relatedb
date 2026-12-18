@@ -5,6 +5,7 @@ import {
   BACKDROP_WORLD_FONT_SIZE,
   backdropFontSizeForPathogenCount,
   estimateLabelWidth,
+  formatResistomeSubtitle,
   type BackdropLandmark,
   type BackdropResistome,
   type BackdropViewport,
@@ -29,7 +30,7 @@ const landmark: BackdropLandmark = { id: 'p1', name: 'Klebsiella pneumoniae', x:
 const richResistome = (overrides: Partial<BackdropResistome> = {}): BackdropResistome => ({
   hasResistomeData: true,
   isPriority: true,
-  priorityLabel: 'WHO Priority',
+  priorityLabel: 'Priority',
   visibleGeneCount: 1,
   totalGeneCount: 2,
   visibleDrugClassCount: 1,
@@ -139,6 +140,49 @@ describe('pathogenNamesLayer', () => {
     expect(alphas.length).toBeGreaterThan(2)
     for (const alpha of alphas.slice(1)) {
       expect(alpha).toBeCloseTo(1)
+    }
+    // Segments are painted left-aligned, then the caller's alignment is restored.
+    expect(context.textAlign).toBe('center')
+  })
+
+  it('paints an ellipsized subtitle in plain ink at the title opacity', () => {
+    const long = {
+      ...landmark,
+      resistome: richResistome({ visibleGeneCount: 123456789, totalGeneCount: 987654321 }),
+    }
+    const [name] = computeBackdropNames(
+      [long],
+      new Map([['p1', { x: 0, y: 0, radius: BACKDROP_DEFAULT_NODE_WORLD_RADIUS }]]),
+      [],
+      estimateLabelWidth,
+    )
+    const { context, alphas } = fakeContext()
+
+    pathogenNamesLayer.paint(paintContext(context, { names: [name] }))
+
+    const texts = (context.fillText.mock.calls as unknown as Array<[string]>).map(([text]) => text)
+    expect(texts).toHaveLength(2)
+    expect(texts[1].endsWith('…')).toBe(true)
+    expect(alphas).toEqual([BACKDROP_INK_OPACITY, BACKDROP_INK_OPACITY].map((a) => expect.closeTo(a)))
+  })
+
+  it('measures on the paint context when a name has no placement decoration', () => {
+    const { context } = fakeContext()
+    const measureText = vi.fn((text: string) => ({ width: text.length * 10 }))
+    const rich = { ...landmark, resistome: richResistome() }
+
+    pathogenNamesLayer.paint(
+      paintContext(Object.assign(context, { measureText }), {
+        names: [{ ...placed, landmark: rich }],
+      }),
+    )
+
+    expect(measureText).toHaveBeenCalled()
+    // Segments are laid out with the measured widths: each starts where the last ended.
+    const segments = (context.fillText.mock.calls as unknown as Array<[string, number]>).slice(1)
+    for (let index = 1; index < segments.length; index += 1) {
+      const [previousText, previousX] = segments[index - 1]
+      expect(segments[index][1]).toBeCloseTo(previousX + previousText.length * 10)
     }
   })
 
@@ -283,7 +327,7 @@ describe('computeBackdropNames', () => {
     expect(name.alpha).toBeCloseTo(BACKDROP_LABEL_ALPHA_FLOOR)
   })
 
-  it('carries measured field-card bounds and ample angular space into painting', () => {
+  it('carries the measured title/subtitle bounds and ample angular space into painting', () => {
     const rich = { ...landmark, resistome: richResistome() }
     const [name] = computeBackdropNames(
       [rich],
@@ -295,9 +339,10 @@ describe('computeBackdropNames', () => {
     expect(name.landmark).toBe(rich)
     expect(name.ampleAngularSpace).toBe(true)
     expect(name.decoration).toBeDefined()
-    expect(name.decoration?.width).toBeGreaterThanOrEqual(name.decoration?.card.width ?? 0)
-    expect(name.decoration?.height).toBeGreaterThanOrEqual(name.decoration?.card.height ?? 0)
-    expect(name.decoration?.card.signatureLines).toEqual(['Signature: KPC-2 (11.5%)'])
+    expect(name.decoration?.width).toBeGreaterThanOrEqual(
+      estimateLabelWidth(rich.name, name.fontSize),
+    )
+    expect(name.decoration?.subtitle).toBe(formatResistomeSubtitle(rich.resistome))
   })
 
   it('refreshes only decoration while preserving the settled placement and angular metadata', () => {
